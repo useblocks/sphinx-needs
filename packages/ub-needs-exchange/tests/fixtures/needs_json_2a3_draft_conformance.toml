@@ -4582,6 +4582,24 @@ entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"githu
 findings = []
 
 [[case]]
+name = "two-trees-one-commit-one-with-no-shallow"
+why = "31: a tree that states no `shallow` does not agree with one that does: it is not written"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/y.c", found = { tree = "b", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", path = "y.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+  { root = "git:github.com/example-org/example-lib", path = "y.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
 name = "two-shallow-trees-one-commit"
 why = "31: two shallow trees agree, so `shallow` is written"
 layer = "root"
@@ -4597,6 +4615,26 @@ hops = [
   { root = "git:github.com/example-org/example-lib", path = "y.c" },
 ]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": true}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "three-trees-one-commit-the-odd-branch-last"
+why = "31: `branch` is written only where EVERY tree of the name has it and all are equal: two of three agree and the third, last, does not"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/a.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "a.c" } },
+  { root = "srcdir", path = "../b/b.c", found = { tree = "b", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "b.c" } },
+  { root = "srcdir", path = "../c/c.c", found = { tree = "c", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "feat", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "c.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "a.c" },
+  { root = "git:github.com/example-org/example-lib", path = "b.c" },
+  { root = "git:github.com/example-org/example-lib", path = "c.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
 findings = []
 
 [[case]]
@@ -4619,20 +4657,22 @@ findings = []
 
 [[case]]
 name = "a-second-checkout-of-the-source-repository-at-another-commit"
-why = "31: a name whose `<host>/<path>` is the key of the source directory's own repository is ambiguous"
+why = "31: a name whose `<host>/<path>` is the key of the source directory's own repository is ambiguous, whatever other names the file has"
 layer = "root"
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
 reads = true
 hops = [
   { root = "srcdir", path = "index.rst", found = "source" },
   { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false, path = "s.c" } },
+  { root = "srcdir", path = "../lib/x.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
 ]
 [case.expect]
 hops = [
   { root = "srcdir", path = "index.rst" },
   { root = "local", path = "../../fw2/s.c" },
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
 ]
-entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
 findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-firmware"]]
 
 [[case]]
@@ -4713,9 +4753,9 @@ findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-l
 
 [[case]]
 name = "a-told-remote-that-equals-another-tree-s"
-why = "17 and 31: the source directory's key is the one its entry has, told here (`remote`): another work tree of that name is ambiguous"
+why = "17 and 31: the source directory's key is the one its entry has, told here (`remote`): another work tree of that name is ambiguous, and every key of its block stays, a told one (`dirty`) too"
 layer = "root"
-entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-lib": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-lib", "repo_path": "docs"}}}'''
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-lib": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "dirty": true, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-lib", "repo_path": "docs"}}}'''
 reads = true
 hops = [
   { root = "srcdir", path = "../vendor/lib/x.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
@@ -4724,7 +4764,7 @@ hops = [
 hops = [
   { root = "local", path = "../vendor/lib/x.c" },
 ]
-entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-lib": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-lib", "repo_path": "docs"}}}'''
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-lib": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "dirty": true, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-lib", "repo_path": "docs"}}}'''
 findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-lib"]]
 
 [[case]]
@@ -4803,34 +4843,38 @@ findings = []
 
 [[case]]
 name = "a-hop-with-a-path-and-no-root-is-written-as-held"
-why = "28: a hop with a `path` and no `root` (a test report's code hop) is relative to a root this build does not know"
+why = "28: a hop with a `path` and no `root` (a test report's code hop) is relative to a root this build does not know; its file's work tree counts for no name (31)"
 layer = "root"
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
 reads = true
 hops = [
   { path = "src/t.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "src/t.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
 ]
 [case.expect]
 hops = [
   { path = "src/t.c" },
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
 ]
-entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
 findings = []
 
 [[case]]
 name = "a-hop-with-another-root-is-written-as-held"
-why = "28: only a hop with the root `srcdir` is given another"
+why = "28: only a hop with the root `srcdir` is given another, and only its file's work tree counts for a name (31)"
 layer = "root"
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
 reads = true
 hops = [
   { root = "elsewhere", path = "src/t.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "src/t.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
 ]
 [case.expect]
 hops = [
   { root = "elsewhere", path = "src/t.c" },
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
 ]
-entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
 findings = []
 
 [[case]]
@@ -4859,6 +4903,24 @@ entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"githu
 reads = true
 hops = [
   { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../a/x.c" },
+  { root = "local", path = "../b/x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-lib"]]
+
+[[case]]
+name = "two-commits-neither-tree-s-file-spelled"
+why = "31: a name is ambiguous, and reported, though no file of its trees can be spelled"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false } },
   { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false } },
 ]
 [case.expect]

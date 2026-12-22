@@ -123,18 +123,20 @@ def _head(git: Git, directory: Path) -> str:
 #: Every place of the project: the need's id, the file its text is in as ``index.rst``
 #: includes it (``None``: no include, the page itself), and the root and the path the step
 #: in that file is written with in ``needs.json`` when git facts are on. Those of the last
-#: group are ``local`` for the reason given there.
+#: group are ``local`` for the reason given there. Two repositories hold an ``o.inc``, and
+#: ``P_SUBPAGE``'s page is an ``index.rst`` beside the source directory's own: what is
+#: remembered of a file is remembered of its path, never of its name.
 PLACES: dict[str, tuple[str | None, str, str]] = {
     # the source directory's work tree
     "P_PAGE": (None, "srcdir", "index.rst"),
     "P_SRC": ("../src/s.inc", "srcdir", "../src/s.inc"),
     # a page in a submodule that is inside the source directory
-    "P_SUBPAGE": (None, f"git:{GUIDE}", "guide.rst"),
+    "P_SUBPAGE": (None, f"git:{GUIDE}", "index.rst"),
     # a submodule, and one three deep
     "P_SUB": ("../vendor/lib/docs/l.inc", f"git:{LIB}", "docs/l.inc"),
     "P_DEEP": ("../vendor/lib/deep/core/c/c.inc", f"git:{CORE}", "c/c.inc"),
     # a nested clone, a second repository, a linked work tree
-    "P_NEST": ("../third_party/nested/n.inc", f"git:{NESTED}", "n.inc"),
+    "P_NEST": ("../third_party/nested/o.inc", f"git:{NESTED}", "o.inc"),
     "P_OTHER": ("../../other/src/o.inc", f"git:{TOOLS}", "src/o.inc"),
     "P_LINKED": ("../../linked/w/w.inc", f"git:{LINKED}", "w/w.inc"),
     # two checkouts of one repository at one commit, one on a branch and one detached
@@ -175,9 +177,10 @@ def _make_places(git: Git, base: Path) -> Path:
     lib = _repo(git, base / "up" / "lib", {"docs/l.inc": _need("P_SUB")}, None)
     git(lib, "submodule", "add", "-q", deep.as_posix(), "deep")
     git(lib, "commit", "-q", "-m", "deep")
-    guide = _repo(git, base / "up" / "guide", {"guide.rst": _page("P_SUBPAGE")}, None)
+    guide = _repo(git, base / "up" / "guide", {"index.rst": _page("P_SUBPAGE")}, None)
     no_remote = _repo(git, base / "up" / "nr", {"r.inc": _need("P_NOREMOTE")}, None)
-    nested = _repo(git, base / "up" / "nested", {"n.inc": _need("P_NEST")}, None)
+    nested = _repo(git, base / "up" / "nested", {"o.inc": _need("P_NEST")}, None)
+    git(nested, "commit", "-q", "--allow-empty", "-m", "two")
     main = _repo(git, base / "up" / "main", {"w/w.inc": _need("P_LINKED")}, LINKED)
 
     includes = "".join(
@@ -207,7 +210,8 @@ def _make_places(git: Git, base: Path) -> Path:
     _set_remote(git, fw / "vendor/lib/deep/core", CORE)
     _set_remote(git, fw / "docs/guide", GUIDE)
     git(fw / "vendor/nr", "remote", "remove", "origin")
-    git(fw, "clone", "-q", nested.as_posix(), "third_party/nested")
+    # a shallow clone: git makes none of a local PATH, so by its url
+    git(fw, "clone", "-q", "--depth", "1", nested.as_uri(), "third_party/nested")
     _set_remote(git, fw / "third_party/nested", NESTED)
     (fw / "vendor/odd").mkdir()
     # no space after the colon: git refuses the file, rule 15.2 gives no repository
@@ -269,7 +273,7 @@ def _expected_steps(
     steps = {}
     for need_id, (include, root, path) in sorted(places.items()):
         if include is None:
-            held = "guide/guide.rst" if need_id == "P_SUBPAGE" else path
+            held = "guide/index.rst" if need_id == "P_SUBPAGE" else path
             steps[need_id] = [(root, path) if on else ("srcdir", held)]
         else:
             steps[need_id] = [(root, path) if on else ("srcdir", include), INDEX_HOP]
@@ -286,7 +290,7 @@ def _block(
             "commit": _head(git, directory),
             **({"branch": branch} if branch else {}),
             "remote": {"host": host, "path": path},
-            "shallow": False,
+            "shallow": git(directory, "rev-parse", "--is-shallow-repository") == "true",
         }
     }
 
@@ -388,6 +392,10 @@ def test_each_step_is_written_under_the_root_of_its_file_s_repository(
         SAME: _block(git, base / "same-a", SAME, branch=None),
         TOOLS: _block(git, base / "other", TOOLS),
     }
+    # the nested clone alone is shallow
+    assert [
+        name for name, block in repositories.items() if block["git"]["shallow"]
+    ] == [NESTED]
     names = [name for name in repositories if name != FW]
     assert json.dumps(document["origins"]) == json.dumps(
         {
@@ -1227,23 +1235,31 @@ def test_a_file_spelled_in_another_case(
 
 
 def test_two_roots_of_one_file_number_on_two_devices_are_two_work_trees(
-    beside: tuple[Path, Path],
+    git: Git, beside: tuple[Path, Path], tmp_path: Path
 ) -> None:
     """Rule 29 takes 15.8's identity, the device AND the file number: two file systems
-    number their files alike."""
+    number their files alike. Neither another work tree of the source directory's number is
+    the source directory's, nor two others of one number one tree, of one commit."""
     docs, other = beside
+    third = _repo(git, tmp_path / "third", {"t.c": "t\n"}, NESTED)
     number = docs.parent.stat().st_ino
+    devices = {str(other): 1, str(third): 2}
 
     class Numbered(StandIn):
         def stat(self, path: str) -> os.stat_result:
             fields = list(tuple(super().stat(path))[:10])
-            if path == str(other):
-                fields[1:3] = [number, fields[2] + 1]
+            if path in devices:
+                fields[1:3] = [number, fields[2] + devices[path]]
             return os.stat_result(fields)
 
     trees = _git.FileTrees(str(docs), Numbered())
     assert _found(trees, docs.parent / "src/s.c") == "source"
-    assert _found(trees, other / "Src/a.c") == (True, "Src/a.c")
+    commits = []
+    for file, path in ((other / "Src/a.c", "Src/a.c"), (third / "t.c", "t.c")):
+        assert _found(trees, file) == (True, path)
+        commits.append(trees.find(str(file)).tree.commit)
+    assert commits == [_head(git, other), _head(git, third)]
+    assert commits[0] != commits[1]
 
 
 @pytest.mark.parametrize("how", ["stand-in", "real"])
@@ -1266,6 +1282,22 @@ def test_a_file_below_a_source_directory_in_no_work_tree(
     assert _found(trees, tmp_path / "x.rst") is None
 
 
+def test_a_file_below_a_source_directory_that_is_a_link_in_no_work_tree(
+    tmp_path: Path,
+) -> None:
+    """Rule 29's second arm follows a link in the source directory's place: a file is told
+    by the directory the link names. Sphinx resolves its source directory; another writer
+    of the format need not."""
+    real = _write(tmp_path / "real", {"i.rst": "i\n", "a/c.rst": "c\n"})
+    (tmp_path / "x.rst").write_text("x\n", encoding="utf-8")
+    link = tmp_path / "docs"
+    _symlink(link, real, directory=True)
+    trees = _git.FileTrees(str(link))
+    assert _found(trees, link / "i.rst") == "source"
+    assert _found(trees, link / "a/c.rst") == "source"
+    assert _found(trees, tmp_path / "x.rst") is None
+
+
 def test_a_file_is_not_the_source_directory_s_where_one_walk_finds_a_root(
     git: Git, beside: tuple[Path, Path], tmp_path: Path
 ) -> None:
@@ -1280,6 +1312,19 @@ def test_a_file_is_not_the_source_directory_s_where_one_walk_finds_a_root(
     (source / "sub").mkdir()
     (source / "sub/f.rst").write_text("f\n", encoding="utf-8")
     assert _found(_git.FileTrees(str(source), files), source / "sub/f.rst") is None
+
+
+def test_a_path_that_names_a_directory_is_looked_for_from_the_one_that_holds_it(
+    beside: tuple[Path, Path],
+) -> None:
+    """Rule 29 takes the DIRECTORY of what a path names, whatever that is: a directory
+    below a work tree's root is in that tree, and the root itself is not."""
+    docs, other = beside
+    trees = _git.FileTrees(str(docs))
+    assert _found(trees, docs) == "source"
+    assert _found(trees, docs.parent) is None
+    assert _found(trees, other / "Src") == (True, "Src")
+    assert _found(trees, other) is None
 
 
 @pytest.mark.parametrize(
@@ -1361,6 +1406,19 @@ def test_a_file_whose_path_cannot_be_spelled(
     alias = os.path.join(str(other), "a\udcffb")
     trees = _git.FileTrees(str(docs), _Aliased(alias, other / "Src"))
     assert _found(trees, Path(alias, "a.c")) == (True, None)
+
+
+def test_a_file_with_a_hard_link_beside_it_is_spelled_as_stored(
+    beside: tuple[Path, Path],
+) -> None:
+    """Rule 30.2: a segment that is an entry of its directory's listing stands as it is,
+    though another entry is the same file: identity is asked only for a segment that is no
+    entry."""
+    docs, other = beside
+    os.link(other / "Src/a.c", other / "Src/hard.c")
+    trees = _git.FileTrees(str(docs))
+    assert _found(trees, other / "Src/a.c") == (True, "Src/a.c")
+    assert _found(trees, other / "Src/hard.c") == (True, "Src/hard.c")
 
 
 def test_a_path_that_cannot_be_examined_is_in_no_work_tree(
