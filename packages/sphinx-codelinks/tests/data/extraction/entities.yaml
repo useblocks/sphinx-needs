@@ -4157,7 +4157,9 @@ rule_c_above_if_position:
 
 rule_c_above_if_parse_error:
   # An item holding a parse error is refused, though the same prototype with no #if above it is
-  # attached: a macro after a prototype, which the grammar cannot read, makes one.
+  # attached: a macro after a prototype, which the grammar cannot read, makes one. The
+  # grammar recovers with an error node after the parameters (exported, plain) or with a
+  # missing ``;`` and a statement (xEventGroupClear), by the length of the text.
   lang: c
   config: default
   extract: [oneline, need_refs]
@@ -4168,6 +4170,12 @@ rule_c_above_if_parse_error:
     #endif
     // @The same with no if, IMPL_R_COND_C_ERROR_PLAIN, impl
     void plain(int a) EXPORT;
+    // @A longer prototype and macro, IMPL_R_COND_C_ERROR_LONG, impl
+    #if A
+    BaseType_t xEventGroupClear( EventGroupHandle_t xEventGroup, int uxBits ) PRIVILEGED_FUNCTION;
+    #endif
+    // @The longer one with no if, IMPL_R_COND_C_ERROR_LONG_PLAIN, impl
+    BaseType_t xEventGroupClear( EventGroupHandle_t xEventGroup, int uxBits ) PRIVILEGED_FUNCTION;
     // @An error in a body, IMPL_R_COND_C_ERROR_BODY, impl
     #if A
     void broken(int a) { int b = ; }
@@ -4175,6 +4183,8 @@ rule_c_above_if_parse_error:
   truth:
     - {id: IMPL_R_COND_C_ERROR_MACRO, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the grammar reads an error in the prototype (clang: FUNCTION_DECL exported)"}
     - {id: IMPL_R_COND_C_ERROR_PLAIN, outcome: exact, entity_kind: "function", qualified_name: "plain", start: 6, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL plain"}
+    - {id: IMPL_R_COND_C_ERROR_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the grammar reads a prototype with a missing ; and a statement (clang: FUNCTION_DECL xEventGroupClear)"}
+    - {id: IMPL_R_COND_C_ERROR_LONG_PLAIN, outcome: exact, entity_kind: "function", qualified_name: "xEventGroupClear", start: 12, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL xEventGroupClear"}
     - {id: IMPL_R_COND_C_ERROR_BODY, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: an error in the definition"}
 
 rule_cpp_above_if_cplusplus:
@@ -4454,3 +4464,53 @@ rule_cpp_above_if_edges:
     - {id: IMPL_R_COND_CPP_NAME_COMMENT, outcome: exact, entity_kind: "method", qualified_name: "V::f", start: 12, mechanism: leading, compiler: "clang.cindex 18.1.1: CXX_METHOD V::f"}
     - {id: IMPL_R_COND_CPP_IFDEF_DEFINE, outcome: exact, entity_kind: "macro", qualified_name: "TRACE", start: 18, mechanism: leading, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION TRACE"}
     - {id: IMPL_R_COND_CPP_LINE_COMMENT, outcome: exact, entity_kind: "function", qualified_name: "noted", start: 23, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL noted"}
+
+rule_cpp_above_if_later_arms:
+  # What a later arm may hold: only the opening line's condition is read for __cplusplus,
+  # and only the name of a later arm's item, which may hold a parse error. A namespace, a
+  # nested type with a body and an enumerator have names to compare too.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @__cplusplus in a later arm, IMPL_R_COND_CPP_LATER_CPLUSPLUS, impl
+    #if A
+    void later(int a);
+    #elif defined(__cplusplus)
+    void later(int a);
+    #endif
+    // @A namespace in both arms, IMPL_R_COND_CPP_BOTH_NAMESPACE, impl
+    #if A
+    namespace both { void one(); }
+    #else
+    namespace both { void two(); }
+    #endif
+    class Holder {
+        // @A nested type in both arms, IMPL_R_COND_CPP_BOTH_NESTED, impl
+    #if A
+        struct In { int x; };
+    #else
+        struct In { long x; };
+    #endif
+    };
+    enum Shade {
+        // @An enumerator in both arms, IMPL_R_COND_CPP_BOTH_ENUMERATOR, impl
+    #if A
+        DARK = 1,
+    #else
+        DARK = 2,
+    #endif
+        LIGHT
+    };
+    // @A parse error in a later arm, IMPL_R_COND_CPP_LATER_ERROR, impl
+    #if A
+    void body(int a) { a = 1; }
+    #else
+    void body(int a) { int b = ; }
+    #endif
+  truth:
+    - {id: IMPL_R_COND_CPP_LATER_CPLUSPLUS, outcome: exact, entity_kind: "function", qualified_name: "later", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL later"}
+    - {id: IMPL_R_COND_CPP_BOTH_NAMESPACE, outcome: exact, entity_kind: "namespace", qualified_name: "both", start: 9, mechanism: leading, compiler: "clang.cindex 18.1.1: NAMESPACE both"}
+    - {id: IMPL_R_COND_CPP_BOTH_NESTED, outcome: exact, entity_kind: "struct", qualified_name: "Holder::In", start: 16, mechanism: leading, compiler: "clang.cindex 18.1.1: STRUCT_DECL Holder::In"}
+    - {id: IMPL_R_COND_CPP_BOTH_ENUMERATOR, outcome: fallback, entity_kind: "enum", qualified_name: "Shade", start: 21, mechanism: enclosing, compiler: "clang.cindex 18.1.1: ENUM_CONSTANT_DECL Shade::DARK -- an enumerator stays with its enum"}
+    - {id: IMPL_R_COND_CPP_LATER_ERROR, outcome: exact, entity_kind: "function", qualified_name: "body", start: 32, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL body"}

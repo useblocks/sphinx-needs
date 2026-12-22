@@ -454,6 +454,7 @@ In this order:
    - the condition names ``__cplusplus``;
    - the item holds something the grammar cannot read, as an unknown macro after a prototype's parameters is
      (``void f(void) EXPORT;``);
+   - the condition is one the grammar cannot read, as ``__has_include(<x.h>)`` is;
    - the item is no entity (``struct S;``, a friend class, an ``extern "C" { }`` block), or the marker opens as a
      member's comment (``///<``).
 

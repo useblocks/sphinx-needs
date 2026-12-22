@@ -100,13 +100,19 @@ Under `[preprocessor]` the libclang engine attaches no marker to any entity (its
 tree-sitter node), so the rule has nothing to do there and no warning is given, as before
 (`rule_cpp_above_if_under_libclang`).
 
-## 6. Known limit: a macro after a prototype
+## 6. Known limits: what the grammar cannot read
 
-`void f(int a) EXPORT;`, with a macro the grammar does not know after the parameters, is read
-as a declaration with a missing `;` and a statement. Conditions 1 and 2 refuse it, so a comment above an `#if`
-around such a prototype stays on nothing, though the same comment directly above the prototype,
-with no `#if`, is attached to `f` (`rule_c_above_if_parse_error` pins both). FreeRTOS writes
+`void f(int a) EXPORT;`, with a macro the grammar does not know after the parameters, holds a
+parse error. How the grammar recovers depends on the length of the text: an error node after the
+parameters, a missing `;` and a statement, or a declaration of the macro with `f(…)` in an error.
+Condition 2 refuses all of them (condition 1 the second too), so a comment above an `#if` around
+such a prototype stays on nothing, though the same comment directly above the prototype, with no
+`#if`, is attached to `f` in the first two (`rule_c_above_if_parse_error` pins those two). FreeRTOS writes
 its API so (`… PRIVILEGED_FUNCTION;`): 28 of its documentation comments are refused for this alone.
+
+A comment is refused too, whatever the conditional wraps, when the condition is one the grammar
+cannot read, as `__has_include(<x.h>)` is. The line is then no conditional to the grammar. (It recovers
+some longer conditions that hold one, `__has_include(<x.h>) || defined(A) && F(1, 2)`; those are read as any other.)
 
 ## 7. Choices
 
