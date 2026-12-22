@@ -112,7 +112,7 @@ its API so (`… PRIVILEGED_FUNCTION;`): 28 of its documentation comments are re
 
 A comment is refused too, whatever the conditional wraps, when the condition is one the grammar
 cannot read, as `__has_include(<x.h>)` is. The line is then no conditional to the grammar. (It recovers
-some longer conditions that hold one, `__has_include(<x.h>) || defined(A) && F(1, 2)`; those are read as any other.)
+some conditions that hold one, `__has_include(<x.h>) || defined(A) && F(1, 2)`; those are read as any other.)
 
 ## 7. Choices
 
