@@ -912,6 +912,40 @@ def test_an_environment_pickled_at_env_version_24_is_read_again(
     assert _hops(app)["IMPL_C_ONE"] == expected
 
 
+#: ``C`` with an ``#if`` between the marker and the function it wraps
+C_ABOVE_AN_IF = C.replace(
+    "int add(int a, int b) { return a + b; }\n",
+    "#if ADD\nint add(int a, int b) { return a + b; }\n#endif\n",
+)
+
+
+def test_an_environment_pickled_at_env_version_25_is_read_again(
+    make_app: _MakeApp, tmp_path: Path
+) -> None:
+    """Version 25 attached a C or C++ marker directly above an ``#if`` that wraps one
+    declaration to no entity; version 26 attaches it to that declaration. Nothing in the
+    sources or the configuration changed: ``env_version`` 26 is what has the build read
+    the page again here, rather than keep the old attachment."""
+    srcdir = _write(tmp_path, {**FILES, "src/cpp/calc.c": C_ABOVE_AN_IF})
+    app, _, _ = _build(make_app, srcdir)
+    expected = _hops(app)["IMPL_C_ONE"]
+    assert expected[0].endswith(":: function 'add' qualified_name='add'"), expected
+    pickled = Path(app.doctreedir, "environment.pickle")
+    env = pickle.loads(pickled.read_bytes())
+    assert env.version["sphinx_codelinks"] >= 26
+    env.version["sphinx_codelinks"] = 25
+    # what version 25 recorded: the code hop of a marker attached to no entity
+    need = env._needs_all_needs["IMPL_C_ONE"]
+    code, *rest = need._source.hops
+    hops = (dataclasses.replace(code, semantic=None), *rest)
+    object.__setattr__(need._source, "hops", hops)
+    pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
+
+    app, read, _ = _build(make_app, srcdir, fresh=False)
+    assert read == ["index"]
+    assert _hops(app)["IMPL_C_ONE"] == expected
+
+
 def test_an_entity_s_qualified_name_follows_its_trait(tmp_path: Path) -> None:
     """A marker attached to a Rust trait impl itself: the entity's extras are its
     ``trait`` and then its ``qualified_name``, in that order (extras are compared in

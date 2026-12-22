@@ -611,6 +611,12 @@ def cpp_data_target(comment: TreeSitterNode, *, trailing: bool) -> DataTarget | 
             item.type in COMMENT_TYPES or item.type == "attribute_declaration"
         ):
             item = item.next_named_sibling
+    return cpp_data_entity(item)
+
+
+def cpp_data_entity(item: TreeSitterNode | None) -> DataTarget | None:
+    """The data entity or member the C or C++ ``item`` is (:func:`cpp_data_target`, which
+    says how one is read), ``None`` when it is neither."""
     if item is None:
         return None
     owner = _cpp_member_owner(item)
@@ -794,6 +800,161 @@ def _cpp_declared_name(declarator: TreeSitterNode | None) -> TreeSitterNode | No
             )
         node = inner
     return None
+
+
+# --- C and C++: a comment above a conditional that wraps one declaration --------
+#
+# ``design/above-a-conditional.md`` is the rule's text.
+
+_CPP_CONDITIONAL_TYPES = frozenset({"preproc_if", "preproc_ifdef"})
+"""The nodes of a whole conditional: ``#if`` ..., and ``#ifdef`` or ``#ifndef`` ..."""
+
+_CPP_NAMES_CPLUSPLUS = re.compile(
+    r"(?<![A-Za-z0-9_])__cplusplus(?![A-Za-z0-9_])", re.ASCII
+)
+
+
+# @A comment above an #if that wraps one declaration, IMPL_C_4, impl, [FE_C_SUPPORT, FE_CPP]
+def cpp_wrapped_item(conditional: TreeSitterNode) -> TreeSitterNode | None:
+    """The one item the C or C++ preprocessor ``conditional`` wraps: what a comment
+    directly above its ``#if``, ``#ifdef`` or ``#ifndef`` line documents, as if that line
+    were not there. ``None`` when the comment documents nothing across the line:
+
+    - the condition names ``__cplusplus``;
+    - the first arm holds no item, or more than one, comments not counted, or its item
+      holds a parse error;
+    - another arm holds an item that does not declare the first arm's name;
+    - it is an include guard: ``#ifndef X`` around ``#define X`` with no value, and no
+      other arm.
+
+    Whether the item is something a comment can document (an entity, a data entity or a
+    member; not another directive) is the caller's to ask. Which arm a build compiles is
+    never read.
+
+    :param conditional: The node after the comment.
+    :return: The first arm's item, wrappers (``template``, ``extern "C"``) included.
+    """
+    if conditional.type not in _CPP_CONDITIONAL_TYPES:
+        return None
+    directive, items = _cpp_arm(conditional)
+    if len(items) != 1 or _CPP_NAMES_CPLUSPLUS.search(directive):
+        return None
+    item = items[0]
+    if item.has_error:
+        return None
+    arm = conditional.child_by_field_name("alternative")
+    if arm is None:
+        return None if _cpp_is_include_guard(conditional, item) else item
+    name = _cpp_item_name(item)
+    while arm is not None:
+        for other in _cpp_arm(arm)[1]:
+            if name is None or _cpp_item_name(other) != name:
+                return None
+        arm = arm.child_by_field_name("alternative")
+    return item
+
+
+def _cpp_arm(arm: TreeSitterNode) -> tuple[str, list[TreeSitterNode]]:
+    """An arm's directive line, its comments left out, and the arm's items: its named
+    children that end below that line (however many rows a ``\\`` or a comment continues
+    it over), but comments and the next arm.
+
+    A word too many on the line (``#else B``), which the grammar reads into the
+    declaration on the next row, makes that declaration an item with a parse error."""
+    following = arm.child_by_field_name("alternative")
+    written = arm.child_by_field_name("condition") or arm.child_by_field_name("name")
+    line_end = (written or arm.children[0]).end_point.row
+    directive: list[str] = []
+    items: list[TreeSitterNode] = []
+    for child in arm.children:
+        if child.type == "comment":
+            continue
+        if child.end_point.row <= line_end or not child.is_named:
+            if child.start_point.row <= line_end and child.text:
+                directive.append(_cpp_text_without_comments(child, None))
+        elif following is None or child.id != following.id:
+            items.append(child)
+    return " ".join(directive), items
+
+
+def _cpp_is_include_guard(conditional: TreeSitterNode, item: TreeSitterNode) -> bool:
+    """Whether the one-armed ``conditional`` around ``item`` is written as an include
+    guard is: ``#ifndef X`` and ``#define X`` with no value (a comment is none). A flag's
+    default written so is one too; ``#define X 0`` and ``#define X()`` are not."""
+    guarded = conditional.child_by_field_name("name")
+    defined = item.child_by_field_name("name")
+    return (
+        conditional.children[0].type == "#ifndef"
+        and item.type == "preproc_def"
+        and item.child_by_field_name("value") is None
+        and guarded is not None
+        and defined is not None
+        and guarded.text == defined.text
+    )
+
+
+def _cpp_item_name(item: TreeSitterNode) -> str | None:
+    """The name the C or C++ ``item`` declares, as it writes it (a qualifier included),
+    its comments left out and its whitespace squeezed; its first declarator's when it
+    declares several. ``None`` when it declares none, or none the syntax can read: any
+    directive but ``#define``, a statement, a function a macro defines (``TEST(a, b)
+    {}``)."""
+    node: TreeSitterNode | None = item
+    for _ in range(4):
+        if node is None or node.type not in WRAPPER_TYPES[CommentType.cpp]:
+            break
+        field = WRAPPER_TYPES[CommentType.cpp][node.type]
+        node = (
+            node.child_by_field_name(field)
+            if field is not None
+            else next(
+                (
+                    child
+                    for child in reversed(node.named_children)
+                    if child.type != "comment"
+                ),
+                None,
+            )
+        )
+    if node is None or _cpp_defined_by_macro(node):
+        return None
+    if node.type in ("declaration", "field_declaration", "function_definition"):
+        declarator = node.child_by_field_name("declarator")
+        cast = _cpp_operator_cast(node)
+        if cast is not None and declarator is not None:
+            end = _cpp_conversion_target_end(cast) - declarator.start_byte
+            return _squeeze((declarator.text or b"")[:end].decode("utf-8", "replace"))
+        if declarator is None:
+            # ``struct S { ... };`` in a class body
+            node = node.child_by_field_name("type")
+            name = node.child_by_field_name("name") if node is not None else None
+        elif node.type == "function_definition" or _cpp_declares_function(node):
+            function = cpp_function_declarator(node)
+            name = (
+                function.child_by_field_name("declarator")
+                if function is not None
+                else None
+            )
+        else:
+            name = _cpp_declared_name(declarator)
+    elif node.type == "type_definition":
+        name = _cpp_declared_name(node.child_by_field_name("declarator"))
+    elif (
+        node.type in _CPP_NAMED_BY_FIELD
+        or node.type in _CPP_MACRO_TYPES
+        or node.type in _CPP_SPECIFIER_KINDS
+    ):
+        name = node.child_by_field_name("name")
+    else:
+        return None
+    return None if name is None else _squeeze(_cpp_text_without_comments(name, None))
+
+
+_CPP_NAMED_BY_FIELD = frozenset(
+    {"enumerator", "alias_declaration", "namespace_definition"}
+)
+"""The items, but macros and class, struct, union or enum specifiers, whose ``name``
+field is their name."""
 
 
 # Entity node types that are an entity only when their predicate holds, per language.

@@ -1,0 +1,278 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 5
+      },
+      "end": {
+        "row": 3,
+        "column": 55
+      }
+    },
+    "tagged_scope": "void documented();",
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "lib::documented",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "function",
+          "name": "documented"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need": {
+      "title": "A documentation comment",
+      "id": "IMPL_R_COND_CPP_DOC",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 4
+      },
+      "end": {
+        "row": 7,
+        "column": 46
+      }
+    },
+    "tagged_scope": "T first(T);",
+    "scope": {
+      "kind": "declaration",
+      "start": 10,
+      "end": 10,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "lib::first",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "function",
+          "name": "first"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A template",
+      "id": "IMPL_R_COND_CPP_TEMPLATE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 4
+      },
+      "end": {
+        "row": 13,
+        "column": 57
+      }
+    },
+    "tagged_scope": "void c_entry();",
+    "scope": {
+      "kind": "declaration",
+      "start": 16,
+      "end": 16,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "lib::c_entry",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "function",
+          "name": "c_entry"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "An extern C prototype",
+      "id": "IMPL_R_COND_CPP_EXTERN_C",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 17,
+        "column": 4
+      },
+      "end": {
+        "row": 17,
+        "column": 52
+      }
+    },
+    "tagged_scope": "void V::f() {}",
+    "scope": {
+      "kind": "function_definition",
+      "start": 20,
+      "end": 20,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "lib::V::f",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "class",
+          "name": "V"
+        },
+        {
+          "kind": "method",
+          "name": "f"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "The same method",
+      "id": "IMPL_R_COND_CPP_QUALIFIED",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 23,
+        "column": 4
+      },
+      "end": {
+        "row": 23,
+        "column": 70
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "The method of another class",
+      "id": "IMPL_R_COND_CPP_QUALIFIED_OTHER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 29,
+        "column": 4
+      },
+      "end": {
+        "row": 29,
+        "column": 54
+      }
+    },
+    "tagged_scope": "using id_t = unsigned;",
+    "scope": {
+      "kind": "alias_declaration",
+      "start": 32,
+      "end": 32,
+      "language": "cpp",
+      "entity_kind": "typedef",
+      "qualified_name": "lib::id_t",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "typedef",
+          "name": "id_t"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "An alias or a typedef",
+      "id": "IMPL_R_COND_CPP_ALIAS",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "alias_declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 36,
+        "column": 4
+      },
+      "end": {
+        "row": 36,
+        "column": 48
+      }
+    },
+    "tagged_scope": "namespace extra { void more(); }",
+    "scope": {
+      "kind": "namespace_definition",
+      "start": 39,
+      "end": 39,
+      "language": "cpp",
+      "entity_kind": "namespace",
+      "qualified_name": "extra",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "extra"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A namespace",
+      "id": "IMPL_R_COND_CPP_NAMESPACE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "namespace_definition"
+  }
+]

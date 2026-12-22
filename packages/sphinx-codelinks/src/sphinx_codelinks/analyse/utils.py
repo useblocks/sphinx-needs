@@ -24,7 +24,9 @@ from sphinx_codelinks.analyse.entity import (
     Association,
     CppNames,
     Mechanism,
+    cpp_data_entity,
     cpp_data_target,
+    cpp_wrapped_item,
     in_function_body,
     is_doc_comment,
     is_entity,
@@ -648,6 +650,11 @@ def _last_row(comment: TreeSitterNode) -> int:
     return comment.end_point.row
 
 
+# The openings of a C or C++ documentation comment for the member before it. Alone on
+# its line, such a comment is never placed across a conditional's line.
+_MEMBER_DOC_OPENINGS = (b"///<", b"//!<", b"/**<", b"/*!<")
+
+
 # The tokens that open the line of a C or C++ preprocessor conditional, as the grammar
 # names them (``# if`` is ``#if`` too).
 _CONDITIONAL_DIRECTIVES = frozenset(
@@ -1064,6 +1071,10 @@ def associate(
        inside any body of code): swiftc attaches a documentation comment there to the
        conditional block, not to a declaration inside it. Swift's other directive
        lines (``#elseif``, ``#else``, ``#endif``) are not read.
+       The exception, in C and C++: directly above an ``#if``, ``#ifdef`` or ``#ifndef``
+       that wraps one declaration (:func:`~sphinx_codelinks.analyse.entity.cpp_wrapped_item`),
+       the comment is attached to that declaration by rules 6, 8 and 9, as if the
+       directive line were not there, unless it opens as a member's (``///<``).
     8. Otherwise, the enclosing entity, if any.
     9. In C and C++, where rule 4 or 8 leaves the comment on no entity, or on the
        entity around it (``enclosing``), the data entity it documents, if any
@@ -1127,6 +1138,28 @@ def associate(
         mechanism: Mechanism = "trailing" if trailing else "leading"
         return Association(target.node, declared if is_doc else mechanism, target)
 
+    def across_conditional() -> Association | None:
+        # rule 7's exception: the one item a conditional's first arm holds, placed by
+        # rules 6, 8 and 9 as if the directive line were not there
+        if written.startswith(_MEMBER_DOC_OPENINGS):
+            return None
+        following = node.next_named_sibling
+        while following is not None and following.type in COMMENT_TYPES:
+            following = following.next_named_sibling
+        item = cpp_wrapped_item(following) if following is not None else None
+        if item is None:
+            return None
+        mechanism: Mechanism = declared if is_doc else "leading"
+        entity = unwrap_entity(item, comment_type)
+        if entity is not None:
+            return Association(entity, mechanism)
+        target = cpp_data_entity(item)
+        if target is None:
+            return None
+        if target.member:
+            return enclosing()
+        return Association(target.node, mechanism, target)
+
     if _code_before_on_row(node):
         entity = _entity_on_row(node, comment_type)
         if entity is None:
@@ -1143,7 +1176,7 @@ def associate(
             and not in_function_body(node)
             and _directly_above_a_conditional(node)
         ):
-            return Unattached.above_conditional
+            return across_conditional() or Unattached.above_conditional
         # @Swift rule 7: a marker above an #if among declarations, IMPL_SWIFT_11, impl, [FE_SWIFT]
         if (
             comment_type == CommentType.swift

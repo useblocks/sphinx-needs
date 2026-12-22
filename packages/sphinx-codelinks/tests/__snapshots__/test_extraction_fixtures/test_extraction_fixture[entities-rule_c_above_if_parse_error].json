@@ -1,0 +1,88 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 64
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A macro after the prototype",
+      "id": "IMPL_R_COND_C_ERROR_MACRO",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 4
+      },
+      "end": {
+        "row": 4,
+        "column": 56
+      }
+    },
+    "tagged_scope": "void plain(int a) EXPORT;",
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "plain",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "plain"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "The same with no if",
+      "id": "IMPL_R_COND_C_ERROR_PLAIN",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 4
+      },
+      "end": {
+        "row": 6,
+        "column": 54
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "An error in a body",
+      "id": "IMPL_R_COND_C_ERROR_BODY",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  }
+]
