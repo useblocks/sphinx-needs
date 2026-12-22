@@ -58,7 +58,7 @@ An item that then holds a parse error is no target.
 | `enumerator` | in a body, a member; otherwise no target |
 | `type_definition` | named by the declared name (§4) of its first `declarator`; kind `typedef`, except that outside a body, with a `type` that is a class, struct, union or enum specifier with a `body`, and a first declarator that is itself a `type_identifier`, the kind is the specifier's (`class`, `struct`, `union`, `enum`); in a body, a member |
 | `alias_declaration` | kind `typedef`, named by its `name` field; in a body, a member |
-| `declaration`, `field_declaration` | one that declares a function (the entity layer's own rule, `_cpp_declares_function`) is no target, and so is a `declaration` whose declarator chain reaches, through function, parenthesized, pointer, reference and attributed declarators, a `function_declarator` whose own declarator is a name: a function returning a function pointer (`int (*get_handler(int))(int);`, `signal`'s prototype), which the entity layer does not take for a function, so its marker stays where rules 1 to 8 left it (a variable holding a function pointer, `int (*callback)(int);`, and an array of them stay variables); a `field_declaration` with no `declarator` whose `type` is a specifier with a `body` and a `name` is a data entity whose node is that specifier, of its kind, named by its `name` (a type nested in a class), never a member; otherwise kind `variable`, named by the declared name of its first `declarator`; in a body, a member |
+| `declaration`, `field_declaration` | one that declares a function (the entity layer's own rule, `_cpp_declares_function`) is no target, and so is a `declaration` whose declarator chain reaches, through function, array, parenthesized, pointer, reference and attributed declarators, a `function_declarator` whose own declarator is a name: a function whose return type is written around its name, a pointer or reference to a function or to an array (`int (*get_handler(int))(int);`, `signal`'s prototype, `int (&get_rf(int))(int);`, `int (*get_arr(int))[4];`), which the entity layer does not take for a function, so its marker stays where rules 1 to 8 left it (a variable holding a function pointer, `int (*callback)(int);`, an array of them and a pointer to an array, `static int (*pa)[4];`, stay variables); a `field_declaration` with no `declarator` whose `type` is a specifier with a `body` and a `name` is a data entity whose node is that specifier, of its kind, named by its `name` (a type nested in a class), never a member; otherwise kind `variable`, named by the declared name of its first `declarator`; in a body, a member |
 | anything else | no target |
 
 **A member is no entity.** When the target is a member (a data member, a static data member, a
@@ -104,7 +104,8 @@ The comment is attached to the data entity's node. Its `scope`:
     `template <typename T> void V<T>::f() {}` is `V::f`; `W<int>::t` keeps its argument). It is
     qualified by the containers a function gets: namespaces, an inline namespace left out (as
     functions are named: `namespace a { inline namespace v1 { int deep; } }` is `a::deep`, where
-    clang says `a::v1::deep`), then classes, structs and unions, joined by `::`. Its `semantic` is the containers' parts, then the own
+    clang says `a::v1::deep`), then classes, structs and unions, joined by `::`.
+    Its `semantic` is the containers' parts, then the own
     name split at its top-level `::`, each qualifier a `scope`, the last part of the data
     entity's kind (`int W::total = 0;` is `W::total`: `scope W`, `variable total`). The file's
     in-file namespace macros then apply, by the name node's end, as for any entity.

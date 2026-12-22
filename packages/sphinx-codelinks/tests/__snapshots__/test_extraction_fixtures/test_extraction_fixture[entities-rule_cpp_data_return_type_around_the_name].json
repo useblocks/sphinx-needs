@@ -1,0 +1,126 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 4
+      },
+      "end": {
+        "row": 1,
+        "column": 70
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Returns a pointer to an array",
+      "id": "IMPL_R_DATA_CPP_RET_ARRAY_PTR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 4
+      },
+      "end": {
+        "row": 3,
+        "column": 72
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Returns a reference to an array",
+      "id": "IMPL_R_DATA_CPP_RET_ARRAY_REF",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 4
+      },
+      "end": {
+        "row": 5,
+        "column": 68
+      }
+    },
+    "tagged_scope": "int (*table[4])(int);",
+    "scope": {
+      "kind": "declaration",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "table",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "table"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "An array of function pointers",
+      "id": "IMPL_R_DATA_CPP_FNPTR_TABLE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 4
+      },
+      "end": {
+        "row": 7,
+        "column": 58
+      }
+    },
+    "tagged_scope": "static int (*pa)[4];",
+    "scope": {
+      "kind": "declaration",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "pa",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "pa"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A pointer to an array",
+      "id": "IMPL_R_DATA_CPP_ARRAY_PTR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]

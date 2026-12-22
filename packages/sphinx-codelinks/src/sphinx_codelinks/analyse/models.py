@@ -157,7 +157,8 @@ class Metadata:
             (node.text or b"") if source_file is None else source_file.node_text(node)
         )
         if last_row(node) < node.end_point.row:
-            written = written.removesuffix(b"\n").removesuffix(b"\r")
+            # a CRLF file is read with LF line ends, so the break is one ``\n``
+            written = written.removesuffix(b"\n")
         return written
 
     def add_src_comment(self, src_comment: SourceComment) -> None:

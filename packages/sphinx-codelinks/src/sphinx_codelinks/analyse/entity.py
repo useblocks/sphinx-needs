@@ -725,10 +725,12 @@ def _cpp_pointer_to_member(name: TreeSitterNode) -> TreeSitterNode | None:
 
 
 # The declarators a function's declarator is looked for through, when the declaration
-# returns a pointer to a function (``int (*get_handler(int))(int);``).
+# writes its return type around its name: a pointer or reference to a function
+# (``int (*get_handler(int))(int);``) or to an array (``int (*get_arr(int))[4];``).
 _CPP_RETURNED_FUNCTION_WRAPPERS = frozenset(
     {
         "function_declarator",
+        "array_declarator",
         "parenthesized_declarator",
         "pointer_declarator",
         "reference_declarator",
@@ -738,13 +740,15 @@ _CPP_RETURNED_FUNCTION_WRAPPERS = frozenset(
 
 
 def _cpp_returns_function_pointer(item: TreeSitterNode) -> bool:
-    """Whether the declaration ``item`` declares a function that returns a pointer to a
-    function (``int (*get_handler(int))(int);``, ``signal``'s own prototype): its
-    declarator chain reaches, through function, parenthesized, pointer, reference and
-    attributed declarators, a function declarator whose own declarator is a name. Such a
-    declaration is no data entity, though the entity layer does not take it for a
-    function either; a variable holding a function pointer (``int (*callback)(int);``),
-    or an array of them, is no such declaration."""
+    """Whether the declaration ``item`` declares a function whose return type is written
+    around its name: a pointer or reference to a function (``int
+    (*get_handler(int))(int);``, ``signal``'s own prototype) or to an array (``int
+    (*get_arr(int))[4];``). Its declarator chain reaches, through function, array,
+    parenthesized, pointer, reference and attributed declarators, a function declarator
+    whose own declarator is a name. Such a declaration is no data entity, though the
+    entity layer does not take it for a function either; a variable holding a function
+    pointer (``int (*callback)(int);``), an array of them or a pointer to an array is no
+    such declaration."""
     node = item.child_by_field_name("declarator")
     for _ in range(16):
         if node is None or node.type not in _CPP_RETURNED_FUNCTION_WRAPPERS:

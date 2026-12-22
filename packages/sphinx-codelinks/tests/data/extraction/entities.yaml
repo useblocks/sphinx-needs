@@ -3826,3 +3826,47 @@ rule_c_data_open_naming_questions:
   truth:
     - {id: IMPL_R_DATA_C_TAGGED_TYPEDEF, outcome: fallback, entity_kind: "struct", qualified_name: "P_t", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: STRUCT_DECL P and TYPEDEF_DECL P_t -- a known difference: the rule names the struct by its typedef, not its tag"}
     - {id: IMPL_R_DATA_C_STRUCT_VAR, outcome: fallback, entity_kind: "variable", qualified_name: "rv", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1: STRUCT_DECL R and VAR_DECL rv, the raw comment R's -- a known difference: the rule gives the comment to the variable"}
+
+rule_cpp_data_return_type_around_the_name:
+  # A prototype whose return type is written around its name, a pointer or a reference
+  # to an array, is no data entity: its marker stays where it was, on no entity here. An
+  # array of function pointers and a pointer to an array are variables.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    void a();
+    // @Returns a pointer to an array, IMPL_R_DATA_CPP_RET_ARRAY_PTR, impl
+    int (*get_arr(int))[4];
+    // @Returns a reference to an array, IMPL_R_DATA_CPP_RET_ARRAY_REF, impl
+    int (&get_ref(int))[4];
+    // @An array of function pointers, IMPL_R_DATA_CPP_FNPTR_TABLE, impl
+    int (*table[4])(int);
+    // @A pointer to an array, IMPL_R_DATA_CPP_ARRAY_PTR, impl
+    static int (*pa)[4];
+  truth:
+    - {id: IMPL_R_DATA_CPP_RET_ARRAY_PTR, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL get_arr -- a function the syntax does not take for one, so no entity, as before"}
+    - {id: IMPL_R_DATA_CPP_RET_ARRAY_REF, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL get_ref -- a function the syntax does not take for one, so no entity, as before"}
+    - {id: IMPL_R_DATA_CPP_FNPTR_TABLE, outcome: exact, entity_kind: "variable", qualified_name: "table", start: 7, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL table"}
+    - {id: IMPL_R_DATA_CPP_ARRAY_PTR, outcome: exact, entity_kind: "variable", qualified_name: "pa", start: 9, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL pa"}
+
+rule_cpp_data_qualified_and_referenced_declarators:
+  # A qualified prototype returning a function pointer and a function returning a
+  # reference to a function are no data entities (no entity, as before); a pointer to a
+  # member of a class in a namespace is named by the name it declares.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace n { int (*get_n(int))(int); }
+    namespace q { struct P { int a; }; }
+    // @A qualified prototype, IMPL_R_DATA_CPP_RET_QUALIFIED, impl
+    int (*n::get_n(int))(int);
+    // @A pointer to a member of a class in a namespace, IMPL_R_DATA_CPP_PTR_NS_MEMBER, impl
+    int q::P::*pm = nullptr;
+    // @Returns a reference to a function, IMPL_R_DATA_CPP_RET_FN_REF, impl
+    int (&get_rf(int))(int);
+  truth:
+    - {id: IMPL_R_DATA_CPP_RET_QUALIFIED, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL n::get_n -- a function the syntax does not take for one, so no entity, as before"}
+    - {id: IMPL_R_DATA_CPP_PTR_NS_MEMBER, outcome: exact, entity_kind: "variable", qualified_name: "pm", start: 6, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL pm"}
+    - {id: IMPL_R_DATA_CPP_RET_FN_REF, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL get_rf -- a function the syntax does not take for one, so no entity, as before"}
