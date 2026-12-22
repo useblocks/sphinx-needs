@@ -323,7 +323,11 @@ def _read(given: str, files: _Files) -> WorkTree | NoWorkTree:
             raise _Unusual
 
     shallow = _read_file(files, os.path.join(common, "shallow")) is not None
-    repo_path = _repo_path(root, start, files, files.listdir)
+    repo_path = _repo_path(
+        root,
+        start,
+        lambda parent, segment: _spelled_in(parent, segment, files, files.listdir),
+    )
 
     commit = head if ref is None else _resolve_ref(common, ref, files)
     if commit is None:
@@ -374,39 +378,44 @@ def _is_branch_name(name: str) -> bool:
     return all(segment not in ("", ".", "..") for segment in name.split("/"))
 
 
-def _repo_path(
-    root: str,
-    start: str,
-    files: _Files,
-    listdir: Callable[[str], list[str] | frozenset[str]],
-) -> str:
-    """The start (or a file) relative to the root, ``/``-separated, each segment spelled
-    as its parent lists it, through ``listdir``: a segment that is not an entry of its
-    parent's listing (on a case-insensitive file system, a spelling of another case) is
-    replaced by the entry that is the same file (``lstat``); none, or more than one:
-    :class:`_Unusual`."""
+def _repo_path(root: str, start: str, spell: Callable[[str, str], str]) -> str:
+    """The start (or a file) relative to the root, ``/``-separated, each segment as
+    ``spell`` (:func:`_spelled_in`) spells it in its parent."""
     relative = os.path.relpath(start, root)
     if relative == os.curdir:
         return "."
     spelled: list[str] = []
     parent = root
     for segment in relative.split(os.sep):
-        names = _found(listdir, parent)
-        if segment not in names:
-            given = _found(files.lstat, os.path.join(parent, segment))
-            same = [
-                name
-                for name in names
-                if (entry := _lstat_or_none(files, os.path.join(parent, name)))
-                is not None
-                and os.path.samestat(entry, given)
-            ]
-            if len(same) != 1:
-                raise _Unusual
-            segment = same[0]
+        segment = spell(parent, segment)
         spelled.append(segment)
         parent = os.path.join(parent, segment)
     return "/".join(spelled)
+
+
+def _spelled_in(
+    parent: str,
+    segment: str,
+    files: _Files,
+    listdir: Callable[[str], list[str] | frozenset[str]],
+) -> str:
+    """``segment`` spelled as ``parent`` lists it, through ``listdir``: one that is not an
+    entry of the listing (on a case-insensitive file system, a spelling of another case)
+    is replaced by the entry that is the same file (``lstat``); none, or more than one:
+    :class:`_Unusual`."""
+    names = _found(listdir, parent)
+    if segment in names:
+        return segment
+    given = _found(files.lstat, os.path.join(parent, segment))
+    same = [
+        name
+        for name in names
+        if (entry := _lstat_or_none(files, os.path.join(parent, name))) is not None
+        and os.path.samestat(entry, given)
+    ]
+    if len(same) != 1:
+        raise _Unusual
+    return same[0]
 
 
 #: What :meth:`FileTrees.find` gives for a file in the source directory's work tree.
@@ -429,8 +438,10 @@ class FileTree:
 class FileTrees:
     """Which work tree each file is in (rule 29 of ``v2a3-draft.md``), for ONE writer:
     what it finds is remembered -- the root found from each directory, the facts of each
-    root, the listing of each directory -- so that a work tree is read once however many
-    files of it are asked for, and nothing outlives the writer.
+    root, the listing of each directory, how each segment is spelled in its parent -- so
+    that, however many files are asked for, a work tree is read once and a directory given
+    in another case is compared with its parent's entries once; nothing outlives the
+    writer.
 
     :param srcdir: The source directory, as configured.
     """
@@ -440,6 +451,7 @@ class FileTrees:
         self._roots: dict[str, tuple[str, tuple[int, int]] | None] = {}
         self._facts: dict[tuple[int, int], WorkTree | None] = {}
         self._listings: dict[str, frozenset[str]] = {}
+        self._segments: dict[tuple[str, str], str] = {}
         self._below: dict[str, bool] = {}
         self._found: dict[str, FileTree | str | None] = {}
         self._srcdir = srcdir
@@ -469,7 +481,7 @@ class FileTrees:
             facts = _read_work_tree_where(root, self._files)
             self._facts[identity] = facts if isinstance(facts, WorkTree) else None
         try:
-            spelled = _repo_path(root, file, self._files, self._listing)
+            spelled = _repo_path(root, file, self._spelled)
         except _Unusual:
             spelled = None
         return FileTree(
@@ -506,6 +518,14 @@ class FileTrees:
         """What ``os.path.samestat`` compares of ``path``, links followed."""
         found = _found(self._files.stat, path)
         return (found.st_dev, found.st_ino)
+
+    def _spelled(self, parent: str, segment: str) -> str:
+        """:func:`_spelled_in`, remembered."""
+        if (parent, segment) not in self._segments:
+            self._segments[parent, segment] = _spelled_in(
+                parent, segment, self._files, self._listing
+            )
+        return self._segments[parent, segment]
 
     def _listing(self, directory: str) -> frozenset[str]:
         if directory not in self._listings:

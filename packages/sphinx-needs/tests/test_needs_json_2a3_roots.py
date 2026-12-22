@@ -1199,6 +1199,26 @@ def test_a_tree_is_read_once_and_a_directory_listed_once(
         assert calls["realpath", str(other / "Src" / f"{name}.c")] == 1
 
 
+def test_a_directory_in_another_case_is_compared_once(
+    git: Git, beside: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """What a directory given in another case costs: to spell it, every entry of its parent
+    is examined, ONCE, however many files below it are asked for. One given alike in
+    another parent is spelled as that parent lists it."""
+    docs, other = beside
+    third = _repo(git, tmp_path / "third", {"src/t.c": "t\n"}, NESTED)
+    entries = [other / f"entry{number}" for number in range(3)]
+    for entry in entries:
+        entry.write_text("e\n", encoding="utf-8")
+    files = _CaseFolding(tmp_path)
+    trees = _git.FileTrees(str(docs), files)
+    for n in "abcde":
+        assert _found(trees, other / "SRC" / f"{n}.c") == (True, f"Src/{n}.c")
+    calls = Counter(files.calls)
+    assert [calls["lstat", str(entry)] for entry in entries] == [1, 1, 1]
+    assert _found(trees, third / "SRC/t.c") == (True, "src/t.c")
+
+
 def test_a_source_tree_file_reads_no_facts(beside: tuple[Path, Path]) -> None:
     """A file in the source directory's work tree is told by the walk alone: nothing is
     read, nothing is listed."""
