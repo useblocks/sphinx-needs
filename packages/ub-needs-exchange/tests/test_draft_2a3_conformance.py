@@ -770,6 +770,30 @@ def test_the_order_of_a_finished_entry_is_compared() -> None:
         assert info.value.key == "entry"
 
 
+def test_the_order_of_the_hops_changes_nothing() -> None:
+    """Rule 31 is taken over the hops of a file as a set: over every ``root`` case, its
+    hops in every rotation, forward and backward, give each hop the same root and path,
+    and the same entry and findings."""
+    moved = 0
+    for case in CASES:
+        if case["layer"] != "root":
+            continue
+        entry = json.loads(case["entry"]) if "entry" in case else None
+        given = case["hops"]
+        expected, finished, findings = _origins.root_hops(entry, case["reads"], given)
+        indices = list(range(len(given)))
+        for start in indices:
+            turned = indices[start:] + indices[:start]
+            for order in (turned, turned[::-1]):
+                hops, again, found = _origins.root_hops(
+                    entry, case["reads"], [given[index] for index in order]
+                )
+                assert hops == [expected[index] for index in order], case["name"]
+                assert _ordered([again, found]) == _ordered([finished, findings])
+                moved += order != indices
+    assert moved > 60
+
+
 # ----------------------------------------------------------------------------- the leak fence
 
 

@@ -1,9 +1,9 @@
 # needs.json format "2a3" — a draft, UNRELEASED
 
 This document is the specification of the **draft** needs.json format `"2a3"`, the third
-alpha of format 2, as far as it is built: its first slice, the envelope's `origins` table —
-what a writer puts in it of its own facts, what it copies from the files it read, and what a
-reader keeps of it.
+alpha of format 2, as far as it is built: the envelope's `origins` table — what a writer puts
+in it of its own facts, what it copies from the files it read, and what a reader keeps of it —
+and the root each step of a need's source is written under.
 
 ## In plain words
 
@@ -18,14 +18,25 @@ step by its `origin`, a step of the writer's own build, which states none, the w
 entry under its `project.name`. A writer that names its project puts in its own entry (its
 project; and, only where its configuration asks for git facts with `git = true` (rule 17),
 the repository its source directory is in, where one is found: the commit, the branch, the
-remote and whether the clone is shallow; and where the source directory sits in that
-repository), and copies, as it held it, every entry that a step of a need it writes
-names — an upstream file's own entry and the entries that file copied in turn — under a new
-key (`fw~2`) only where two different entries would take one key. So the last file of a
+remote and whether the clone is shallow; where the source directory sits in that
+repository; and every other repository and root that a step it writes names, below), and
+copies, as it held it, every entry that a step of a need it writes names — an upstream file's own
+entry and the entries that file copied in turn — under a new key (`fw~2`) only where two different
+entries would take one key. So the last file of a
 chain still holds the entry of every project its needs came through that wrote one, each
 stated once however many needs point at it.
 
-**What these slices do not do.** They write, copy and read the table. A need's remote
+**The second problem, and its idea.** With git facts on, every step was a path relative to the
+source directory, so a file in a submodule, a second repository or a nested clone read as a path
+in the wrong repository, or in no commit. So the writer asks, for each file, which work tree it is
+really in: a step in another work tree whose remote is known is written under a root that names
+that repository (`git:<host>/<path>`), and one it cannot name as `local`, a path that holds on the
+writing machine only (rules 27 to 32). A step names the repository its file was read to be in, or
+none, never another one; with git facts off, and in memory, nothing changes.
+
+**What these slices do not do.** They write, copy and read the table, and choose the root and the
+path of a step as its file is written; they name no mount and no code-links project, and nothing
+can be told about another work tree. A need's remote
 link stays a field stored on the need: composing it from the table was measured and not
 done (see [Considered and not done](#considered-and-not-done)). One field is no longer
 written: the writing project's own local-link field, which holds sphinx-codelinks' local
@@ -37,14 +48,16 @@ from the table is a later slice.
 
 Its executable half is this package's own corpus,
 [`tests/fixtures/needs_json_2a3_draft_conformance.toml`](../tests/fixtures/needs_json_2a3_draft_conformance.toml),
-run by `tests/test_draft_2a3_conformance.py` over five layers: `document` (rule 12, and the
+run by `tests/test_draft_2a3_conformance.py` over six layers: `document` (rule 12, and the
 `"2a2"` cases carried over), `git-config` (rules 6 and 16, and what rule 15.8 reads of the
 configuration files), `entry` (rules 5 to 7 and 17 on what rule 15 read), `decision` (rule
-17: whether the work tree is read at all) and `copy` (rules 10, 13, 14 and 20 to 24). The
-rest of rule 15, reading a work tree's files, is pinned per
+17: whether the work tree is read at all), `copy` (rules 10, 13, 14 and 20 to 24) and `root`
+(rules 24, 27, 28, 30 and 31 on what rules 29 and 15 found for each file). The
+rest of rule 15, reading a work tree's files, and rule 29, finding the one a file is in, are pinned per
 tool against real repositories (Sphinx-Needs: `packages/sphinx-needs/tests/test_git_files.py`,
-each unusual construction beside its control, and `test_git_checkouts.py`, the ordinary
-checkouts the rule must keep). The pure
+each unusual construction beside its control, `test_git_checkouts.py`, the ordinary
+checkouts the rule must keep, and `test_needs_json_2a3_roots.py`, the files of a project that
+spans several repositories). The pure
 rules are `ub_needs_exchange._origins`, a PRIVATE module: nothing in this package imports
 it, nothing is exported from the package for it, and `Version._origins` is a private
 accessor. No release of any consumer reaches either, so a later release may rename them.
@@ -58,9 +71,9 @@ opt-in for git facts, no local link in the file; roots beyond `srcdir`; `ns`; th
 slice turns it on in both tools at once, and until then this package's surface for it is private and reached by no
 released code. That slice retires the NAME `"2a2"` (accepted and ignored in `drafts`, a configuration warning naming
 `"2a3"`); the `"2a2"` FILE stays readable for one more minor of ub-needs-exchange, so that an installed sphinx-needs
-that writes `"2a2"` does not refuse its own files on an upgrade of this package. This document describes slices 1 and
-2: the table and its copy, the reader's rule (rules 15 to 18), git facts on request (rule 17) and no local link in the
-file (rule 26).
+that writes `"2a2"` does not refuse its own files on an upgrade of this package. This document describes slices 1 to
+3: the table and its copy, the reader's rule (rules 15 to 18), git facts on request (rule 17), no local link in the
+file (rule 26) and the roots (rules 27 to 32).
 Everything `v2a2-draft.md` says holds for `"2a3"` with `"2a2"` read as `"2a3"`, except where this document adds to
 it, and where rule 25 amends its §4.
 
@@ -114,12 +127,14 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
    that file wrote it (`{"name"?, "version"}`).
 5. **O-E2** Rules 5 to 7 describe the entry a writer makes of its OWN facts (rules 14 to 17); an entry it copies is
    written as read, whatever it holds (rules 11 and 24). `repositories` (optional): an object, repository key ->
-   `{"git": <git block>}`; in this draft at most one, the work tree the writer's source directory is in. Its key is
+   `{"git": <git block>}`; the work tree the writer's source directory is in, and each further one a written hop's
+   root names (rule 31). Its key is
    `"<host>/<path>"` of the remote (rule 6), or, with no remote, the name of the root it was found for (`"srcdir"`).
    The git block has the document IR's names, in its order: `commit` (required: the full lowercase hex id, 40 or 64
    digits), `branch` (the checked-out branch's name; absent for a detached HEAD; never `"HEAD"` or empty), `remote`
    (`{"host", "path"}`, rule 6: the `origin` remote only; absent when there is none or it does not reduce), `dirty`
-   and `shallow` (booleans; absent when not known).
+   and `shallow` (booleans; absent when not known). `branch` and `shallow` are absent, too, where the work trees that
+   share a repository's key differ in them (rule 31).
 6. **O-E3 The remote reduction.** A URL `u` reduces to `{"host", "path"}` or to nothing. Every case change is ASCII
    only (`A`-`Z` to `a`-`z`); nothing is trimmed, normalised or percent-decoded.
    1. If `u` holds a character U+0000 to U+0020 or U+007F anywhere: nothing.
@@ -138,10 +153,12 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       `/`-separated segments may be empty or `..`, and its first segment may not start with `~` (a path relative to
       a user's home); else nothing. The path is otherwise kept as it is (case, `%20`).
 7. **O-R** `roots` (required): an object, root name -> `{"repo": <a key of repositories>, "repo_path": <the root's
-   place in it>}`, or `{}` for a root in no repository; this draft has one root, `srcdir`. `repo` names a repository
+   place in it>}`, or `{}` for a root that names no repository; its names are rule 27's; `srcdir` is always there.
+   `repo` names a repository
    of the same entry. `repo_path` is `.` for the repository's root, else `/`-separated segments none of which is
    empty, `.` or `..`; absent only when not known.
-8. **O-S1** Nothing in an entry is a URL to a repository, a scheme, a user, a credential or a port.
+8. **O-S1** Nothing in an entry is a URL to a repository, a scheme, a user, a credential or a port (a root name's
+   `git:` is not a scheme).
 9. **O-S2** Nothing in an entry is an absolute path or a `file:` value, a timestamp, the build machine's host name or
    the build machine's user name. (`remote.host` names the repository's server; `remote.path` is the repository's
    path there, which on a forge often begins with an account name.)
@@ -196,7 +213,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
 14. A writer that names its project writes its own entry, under `project.name`, when a hop it writes has no
     `origin`; one that names none writes none.
 15. Its `project` is its envelope's. When told `git = true` (rule 17), and only then, its facts come from the work
-    tree its source directory is in, read from FILES by
+    tree its source directory is in, and those of every further repository it names from the work tree a hop's file is
+    in (rules 29 to 31), read from FILES by
     the one rule below, never by running `git`; the environment (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`) is
     ignored. `commit` from `HEAD` (15.5): a sha, or `ref: refs/heads/<name>` resolved as a file in the COMMON
     directory, then through the common directory's `packed-refs`, never from a linked work tree's own git directory,
@@ -221,7 +239,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     and `config.worktree` are read by rule 16's grammar). A `.git` file and `commondir` lose every LF (0x0A) and CR
     (0x0D) at their end, and nothing else: the rest is a path, byte for byte, a blank at either end included (15.2,
     15.4). `HEAD` and a loose ref lose space, tab, CR and LF at their end (15.5). `packed-refs` loses nothing (15.5).
-    No repository carries no reason, except the one of 15.10.
+    No repository carries no reason, except the one of 15.10. The findings of 15.10 and 16.9 are given for the source
+    directory's work tree alone, never for another a file is in.
 
     1. **The start** must be a non-empty absolute path whose TEXT, split at `/` (and also at `\` on Windows), has no
        segment that is exactly `..`, tested before it is resolved (a test of text both tools implement alike:
@@ -473,15 +492,17 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     empty, `.` or `..`. A told value that is not valid is a configuration warning (`json_origin_invalid`, at the
     key) and is not told; an unknown key is a warning (`json_origin_unknown_key`); told facts with no `commit` (read
     or told) are a warning (`json_origin_no_commit`, at the key `commit`) and write no repository. A cause rule 16.9
-    handed for a work tree that was read, with no valid `remote` told, is a warning (`json_origin_remote_unsure`,
-    at the key `remote`) that names the cause and the way out in both spellings of the table: tell `remote`
-    (`needs_json_origin` in `conf.py`, `[needs.json_origin]` in `ubproject.toml`). What it says of the cause: for an
+    handed for the source directory's work tree, where it was read, with no valid `remote` told, is a warning
+    (`json_origin_remote_unsure`, at the key `remote`) that names the cause and the way out in both spellings of the
+    table: tell `remote` (`needs_json_origin` in `conf.py`, `[needs.json_origin]` in `ubproject.toml`). What it says
+    of the cause: for an
     include where rule 16 gives no url (none, or one that is not UTF-8), that the configuration has no origin url
     that can be read and includes another file, which may hold it; for an include beside a url, that the
     configuration includes another file; for an `insteadOf`, that it rewrites the origin url. The contract fixes
-    that content, not one string: each tool keeps its own prefix and order. The repository is still written,
-    keyed by its root (rule 5). In Sphinx-Needs each finding is a `needs.config` warning, given once per build however
-    many files the build writes, so a build run with `-W` fails on it.
+    that content, not one string: each tool keeps its own prefix and order. The source directory's
+    repository is still written, keyed by its root (rule 5). A told value is about the source directory's repository
+    alone, never about another work tree. In Sphinx-Needs each finding is a `needs.config` warning, given once per
+    build however many files the build writes, so a build run with `-W` fails on it.
 
     Enforced by: the corpus's `decision` layer (nothing told, `true`, `"true"`, `false`, `"false"`, `"True"`,
     `"TRUE"`, `" true"`, `"true "`, `1`, `""`, a told `commit` alone, `git = true` beside other keys), its `entry`
@@ -507,7 +528,7 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     - `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR` and every other variable are ignored: the repository is the one the
       source directory is in.
     - A repository on the `reftable` ref backend has no loose or packed ref: no commit, no repository, and the reason
-      (15.10).
+      (15.10); for a work tree other than the source directory's, no root and no reason.
     - A value git refuses (a key with no value, or a value that is not the boolean or number git expects, in any
       section but `core.bare`, `core.worktree` and `extensions.worktreeConfig`; a key under an empty subsection where
       git needs a name), an `extensions.*` key git does not know, and a repository owned by another user
@@ -520,7 +541,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     - A remote whose name begins with `/` is ignored by git, with a warning, and by this reader, which reads only
       `origin`: the url is the same.
     - Includes are not followed and their conditions not evaluated, and `insteadOf` is not applied: no remote where
-      git prints one (16.9), with one warning where the work tree is read (`git = true`, rule 17). An include is
+      git prints one (16.9), with one warning where the source directory's work tree is read (`git = true`, rule 17);
+      for another work tree, no root and no warning. An include is
       warned of with no url too: where the configuration's only `origin` url is in the included file, the warning
       says so; where the configuration includes a file for another reason and names no `origin` (a clone whose one
       remote has another name), it is a false alarm, and the way out still works.
@@ -582,6 +604,32 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       remote-link field named `local-url`, beside a local-link field of another name). A project with no field of
       that name drops the value on import (`needs.unknown_import_keys`).
 
+    The gaps of the roots (rules 27 to 32):
+
+    - A root names the work tree a file is in, not that the file is in its commit: an ignored, untracked or changed
+      file is written like any other (a docstring of a package installed below a directory that is itself a clone,
+      such as a package manager's, gets that clone's root).
+    - A `srcdir` path keeps the spelling it has, so one that goes through a link, or whose source directory is one,
+      does not name the file: the repository is right, and the path may be in no commit or be another file's.
+    - A file in a work tree with no remote that reduces (none, a local one, one that 16.9 leaves out) names no
+      repository (30.3), with no warning. So does one in every submodule that `actions/checkout` v6 or v7 itself
+      fetches with its default credentials, since it writes an `includeIf` into each one's configuration (v4 and v5:
+      one with a `git@github.com:` url, for an `insteadOf`); `persist-credentials: false` on that step keeps the
+      remote. (Read in the action's source and replayed on repositories, not run on a runner.)
+    - A file of the source directory's work tree is written as one in none where the walk does not find that tree: a
+      file that does not exist when the needs.json is written (a docstring read out of a zip archive), one inside a git
+      directory or inside a directory that holds `HEAD`, `objects` and `refs`, one below a directory with an unusual
+      `.git`, one on a file system of its own.
+    - The choice is made per written file (rule 31): a need can be `local` in `needs.json` and have a `git:` root in its
+      per-id file, and the own entries of one build's files can differ, so a reader of several of them can hold
+      several.
+    - Told facts are taken at their word: where they do not describe the source directory's repository, a `srcdir` path
+      composes into the one they name.
+    - A root's name comes from that clone's own `origin`: a fork or a mirror gives another name.
+    - The two tools can differ on a file with a hard link beside it whose path is spelled in another case or
+      normalization than the stored one: one writes it by 30.3, the other under the `git:` root.
+    - A test report's code hops keep no root.
+
 19. The key changes no cache: Sphinx-Needs declares `needs_json_origin` with no rebuild; ubCode removes
     `needs.json_origin` from its configuration hash, as it removes `json_format_version`. A dotted
     `-D needs_json_origin.<key>=<value>` wins over the same table set in `ubproject.toml`. Documented gaps: on
@@ -613,15 +661,20 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     has no `origin`. Under each key is written the entry of the first pair that took it (in rule 22's order), as that
     file held it: the same JSON value with its keys in that file's order at every depth (the same value, not
     necessarily the same bytes). A key used only by NOTHING is not written. The writer's own entry is written in the
-    order of rules 4 to 7.
+    order of rules 4 to 7, and in it the keys of `repositories` and of `roots` in code point order; a copied entry
+    keeps its file's order.
+
+    Enforced by: the corpus's `copy` case `an-entry-with-several-repositories-and-roots-keeps-its-order`, its `root` case
+    `two-trees-of-two-names-are-written-in-code-point-order`, and
+    `packages/ub-needs-exchange/tests/test_draft_2a3_conformance.py::test_the_order_of_a_finished_entry_is_compared`.
 25. **Amends `v2a2-draft.md` §4.** A writer that re-exports a need copies the hops it read as it holds them, except
     `origin`, which it writes by rules 21 to 24 — a stated origin may be rewritten and re-keyed in the file it writes.
     A reader still never changes a stated origin of a hop it holds.
 
-### The link fields, and what is not in this draft (slices 1 and 2)
+### The link fields, and what is not in this draft (slices 1 to 3)
 
 26. No source URL pattern in an entry (a need's remote link stays a field stored on the need: see
-    [Considered and not done](#considered-and-not-done)), no root but `srcdir`, and no `dirty` read from the work
+    [Considered and not done](#considered-and-not-done)), and no `dirty` read from the work
     tree. Of sphinx-codelinks' two link fields, the REMOTE-link field (`remote-url` by default) is written as before;
     the LOCAL-link field (`local-url` by default), a path into the writing project's own html output, is NOT written
     by a `"2a3"` writer, on any record it writes: its own needs' and those it copies from an upstream file alike.
@@ -661,6 +714,109 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `packages/sphinx-codelinks/tests/test_local_link_field.py::test_the_local_link_field_is_named_to_sphinx_needs`,
     `test_a_sphinx_needs_without_the_call_is_left_alone`.
 
+### The roots (O-ROOT)
+
+27. **Names.** A root is named `srcdir`, `local`, or `git:<host>/<path>`, where `<host>` and `<path>` are the reduced
+    remote (rules 6 and 16) of a work tree other than the source directory's.
+
+    Enforced by: the corpus's `root` layer (`a-file-of-a-second-tree`, `two-names-that-differ-in-case-only`,
+    `a-name-that-differs-from-the-source-repository-s-in-case-only`), and
+    `packages/sphinx-needs/tests/test_needs_json_2a3_roots.py::test_each_step_is_written_under_the_root_of_its_file_s_repository`.
+28. **When.** Only a writer that writes its own entry (rule 14) and reads the work tree (rule 17: a valid told
+    `git = true`) writes a root other than `srcdir` on a hop of its own build. Any other writes its hops and its entry
+    exactly as rules 1 to 26 say. Rules 29 to 31 apply to the hops of the writer's own build (those that state no
+    `origin`) that have the root `srcdir` and a `path`; every other hop, an upstream's among them, is written as held.
+    The choice is made when the file is written: what the build holds of a need, and every filter over it, is
+    unchanged.
+
+    Enforced by: `a-writer-that-reads-no-work-tree-writes-no-other-root`, `an-unnamed-project-writes-no-other-root`,
+    `an-upstream-hop-is-written-as-held`, `a-hop-with-no-path-is-written-as-held`,
+    `a-hop-with-a-path-and-no-root-is-written-as-held`, `a-hop-with-another-root-is-written-as-held`, and
+    `packages/sphinx-needs/tests/test_needs_json_2a3_roots.py::test_without_git_facts_nothing_moves`,
+    `test_format_1_and_2a2_have_no_other_root`, `test_an_unnamed_project_writes_its_steps_as_held`,
+    `test_a_re_exported_step_is_written_as_the_upstream_wrote_it`,
+    `test_only_a_step_with_the_root_srcdir_and_a_path_is_rooted`,
+    `test_the_lines_and_every_other_part_of_a_step_are_kept`, `test_the_sibling_extensions_steps_are_rooted_too`,
+    `test_what_the_build_holds_is_the_same_with_git_facts_on`, `test_the_hop_a_need_holds_is_never_replaced`; for the
+    name, `test_needs_json_2a3.py::test_an_empty_project_name_is_no_name`.
+29. **Which work tree a file is in.** The file is the source directory, spelled as it was when the hop's path was made
+    relative to it (NOT resolved), joined with the hop's path, each `..` folded by text, then resolved strictly, links
+    followed, its last segment included; a failure: it is in no work tree. Its work tree is found by the walk of rule
+    15.2 from the resolved file's directory: the **root** is the first directory where `.git` is found, whether or not
+    the rest of rule 15 then gives a repository; a walk that ends without one, or that 15.7 stops, finds no work tree.
+    A file is **in the source directory's work tree** when
+    1. both walks find a root and the two are the same file (15.8's identity, never the text of a path); or
+    2. neither finds one, and the source directory is the resolved file's directory or one of its ancestors (the same
+       identity).
+
+    Enforced by:
+    `packages/sphinx-needs/tests/test_needs_json_2a3_roots.py::test_a_link_leads_to_the_work_tree_of_the_file_it_names`,
+    `test_a_step_is_joined_to_the_source_directory_as_it_is_given`, `test_a_file_that_no_longer_exists_is_local`,
+    `test_a_path_that_cannot_be_examined_is_in_no_work_tree`,
+    `test_an_unusual_git_is_the_file_s_root_and_gives_no_repository`,
+    `test_what_the_walk_stops_at_is_no_work_tree`, `test_a_file_spelled_in_another_case`,
+    `test_a_file_below_a_source_directory_in_no_work_tree`,
+    `test_a_file_is_not_the_source_directory_s_where_one_walk_finds_a_root`, `test_told_facts_with_no_git`; and what it
+    costs, `test_a_tree_is_read_once_and_a_directory_listed_once`, `test_a_source_tree_file_reads_no_facts`,
+    `test_a_writer_remembers_and_the_next_one_reads_again`.
+30. **The root a hop is written with**, the first that applies:
+    1. the file is in the source directory's work tree: `srcdir`, the path unchanged;
+    2. the file's work tree gives a repository by the whole of rule 15 with that tree's ROOT as the start, its remote
+       reduces (rules 6 and 16, 16.9 included), the name this gives is not ambiguous (31), and the path can be spelled:
+       that name. The path is the resolved file relative to the work tree's root, `/`-separated, every segment, the
+       file's own name included, spelled as its parent directory lists it (15.9); a listing that fails, no one entry
+       that is the same file, or bytes that are not UTF-8: it cannot be spelled;
+    3. otherwise `local`, the path unchanged, where the writer's `srcdir` root has a `repo`; `srcdir`, unchanged, where
+       it has none (a reader composes nothing from either).
+
+    Enforced by: `a-file-of-the-source-tree`, `a-tree-with-no-remote-is-local`,
+    `a-tree-whose-remote-does-not-reduce-is-local`, `a-tree-whose-remote-is-left-out-for-an-include-is-local`,
+    `a-tree-whose-remote-is-left-out-for-an-insteadof-is-local`, `a-path-that-cannot-be-spelled-is-local`,
+    `two-files-of-one-tree-one-not-spelled`, `a-file-in-no-tree-is-local`,
+    `a-file-in-no-tree-keeps-srcdir-where-srcdir-names-no-repository`,
+    `two-ambiguous-trees-where-srcdir-names-no-repository`, and
+    `packages/sphinx-needs/tests/test_needs_json_2a3_roots.py::test_every_step_that_composes_names_its_file_s_repository`,
+    `test_a_file_whose_path_cannot_be_spelled`, `test_a_file_spelled_in_another_case`,
+    `test_a_source_directory_in_no_repository`, `test_a_project_in_one_work_tree_is_written_as_before`.
+31. **The entry, and ambiguous names.** Taken over ONE written file, and there over every work tree, other than the
+    source directory's, that a hop's file is in and that meets the first two conditions of 30.2 (it gives a
+    repository, and its remote, 16.9 included, reduces), whether or not that file's path can be spelled:
+    - A name is **ambiguous** when `<host>/<path>` is the key of the source directory's own repository (a second
+      checkout of it, whatever its commit), or when two different work trees have the name and their commits differ. No
+      hop is written with an ambiguous name (30.3 applies to it). The writer gives one configuration warning per name
+      and build, `json_origin_root_ambiguous`, naming the root.
+    - Every other name a hop is written with has `roots[name]` = `{"repo": "<host>/<path>", "repo_path": "."}` and
+      `repositories["<host>/<path>"]` = the git block rule 15 reads for that work tree (`commit`, `branch`, `remote`,
+      `shallow`). Where several work trees share the name, and so the commit, `branch` is written only where every one
+      of them has it and all are equal, and `shallow` likewise.
+    - `roots.local` is `{}`, written when a hop is written with it. No root or repository is written that no hop names,
+      but for `srcdir` and its own.
+
+    Enforced by: `two-trees-one-name-two-commits`, `two-trees-one-name-two-commits-beside-another-name`,
+    `two-ambiguous-names-are-two-findings`, `three-trees-of-one-name-the-odd-one-first`,
+    `three-trees-of-one-name-the-odd-one-in-the-middle`, `three-trees-of-one-name-the-odd-one-last`,
+    `two-commits-the-second-tree-s-file-not-spelled`, `one-name-the-second-tree-with-no-commit`,
+    `one-name-two-commits-the-second-s-remote-left-out`,
+    `a-second-checkout-of-the-source-repository-at-another-commit`,
+    `a-second-checkout-of-the-source-repository-at-its-commit`, `a-told-remote-that-equals-another-tree-s`,
+    `two-trees-one-name-one-commit`, `two-trees-one-commit-two-branches`, `two-trees-one-commit-main-and-detached`,
+    `two-trees-one-commit-detached-and-main`, `two-trees-one-commit-one-shallow`, `two-shallow-trees-one-commit`,
+    `a-tree-whose-file-is-not-spelled-counts-for-the-branch`, `two-files-of-one-tree`,
+    `a-named-tree-beside-a-source-directory-in-no-repository`,
+    `a-source-repository-with-no-remote-beside-a-named-tree`, `no-hop-writes-the-entry-as-it-was`, and
+    `packages/ub-needs-exchange/tests/test_draft_2a3_conformance.py::test_the_order_of_the_hops_changes_nothing`,
+    `packages/sphinx-needs/tests/test_needs_json_2a3_roots.py::test_needs_build_json_and_the_per_id_files_are_judged_file_by_file`,
+    `test_a_file_s_entry_leaves_nothing_in_the_next_file_s`, `test_a_linked_work_tree_as_the_source_directory_s`,
+    `test_an_ambiguous_name_where_the_source_directory_has_no_repository`, `test_the_warning_names_no_path`.
+32. **What a reader does with a root.** Nothing is composed from a hop whose root the entry does not list, or lists
+    without a `repo` or without a `repo_path`, or whose path, joined to that `repo_path` with each `..` folded, leaves
+    the repository; the root's NAME decides nothing for a reader. A `local` path holds on the writing machine only. A
+    reader hands every root on as written (rule 25). No reader composes anything in this slice.
+
+    Enforced by:
+    `packages/sphinx-needs/tests/test_needs_json_2a3_roots.py::test_every_step_that_composes_names_its_file_s_repository`
+    (composing by this rule), `test_a_re_exported_step_is_written_as_the_upstream_wrote_it` (handing on).
+
 ## Considered and not done
 
 What was measured or argued and ruled out, so that nobody repeats it or overturns it unknowingly.
@@ -682,8 +838,9 @@ What was measured or argued and ruled out, so that nobody repeats it or overturn
   not text). No such trigger can move the commit, the branch, the work tree or `repo_path` (measured: git reads
   `core.bare` and `core.worktree` without includes), and no repository would be written for every default
   `actions/checkout` v6 or v7 build and every GitLab runner build from 18.6. Such a configuration gives no remote at
-  most (16.9). (Every sparse checkout has another trigger, `extensions.worktreeConfig`, which git writes: refusing
-  it would drop every sparse checkout too, so `config.worktree` is read instead, 15.8.)
+  most (16.9), which for a work tree other than the source directory's is no root (30.3). (Every sparse checkout
+  has another trigger, `extensions.worktreeConfig`, which git writes: refusing it would drop every sparse
+  checkout too, so `config.worktree` is read instead, 15.8.)
 - **A public way to mark a field local to the build** (an `add_field` keyword) instead of sphinx-codelinks' private
   call (rule 26): a public API for a draft format. It may come with the final format 2.
 - **Sphinx-Needs reading sphinx-codelinks' `src_trace_local_url_field` by name** (rule 26): a coupling to another
@@ -702,3 +859,10 @@ What was measured or argued and ruled out, so that nobody repeats it or overturn
   such names (`a./b`).
 - **Following no link in a loose ref or `packed-refs`** (rule 18): git follows such a link, and a repository tool's
   git directory of links needs it (15.3 reads files through links on purpose).
+- **A prefix table in the entry instead of roots** (rules 27 to 31): no hop would change, but a reader that ignores the
+  table is silently wrong, and every path keeps the writer's directory layout.
+- **`mount:` and `codelinks:` roots, a name for a work tree with no remote, and telling the facts of another work tree**
+  (rule 27): a later slice, for sandboxed builds.
+- **Recording every path as written, through links** (rule 30): below another work tree's root there is no such path, and
+  Sphinx 8.2 and later resolve an included file's path before Sphinx-Needs sees it.
+- **A commit in an ambiguous name** (`...@<commit>`, rule 31): the name would change with every commit.
