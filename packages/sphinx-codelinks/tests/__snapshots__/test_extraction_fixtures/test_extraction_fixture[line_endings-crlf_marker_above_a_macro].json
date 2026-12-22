@@ -1,0 +1,40 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 4
+      },
+      "end": {
+        "row": 1,
+        "column": 40
+      }
+    },
+    "tagged_scope": "#define CRLF_LIMIT 1",
+    "scope": {
+      "kind": "preproc_def",
+      "start": 3,
+      "end": 3,
+      "language": "c",
+      "entity_kind": "macro",
+      "qualified_name": "CRLF_LIMIT",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "CRLF_LIMIT"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Above a macro",
+      "id": "IMPL_CRLF_MACRO",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "preproc_def"
+  }
+]

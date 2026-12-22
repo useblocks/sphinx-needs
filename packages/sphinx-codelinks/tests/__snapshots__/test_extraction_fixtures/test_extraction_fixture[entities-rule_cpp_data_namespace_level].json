@@ -1,0 +1,450 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 49
+      }
+    },
+    "tagged_scope": "int g_counter = 1;",
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "g_counter",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "g_counter"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Global variable",
+      "id": "IMPL_R_DATA_CPP_GLOBAL",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 4
+      },
+      "end": {
+        "row": 4,
+        "column": 62
+      }
+    },
+    "tagged_scope": "int W::total = 0;",
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "W::total",
+      "semantic": [
+        {
+          "kind": "scope",
+          "name": "W"
+        },
+        {
+          "kind": "variable",
+          "name": "total"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Static member definition",
+      "id": "IMPL_R_DATA_CPP_STATIC_DEF",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 4
+      },
+      "end": {
+        "row": 6,
+        "column": 53
+      }
+    },
+    "tagged_scope": "int c_counter;",
+    "scope": {
+      "kind": "declaration",
+      "start": 8,
+      "end": 8,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "c_counter",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "c_counter"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Extern C variable",
+      "id": "IMPL_R_DATA_CPP_EXTERN_C",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 4
+      },
+      "end": {
+        "row": 9,
+        "column": 52
+      }
+    },
+    "tagged_scope": "int counter = 1;",
+    "scope": {
+      "kind": "declaration",
+      "start": 11,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "ns::counter",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "variable",
+          "name": "counter"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Namespace variable",
+      "id": "IMPL_R_DATA_CPP_NS_VAR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 4
+      },
+      "end": {
+        "row": 11,
+        "column": 44
+      }
+    },
+    "tagged_scope": "using Id = unsigned;",
+    "scope": {
+      "kind": "alias_declaration",
+      "start": 13,
+      "end": 13,
+      "language": "cpp",
+      "entity_kind": "typedef",
+      "qualified_name": "ns::Id",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "typedef",
+          "name": "Id"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Using alias",
+      "id": "IMPL_R_DATA_CPP_USING",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "alias_declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 4
+      },
+      "end": {
+        "row": 13,
+        "column": 52
+      }
+    },
+    "tagged_scope": "typedef unsigned long count_t;",
+    "scope": {
+      "kind": "type_definition",
+      "start": 15,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "typedef",
+      "qualified_name": "ns::count_t",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "typedef",
+          "name": "count_t"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Namespace typedef",
+      "id": "IMPL_R_DATA_CPP_TYPEDEF",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "type_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 4
+      },
+      "end": {
+        "row": 15,
+        "column": 57
+      }
+    },
+    "tagged_scope": "constexpr T pi = T(3.14);",
+    "scope": {
+      "kind": "declaration",
+      "start": 17,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "ns::pi",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "variable",
+          "name": "pi"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Variable template",
+      "id": "IMPL_R_DATA_CPP_VAR_TEMPLATE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 17,
+        "column": 4
+      },
+      "end": {
+        "row": 17,
+        "column": 53
+      }
+    },
+    "tagged_scope": "auto [first, second] = Pair{1, 2};",
+    "scope": {
+      "kind": "declaration",
+      "start": 19,
+      "end": 19,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "ns::first",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "variable",
+          "name": "first"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Structured binding",
+      "id": "IMPL_R_DATA_CPP_BINDING",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 19,
+        "column": 15
+      },
+      "end": {
+        "row": 19,
+        "column": 38
+      }
+    },
+    "tagged_scope": "int documented = 2;",
+    "scope": {
+      "kind": "declaration",
+      "start": 21,
+      "end": 21,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "ns::documented",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "variable",
+          "name": "documented"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need_ids": [
+      "IMPL_R_DATA_CPP_DOC_VAR"
+    ],
+    "marker": "@need-ids:",
+    "type": "need-id-refs",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 21,
+        "column": 4
+      },
+      "end": {
+        "row": 21,
+        "column": 56
+      }
+    },
+    "tagged_scope": "#define NS_LIMIT 4",
+    "scope": {
+      "kind": "preproc_def",
+      "start": 23,
+      "end": 23,
+      "language": "cpp",
+      "entity_kind": "macro",
+      "qualified_name": "NS_LIMIT",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "NS_LIMIT"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Macro in a namespace",
+      "id": "IMPL_R_DATA_CPP_NS_MACRO",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "preproc_def"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 26,
+        "column": 4
+      },
+      "end": {
+        "row": 26,
+        "column": 64
+      }
+    },
+    "tagged_scope": "int hidden = 1;",
+    "scope": {
+      "kind": "declaration",
+      "start": 28,
+      "end": 28,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "(anonymous namespace)::hidden",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "(anonymous namespace)"
+        },
+        {
+          "kind": "variable",
+          "name": "hidden"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Anonymous namespace variable",
+      "id": "IMPL_R_DATA_CPP_ANON_VAR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]
