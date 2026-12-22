@@ -11,6 +11,7 @@ from sphinx_codelinks.source_discover.config import (
     CommentType,
     SourceDiscoverConfig,
     SourceDiscoverSectionConfigType,
+    resolve_comment_type,
 )
 from sphinx_codelinks.source_discover.source_discover import SourceDiscover
 from ub_project import ProjectConfigError, anchor, load_project, select_table
@@ -700,6 +701,10 @@ class SourceAnalyseConfig:
     ``PreprocessorConfig`` instance against JSON type ``object`` and fail at
     ``config-inited``. Its structure is enforced by ``convert_analyse_config``.
     """
+
+    def __post_init__(self) -> None:
+        # every per-language table of the analysis is keyed by ``CommentType``
+        self.comment_type = resolve_comment_type(self.comment_type)
 
     @classmethod
     def get_schema(cls, name: str) -> dict[str, Any] | None:

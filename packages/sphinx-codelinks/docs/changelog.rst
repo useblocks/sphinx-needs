@@ -82,6 +82,11 @@ New and Improved
   rewrite those whose ids are not the ones meant, and then add ``codelinks.id_list_changed`` to ``suppress_warnings``.
   Under ``-W`` it fails the build until then. It is to be removed in a later release, with the old reading.
 
+- 👌 ``comment_type = "csharp"`` is accepted for C#, as ubCode writes it, and is the same as ``"cs"``
+  (:ref:`discover_config`): one ``ubproject.toml`` serves both tools, where it stopped the build and
+  ``codelinks analyse``. ``codelinks discover --comment-type csharp`` is accepted too. Any other spelling is still
+  refused, by a message whose list of accepted values now holds ``csharp``.
+
 - 👌 Importing ``sphinx_codelinks`` no longer imports Sphinx, Sphinx-Needs, typer or jsonschema: the extension's
   ``setup`` is loaded when Sphinx asks for it, so ``extensions = ["sphinx_codelinks"]`` and
   ``from sphinx_codelinks import setup`` work as before. The ``codelinks`` command starts faster: ``codelinks --help``

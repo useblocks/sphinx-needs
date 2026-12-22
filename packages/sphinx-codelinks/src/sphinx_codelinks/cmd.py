@@ -24,8 +24,10 @@ from sphinx_codelinks.logger import configure_cli, get_logger, logger
 from sphinx_codelinks.needextend_write import MarkedObjType, convert_marked_content
 from sphinx_codelinks.source_discover.config import (
     CommentType,
+    CommentTypeName,
     SourceDiscoverConfig,
     SourceDiscoverConfigType,
+    resolve_comment_type,
 )
 from sphinx_codelinks.source_discover.source_discover import SourceDiscover
 from ub_project import ProjectConfigError, anchor
@@ -266,13 +268,13 @@ def discover(  # CLI command requires multiple parameters
         typer.Option(help="Follow symbolic links during file discovery"),
     ] = False,
     comment_type: Annotated[
-        CommentType,
+        CommentTypeName,
         typer.Option(
             "--comment-type",
             "-c",
             help="The relevant file extensions which use the specified the comment type will be discovered.",
         ),
-    ] = CommentType.cpp,
+    ] = CommentTypeName.cpp,
 ) -> None:
     """Discover the filepaths from the given root directory."""
     # a file outside the directory is warned about: on stderr, whatever ran before
@@ -283,7 +285,7 @@ def discover(  # CLI command requires multiple parameters
         "include": include,
         "gitignore": gitignore,
         "follow_links": follow_links,
-        "comment_type": comment_type,
+        "comment_type": CommentType(resolve_comment_type(comment_type.value)),
     }
     # Only pass "exclude" through when the user actually gave -e/--excludes;
     # otherwise leave it out so SourceDiscoverConfig resolves its own

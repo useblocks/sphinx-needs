@@ -301,7 +301,7 @@ reported as one of these kinds, the kind leading the message:
   marker: ``[[Prototype]]`` alone is a ``too_few_fields`` warning, and
   ``[[Prototype]], [[Extensible]]`` a need.
 - ``doxygen_tag`` -- a line of a Doxygen comment (in C, C++, C# and Go, under
-  ``comment_type`` ``cpp``, ``cs`` and ``go``, a block comment opened by ``/**`` or ``/*!``
+  ``comment_type`` ``cpp``, ``cs`` (or ``csharp``) and ``go``, a block comment opened by ``/**`` or ``/*!``
   or a line comment opened by ``///`` or ``//!``; in VHDL, under
   ``comment_type = "vhdl"``, a line comment opened by ``--!``) is a ``doxygen_tag``
   warning, and never a need, under the

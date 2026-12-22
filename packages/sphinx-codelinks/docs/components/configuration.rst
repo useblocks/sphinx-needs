@@ -378,7 +378,7 @@ Defines a list of glob patterns for files and directories to exclude from discov
    When ``exclude`` is not set, its default is derived from this project's own :ref:`comment_type <discover_config>`, not applied globally:
 
    - ``comment_type = "ts"`` (the TypeScript/JavaScript family, which also discovers ``.js``/``.jsx``/``.mjs``/``.cjs`` files) defaults ``exclude`` to ``["**/node_modules/**", "**/dist/**", "**/build/**", "**/out/**", "**/coverage/**"]``. Without this, checked-in bundler/``tsc`` output would be scanned as source alongside the ``.ts`` it was generated from, producing duplicate need ids for the same marker.
-   - Every other ``comment_type`` (``cpp``, ``python``, ``rust``, ``go``, ``yaml``, ``jsonc``, ``bash``, ``powershell``, ``vhdl``, ``swift``, ``cs``, ...) defaults ``exclude`` to ``[]`` — no default exclusion at all.
+   - Every other ``comment_type`` (``cpp``, ``python``, ``rust``, ``go``, ``yaml``, ``jsonc``, ``bash``, ``powershell``, ``vhdl``, ``swift``, ``cs`` (or ``csharp``), ...) defaults ``exclude`` to ``[]`` — no default exclusion at all.
      A Swift project's build output (SwiftPM's ``.build/``, Xcode's ``DerivedData/``) and vendored dependencies (``Pods/``, ``Carthage/``) are usually gitignored, which :ref:`gitignore <discover_config>` honours; where they are not, add them to ``exclude``.
 
    ``**/lib/**`` is deliberately **not** in the ``ts`` default: it is ambiguous even within the JS/TS ecosystem, since many packages use ``lib/`` for hand-written source rather than as a ``tsc`` ``outDir`` — and it is common hand-written C/C++ library source outside that ecosystem entirely. If your ``ts`` project's ``outDir`` is ``lib``, add ``"**/lib/**"`` to your own ``exclude`` explicitly.
@@ -424,7 +424,7 @@ Specifies the comment syntax style used in the source code files. This determine
 
 **Type:** ``str``
 **Default:** ``"cpp"``
-**Supported values:** ``"cpp"``, ``"python"``, ``"cs"``, ``"ts"``, ``"yaml"``, ``"rust"``, ``"go"``, ``"jsonc"``, ``"bash"``, ``"powershell"``, ``"vhdl"``, ``"swift"``
+**Supported values:** ``"cpp"``, ``"python"``, ``"cs"``, ``"ts"``, ``"yaml"``, ``"rust"``, ``"go"``, ``"jsonc"``, ``"bash"``, ``"powershell"``, ``"vhdl"``, ``"swift"``; and ``"csharp"``, the same as ``"cs"``
 
 .. code-block:: toml
 
@@ -452,7 +452,7 @@ Specifies the comment syntax style used in the source code files. This determine
        ``""" """`` (docstrings)
      - ``.py``
    * - C#
-     - ``"cs"``
+     - ``"cs"`` or ``"csharp"``
      - ``//`` (single-line),
        ``/* */`` (multi-line),
        ``///`` (XML doc comments)
@@ -506,6 +506,9 @@ Specifies the comment syntax style used in the source code files. This determine
        ``/* */`` (multi-line, nestable),
        ``///`` and ``/** */`` (doc comments)
      - ``.swift``
+
+``"csharp"`` is how ubCode spells C#: a ``ubproject.toml`` that uses it is read by both tools, with the same result
+as ``"cs"``. Any other spelling (``"c#"``, ``"CS"``) is refused.
 
 .. note:: Future versions may support additional programming languages.
 

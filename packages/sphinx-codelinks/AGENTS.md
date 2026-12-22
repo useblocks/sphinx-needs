@@ -503,7 +503,9 @@ feature must exist in `docs/components/features.rst` from the first commit that 
    with (`.venv/bin/uv lock`: an older `uv` on `PATH` rewrites the lock's `revision` and
    hundreds of lines). The diff is the new package and two lines.
 2. **Discovery**: the member in `CommentType` and its extensions in `COMMENT_FILETYPE`
-   (`source_discover/config.py`); `default_exclude_for_comment_type` if it needs one.
+   (`source_discover/config.py`); `default_exclude_for_comment_type` if it needs one. A
+   further spelling of a member (`csharp` for `cs`) goes in `COMMENT_TYPE_ALIASES` alone:
+   the two configuration objects resolve it, so no table is keyed by one.
 3. **Comments** (`analyse/utils.py`): a query naming the grammar's comment node kinds, as
    ONE pattern where there are several (`[(a) (b)] @comment`), and a branch in
    `init_tree_sitter`; add the feature to the `IMPL_LANG_1` marker. Measure whether the
