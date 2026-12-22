@@ -341,8 +341,10 @@ Bug fixes
   and not before. (:pr:`2474`)
 
 - 🐛 **A heading in a pre or post template's output on a MyST page opens its section in place**: it is where the output
-  is, before or after the need, as on a reStructuredText page, where it landed after the need. (:pr:`2474`)
-  **(changed output)**
+  is, before or after the need, as on a reStructuredText page, where it landed after the need. So
+  :ref:`needs_import_restrict_content` now covers what stands under such a heading in the output for an imported need:
+  its raw HTML, which stayed on the page, is removed, with the ``needs.import_restrict`` warning any HTML there gives,
+  which fails a build under ``-W``. (:pr:`2474`) **(changed output)**
 
 - 🐛 **A need written in reStructuredText on a MyST page has the doctype .rst**: a need inside ``{eval-rst}``, or in the
   reStructuredText output of a sphinx-ub-directives template, has the ``doctype`` ``.rst``, the markup its content is

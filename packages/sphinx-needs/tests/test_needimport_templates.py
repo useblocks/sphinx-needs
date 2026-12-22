@@ -276,6 +276,45 @@ def test_the_importers_own_templates_are_part_of_the_restricted_import(
     assert needs["R_1"]["post_content"] == needs["R_1"]["pre_content"]
 
 
+@pytest.mark.parametrize("restricted", [False, True], ids=["off", "on"])
+def test_html_under_a_heading_of_the_importers_template_is_restricted(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, restricted: bool
+) -> None:
+    """On a MyST page, HTML under a heading the importer's own template writes is removed
+    from the imported need as any HTML in its output is: the heading's section opens in
+    the output, where the restriction looks. It was moved to the page's own section
+    first, and its HTML stayed."""
+    srcdir = _write(
+        tmp_path / "src",
+        {
+            "conf.py": CONF.replace('"sphinx_needs"', '"sphinx_needs", "myst_parser"')
+            + f"needs_import_restrict_content = {restricted}\n",
+            "index.md": (
+                "# Index\n\n```{needimport} a.json\n"
+                ":pre_template: head\n:post_template: head\n```\n"
+            ),
+            "a.json": _needs_json(_record("R_1")),
+            "needs_templates/head.need": (
+                "## Head {{ id }}\n\n<div>BLOCK</div>\n\nText <b>INLINE</b>.\n"
+            ),
+        },
+    )
+    app = make_app("html", srcdir=srcdir, freshenv=True)
+    app.build()
+    html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+    assert html.count("<h2>Head R_1") == 2
+    assert html.count("<div>BLOCK</div>") == (0 if restricted else 2)
+    assert html.count("<b>INLINE") == (0 if restricted else 2)
+    warnings = build_warnings(app)
+    if restricted:
+        # one block, and an opening and a closing tag, in each of the two outputs
+        (warning,) = warnings
+        assert "imported need 'R_1' (6 node(s))" in warning
+        assert warning.endswith("[needs.import_restrict]")
+    else:
+        assert warnings == []
+
+
 def test_a_templated_record_keeps_its_parts_and_its_content(
     make_app: Callable[..., SphinxTestApp], tmp_path: Path
 ) -> None:
