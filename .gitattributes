@@ -46,6 +46,13 @@ packages/sphinx-needs/tests/fixtures/field_declaration_conformance.toml text eol
 # checkout would change what the cases test.
 packages/sphinx-needs/tests/fixtures/filter_conformance.toml text eol=lf
 
+# The need-template conformance corpus (the `:template:`, `:pre_template:`, `:post_template:` and
+# `:jinja_content:` options) is the next TOML corpus, and this repository is its repository of
+# RECORD too: ubCode is to vendor it byte-for-byte. Its `config`, `source`, `source_md` and
+# `files` bodies are case inputs (the templates among them), so a CRLF checkout would change
+# what the cases test.
+packages/sphinx-needs/tests/fixtures/need_templates_conformance.toml text eol=lf
+
 # The need-parts conformance corpus follows it, and this repository is its repository of RECORD
 # too: ubCode is to vendor it byte-for-byte. Its `config = '...'`, `source = '...'` and `files`
 # bodies are case inputs, and a part's text is compared character for character, so a CRLF

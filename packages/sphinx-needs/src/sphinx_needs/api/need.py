@@ -3,10 +3,10 @@ from __future__ import annotations
 import hashlib
 import os
 import warnings
-from collections.abc import Generator, Iterable, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from copy import copy, deepcopy
-from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal, TypedDict, TypeVar
 
@@ -20,7 +20,6 @@ from sphinx.environment import BuildEnvironment
 from sphinx_needs._hidden_content import look_through
 from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs._imported_content import imported_content
-from sphinx_needs._jinja import render_template_string
 from sphinx_needs._namespaced_ids import (
     id_matched_by_patterns,
     nor_local,
@@ -28,11 +27,13 @@ from sphinx_needs._namespaced_ids import (
     unclean_id_message,
 )
 from sphinx_needs._need_source import (
+    SRCDIR_ROOT,
     NeedSourceHop,
     NeedSourcePhysical,
     with_external_sections,
     with_page_paths,
 )
+from sphinx_needs._need_templates import render_need_templates
 from sphinx_needs.config import NeedsSphinxConfig, NeedType
 from sphinx_needs.data import (
     NeedsCoreFields,
@@ -83,7 +84,6 @@ from sphinx_needs.roles.need_part import (
     update_need_with_parts,
 )
 from sphinx_needs.services.config.github import GITHUB_FIELDS
-from sphinx_needs.utils import jinja_parse
 from sphinx_needs.variant_data import VariantDataParsed
 from sphinx_needs.variants import VariantFunctionParsed
 from sphinx_needs.views import NeedsView
@@ -328,6 +328,9 @@ def _generate_need(
     sections: Sequence[str] | None = None,
     jinja_content: bool | None = None,
     template_root: Path | None = None,
+    on_template_read: Callable[[Path], None] | None = None,
+    template_location: str | None = None,
+    not_by_default: set[str] | None = None,
     external_css: str | None = "external_link",
     full_title: str | None = None,
     allow_type_coercion: bool = True,
@@ -338,6 +341,13 @@ def _generate_need(
         field schema (``title`` excepted, which is an argument of its own), the extra
         fields and the link types. A value ``None`` is a value not given. Never
         keyword arguments, so that no field name meets a parameter (#2392).
+    :param template_location: Where a template's warnings are reported: the file and
+        line the need is written in, where they are known; else the source's page and
+        line.
+    :param not_by_default: Core fields ``values`` gives, to compare with what the
+        project's own default (or predicate) has for this need: each whose default has
+        the value given is removed, so what is left is given by ``values`` alone. No
+        other field's default is read.
     :raises InvalidNeedException: If the data fails any validation issue; (type
         ``invalid_kwargs``) if ``values`` names no field or link type of the need's
         type; (type ``invalid_value``) for a ``full_title`` that is not a string,
@@ -588,6 +598,16 @@ def _generate_need(
         "location": location,
     }
 
+    if not_by_default:
+        not_by_default.difference_update(
+            [
+                name
+                for name in not_by_default
+                if core_converted[name]
+                == _get_field_default(schema.get_core_field(name), **context)
+            ]
+        )
+
     # Apply defaults to core fields (title excluded - always required)
     for _name in _raw_core:
         if _name == "title":
@@ -724,52 +744,25 @@ def _generate_need(
     except ValueError as err:
         raise InvalidNeedException("failed_init", str(err)) from err
 
-    _template = core_values["template"]
-    _pre_template = core_values["pre_template"]
-    _post_template = core_values["post_template"]
-    if jinja_content or _template or _pre_template or _post_template:
-        # TODO ideally perform all these content alterations before creating the need item
-        if jinja_content:
-            need_content_context: dict[str, Any] = needs_info.filter_context()
-            need_content_context.update(**needs_config.filter_data)
-            need_content_context.update(**needs_config.render_context)
-            try:
-                content_info = replace(
-                    content_info,
-                    content=jinja_parse(need_content_context, needs_info["content"]),
-                )
-            except Exception as e:
-                raise InvalidNeedException(
-                    "invalid_jinja_content",
-                    f"Error while rendering content: {e}",
-                )
-
-        if _template:
-            # TODO should warn if content is not empty?
-            content_info = replace(
+    if jinja_content or any(
+        core_values[option] for option in ("template", "pre_template", "post_template")
+    ):
+        # a template that cannot be rendered costs its output, never the need: the
+        # renderer reports it at the need (``needs.template_*``)
+        needs_info.set_content(
+            render_need_templates(
+                needs_config,
+                needs_info,
                 content_info,
-                content=_prepare_template(
-                    needs_config, needs_info, _template, template_root
+                jinja_content=bool(jinja_content),
+                template_root=template_root,
+                location=template_location or location,
+                on_read=on_template_read,
+                unresolved=_unresolved_fields(
+                    schema, need_type, dynamic_fields, from_outside=from_outside
                 ),
             )
-
-        if _pre_template:
-            content_info = replace(
-                content_info,
-                pre_content=_prepare_template(
-                    needs_config, needs_info, _pre_template, template_root
-                ),
-            )
-
-        if _post_template:
-            content_info = replace(
-                content_info,
-                post_content=_prepare_template(
-                    needs_config, needs_info, _post_template, template_root
-                ),
-            )
-
-        needs_info.set_content(content_info)
+        )
 
     if _id_problem is not None and not from_outside:
         # the project's own id (authored or generated) holds the separator but does not
@@ -782,6 +775,31 @@ def _generate_need(
             location,
         )
     return needs_info
+
+
+def _unresolved_fields(
+    schema: TypeFieldsSchema,
+    need_type: str,
+    dynamic_fields: Mapping[str, Any],
+    *,
+    from_outside: bool,
+) -> frozenset[str]:
+    """The fields of a need just created whose value is resolved only once every
+    document is read: those holding a dynamic function or a variant, and those a derive
+    rule computes on the need's type (a type without a rule holds its fixed value).
+
+    :param from_outside: Whether the need is imported or external: no derive rule runs
+        on it (``materialise_derive_rules``), so what its record gives a derived field,
+        or its empty value, is final.
+    """
+    if from_outside:
+        return frozenset(dynamic_fields)
+    derived = set()
+    for name in schema.derived_names:
+        field = schema.get_extra_field(name) or schema.get_link_field(name)
+        if field is not None and field.rule_for(need_type) is not None:
+            derived.add(name)
+    return frozenset(dynamic_fields).union(derived)
 
 
 def _unclosed_reporter(
@@ -1358,6 +1376,7 @@ def _create_need(
     signature: str | None = None,
     sections: Sequence[str] | None = None,
     external_css: str | None = "external_link",
+    not_by_default: set[str] | None = None,
 ) -> tuple[NeedItem, list[nodes.Node]]:
     """The one creation path: generate the need, record it, render its nodes.
 
@@ -1391,7 +1410,9 @@ def _create_need(
         and not source.dict_repr["is_external"]
         and (_docname := source.dict_repr["docname"])
     ):
-        doctype = os.path.splitext(app.env.doc2path(_docname))[1]
+        doctype = _page_doctype(
+            app, state, os.path.splitext(app.env.doc2path(_docname))[1]
+        )
 
     needs_info = _generate_need(
         NeedsSphinxConfig(app.config),
@@ -1409,6 +1430,9 @@ def _create_need(
         sections=sections,
         jinja_content=jinja_content,
         template_root=Path(str(app.srcdir)),
+        on_template_read=partial(_note_template_dependency, app.env),
+        template_location=_written_location(app, state, source),
+        not_by_default=not_by_default,
         external_css=external_css,
         full_title=full_title,
         allow_type_coercion=allow_type_coercion,
@@ -1462,6 +1486,52 @@ def _create_need(
         content_parser=content_parser,
         content_source=content_source,
     )
+
+
+def _page_doctype(app: Sphinx, state: RSTState | None, suffix: str) -> str:
+    """The markup a need created on a page is written in: the page's suffix, except
+    for a need a docutils reStructuredText state parses on a page MyST parses -- one
+    inside ``{eval-rst}`` -- which is written in reStructuredText (``".rst"``)."""
+    if not isinstance(state, RSTState):
+        return suffix
+    filetype = app.registry.source_suffix.get(suffix)
+    parser = app.registry.source_parsers.get(filetype) if filetype else None
+    if parser is not None and content_route(parser) == "myst":
+        return ".rst"
+    return suffix
+
+
+def _written_location(
+    app: Sphinx, state: RSTState | None, source: NeedItemSourceProtocol
+) -> str | None:
+    """The file and line a need is written in; ``None`` where no file is known.
+
+    That is the first place its source records, where that names a line of a file of
+    this project (an included file, or the source file of a need sphinx-codelinks'
+    ``src-trace`` creates); else, as an import's file, a service or a docstring names no
+    line, the directive creating it, as a warning located at the need's node names it
+    (:func:`_written_in`, #2122). An external need's source is a page of another site.
+    """
+    if (
+        isinstance(source, NeedItemSource)
+        and source.hops
+        and (physical := source.hops[0].physical) is not None
+        and physical.root == SRCDIR_ROOT
+        and physical.path is not None
+        and physical.start_line is not None
+    ):
+        path = os.path.normpath(os.path.join(app.srcdir, physical.path))
+        return f"{path}:{physical.start_line}"
+    if state is None or (path := _written_in(state, source)) is None:
+        return None
+    return f"{path}:{source.dict_repr['lineno']}"
+
+
+def _note_template_dependency(env: BuildEnvironment, path: Path) -> None:
+    """Record a need template file as a dependency of the document being read, if
+    one is (a need created outside the read of a document has none)."""
+    if env.temp_data.get("docname") is not None:
+        env.note_dependency(str(path))
 
 
 def _defined_where(need: NeedItem) -> str:
@@ -1695,6 +1765,34 @@ def ingest_need_record(
     .. versionadded:: 9.0.0
     """
     _warn_protocol_source(need_source, "ingest_need_record")
+    return _ingest_need_record(
+        app,
+        state,
+        record,
+        need_source=need_source,
+        content_markup=content_markup,
+        content_source=content_source,
+        allow_type_coercion=allow_type_coercion,
+        unknown_keys=unknown_keys,
+    )
+
+
+def _ingest_need_record(
+    app: Sphinx,
+    state: RSTState,
+    record: Mapping[str, Any],
+    *,
+    need_source: NeedItemSourceProtocol,
+    content_markup: str | None = None,
+    content_source: tuple[str, int] | None = None,
+    allow_type_coercion: bool = True,
+    unknown_keys: set[str] | None = None,
+    not_by_default: set[str] | None = None,
+) -> tuple[list[nodes.Node], set[str]]:
+    """:func:`ingest_need_record`, for :ref:`needimport <needimport>`.
+
+    :param not_by_default: As for :func:`_generate_need`.
+    """
     params, unknown = _record_params(
         record,
         SphinxNeedsData(app.env).get_schema(),
@@ -1716,6 +1814,7 @@ def ingest_need_record(
         params,
         source=need_source,
         allow_type_coercion=allow_type_coercion,
+        not_by_default=not_by_default,
     )
     return need_nodes, unknown
 
@@ -1727,6 +1826,7 @@ def _create_from_record(
     *,
     source: NeedItemSourceProtocol,
     allow_type_coercion: bool = True,
+    not_by_default: set[str] | None = None,
 ) -> tuple[NeedItem, list[nodes.Node]]:
     """Create a need from a record's parameters (:func:`_record_params`), as both
     needs.json readers do.
@@ -1752,6 +1852,7 @@ def _create_from_record(
         # ``None``: the default css class (``_generate_need`` holds it)
         external_css=params.pop("external_css", None),
         allow_type_coercion=allow_type_coercion,
+        not_by_default=not_by_default,
         values=params,
     )
 
@@ -1791,6 +1892,37 @@ def _reset_rst_titles(state: RSTState) -> Generator[None]:
     yield
     state.memo.title_styles = surrounding_title_styles
     state.memo.section_level = surrounding_section_level
+
+
+@contextmanager
+def _template_titles(state: RSTState, node: nodes.Element) -> Generator[None]:
+    """Let a heading in pre/post template output open a section IN PLACE: as a child of
+    ``node``, the element the output is parsed into, which is put where the output is
+    (before or after the need), whatever the levels of the page's own sections.
+
+    On a reStructuredText page that is :func:`_reset_rst_titles`. myst-parser instead
+    appends a new section to the page's section of the level above (its renderer's
+    ``_level_to_section``), so a pre-template heading landed after the need, as a
+    sibling of the section the need is in; every level is mapped to ``node`` for the
+    parse, so the heading's section is ``node``'s child at any level, and the levels of
+    the template's own headings nest as they say.
+    """
+    if isinstance(state, RSTState):
+        with _reset_rst_titles(state):
+            yield
+        return
+    renderer = getattr(state, "_renderer", None)
+    levels = getattr(renderer, "_level_to_section", None)
+    if not isinstance(levels, dict):
+        # not a myst-parser state this knows: parse as it parses
+        yield
+        return
+    # one more level than a heading can have: a level-n heading's parent is level n-1
+    renderer._level_to_section = dict.fromkeys(range(7), node)
+    try:
+        yield
+    finally:
+        renderer._level_to_section = levels
 
 
 # set on the document's settings for the duration of a restricted parse: a
@@ -1874,17 +2006,16 @@ def _remove_raw(node: nodes.Element) -> int:
     return len(raws)
 
 
-def _written_in(state: RSTState, data: NeedItem) -> str | None:
+def _written_in(state: RSTState, source: NeedItemSourceProtocol) -> str | None:
     """The file docutils gives for the line of the need's directive, made absolute.
 
     That is the file the need is written in, an included one included, or the source
-    docutils gives other text (a docstring autodoc reads), where ``data["lineno"]`` is
-    the line: the pair locates the need's node, and what is located at it (#2122).
+    docutils gives other text (a docstring autodoc reads), where the source's ``lineno``
+    is the line: the pair locates the need's node, and what is located at it (#2122).
     ``None`` where the need has no directive line in the parser's count (``add_need``
     at a line of its caller's own counting, which names no file), or the line is
     outside the input the state machine is parsing.
     """
-    source = data.source
     line = source.parser_lineno if isinstance(source, NeedItemSource) else None
     if not line:
         return None
@@ -2025,7 +2156,7 @@ def _create_need_node(
     node_need = Need("", classes=style_classes, ids=[data["id"]], refid=data["id"])
     # the file the need is written in, with its line in that file (#2122); ``source``
     # stays the page, for the text parsed below
-    node_need.source = _written_in(state, data) or source
+    node_need.source = _written_in(state, data.source) or source
     node_need.line = data["lineno"]
     # the document whose need this node renders: under ``-j N`` two documents read by
     # different workers can each create a need with the same id, and the merge keeps
@@ -2036,7 +2167,8 @@ def _create_need_node(
     # replaced before any writer sees it, so the attribute reaches no output.
     node_need["docname"] = data["docname"]
 
-    # a hidden need's templates are not rendered, whichever way it is read
+    # the output of a hidden need's pre and post templates is not drawn, whichever way
+    # the need is read (needs.json holds it)
     hidden = bool(data["hide"])
     page_route: ContentRoute = "rst" if isinstance(state, RSTState) else "myst"
 
@@ -2112,7 +2244,7 @@ def _create_need_node(
     if not hidden and (pre_content := data.get("pre_content")):
         node = nodes.Element()
         with (
-            _reset_rst_titles(state),
+            _template_titles(state, node),
             _restricted_parse(state.document.settings) if restricted else nullcontext(),
             imported(),
         ):
@@ -2211,7 +2343,7 @@ def _create_need_node(
     if not hidden and (post_content := data.get("post_content")):
         node = nodes.Element()
         with (
-            _reset_rst_titles(state),
+            _template_titles(state, node),
             _restricted_parse(state.document.settings) if restricted else nullcontext(),
             imported(),
         ):
@@ -2379,50 +2511,6 @@ _ADD_NEED_KEYWORDS = (
 ``**kwargs`` as keywords rather than as fields, as it did when it called
 :func:`add_need`: those it does not name itself, and that are no field of the field
 schema."""
-
-
-def _prepare_template(
-    needs_config: NeedsSphinxConfig,
-    needs_info: NeedItem,
-    template_name: str,
-    template_root: Path | None,
-) -> str:
-    template_folder = Path(needs_config.template_folder)
-    if not template_folder.is_absolute():
-        if template_root is None:
-            raise InvalidNeedException(
-                "invalid_template",
-                "Template folder is not an absolute path and no template_root is given.",
-            )
-        template_folder = template_root / template_folder
-
-    if not template_folder.is_dir():
-        raise InvalidNeedException(
-            "invalid_template", f"Template folder does not exist: {template_folder}"
-        )
-
-    template_file_name = f"{template_name}.need"
-    template_path = template_folder / template_file_name
-    if not template_path.is_file():
-        raise InvalidNeedException(
-            "invalid_template", f"Template does not exist: {template_path}"
-        )
-
-    with template_path.open() as template_file:
-        template_content = "".join(template_file.readlines())
-    try:
-        new_content = render_template_string(
-            template_content,
-            {**needs_info.filter_context(), **needs_config.render_context},
-            autoescape=False,
-        )
-    except Exception as e:
-        raise InvalidNeedException(
-            "invalid_template",
-            f"Error while rendering template {template_path}: {e}",
-        ) from e
-
-    return new_content
 
 
 def generate_need_id(

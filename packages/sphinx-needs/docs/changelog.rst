@@ -84,6 +84,34 @@ Improvements
   every document again. (:issue:`2123`, :pr:`2727`)
   **(changed output)**
 
+- 👌 **An undefined name or an unresolved field in a need template is reported**: a need template (``:template:``,
+  ``:pre_template:``, ``:post_template:``, ``:jinja_content:``) naming what nothing defines -- a typo, a field another
+  need type declares -- rendered empty with no word of it. It still renders empty, and is now one
+  ``needs.template_undefined`` warning at the need, naming the template and the expression: each template is rendered
+  strictly first and, when that fails, leniently again, as before. A hidden need's pre and post templates, whose output
+  is in ``needs.json`` alone, are reported too. A render-context function returning a plain value is called once per
+  call, as with one render; any other call runs again in the second render. A template naming a field that holds a
+  dynamic function, a variant or a derived value is one ``needs.template_unresolved`` warning naming the field: such a
+  value is resolved only after every document is read, so it renders as its unset value, as before (a derived value an
+  imported need's record gives is final, and is shown). A ``-W`` build that has such a template now fails where it
+  passed, typically on a template shared across need types that reads one type's own field. Guard the name in the
+  template (``{{ x | default('') }}``, ``{% if x is defined %}``: neither is reported), take the unresolved field out
+  of the template, or add ``"needs.template_undefined"`` or ``"needs.template_unresolved"`` to ``suppress_warnings``.
+  See :ref:`need_templates_portability`. (:pr:`2474`)
+
+Deprecations
+............
+
+- ⚠️ **A needimport applying a record's own pre or post template**: where a ``needs.json`` record names a
+  ``pre_template`` or ``post_template`` and the importing project has a template of that name, :ref:`needimport` still
+  applies it, now with one ``needs.deprecated`` warning at the directive for each such template, and stops in 10.0.
+  This fails a build under ``-W``. To keep the output and end the warning, name the template on the directive
+  (``:pre_template:``, ``:post_template:``), which decorates every need it imports, or as a default of the field in
+  :ref:`needs_fields`, which decorates every need, one whose record names no template too (its ``predicates`` say
+  which): where this project's own default gives a need the template its record names, nothing is reported. Or add
+  ``"needs.deprecated"`` to ``suppress_warnings``. Where the importing project has no such template, the name is no
+  longer applied, and no longer loses the need (below). See :ref:`needimport_templates`. (:pr:`2474`)
+
 Bug fixes
 .........
 
@@ -281,6 +309,48 @@ Bug fixes
   findings read "2 warning(s)" in the log and "1 warning(s)" in the report. Now both count the findings.
   ``validated_needs_count`` still counts the needs validated, and ``validation_warnings`` still files the findings by
   need. See :ref:`schema_violation_json`. (:issue:`2671`) **(changed output)**
+
+- 🐛 **A need whose template cannot be rendered is created**: a template file (or template folder) that does not
+  exist, a template that does not parse and one that fails while rendering dropped the need, and made every link to
+  it a dead link; through :ref:`needimport`, every imported need naming a template the importer lacked was dropped.
+  Now the need is created with that template's output empty, and one ``needs.template_missing``,
+  ``needs.template_syntax`` or ``needs.template_render`` warning is reported at it, where the lost need was reported as
+  ``needs.create_need`` (a need directive, :ref:`list2need`), ``needs.import_need`` (:ref:`needimport`),
+  ``needs.load_external_need`` (:ref:`needs_external_needs`), ``needs.load_service_need`` (:ref:`needservice`),
+  sphinx-codelinks' ``codelinks.oneline`` or ``codelinks.multiline_need`` (a marker in source code, still at its file
+  and line) or sphinx-test-reports' ``test_reports.need``. A build that adds one of those to ``suppress_warnings`` for
+  such a template can now fail under ``-W``: correct the template or its name, or add the new code. ``create_need`` and
+  ``add_need`` no longer raise ``InvalidNeedException`` for a template that cannot be rendered. See
+  :ref:`need_templates_portability`. (:pr:`2474`) **(changed output)**
+
+- 🐛 **A needimport never applies a record's template or jinja_content again**: a record's ``content`` is already its
+  templates' output. :ref:`needimport` wrapped it a second time where the importer had a template of the same name,
+  rendered a ``jinja_content`` record's content as Jinja a second time (changing it in transit), and with
+  ``:parse_by_doctype:`` parsed a templated record in the page's markup. Now the content is imported as written and
+  parsed by its ``doctype`` like any other record's, and the imported need names no template; the directive's own
+  template options and the project's defaults still decorate it. ``needs.json`` ``content`` with ``doctype`` is the
+  final description of a need's body. See :ref:`needimport_templates`. (:pr:`2474`) **(changed output)**
+
+- 🐛 **A changed need template re-reads the documents that render it**: editing, creating or deleting a ``.need`` file,
+  or changing :ref:`needs_template_folder` or a value of :ref:`needs_render_context`, left the pages stale until a full
+  build. Now a template file is a dependency of the documents rendering it, and a change of the two options re-reads
+  the documents with a templated need. A render-context value is compared when it survives a pickle unchanged: data,
+  and a module-level function, which is compared by its name (an edit of its body re-reads nothing); a ``lambda``, a
+  closure or an object without equality is left out, and forces no re-read. A document whose template is missing is
+  read again on every build until the file exists; a record's pre or post template a :ref:`needimport` does not find
+  re-reads its page once it is created (or the template folder changes), and not before. (:pr:`2474`)
+
+- 🐛 **A heading in a pre or post template's output on a MyST page opens its section in place**: it is where the output
+  is, before or after the need, as on a reStructuredText page, where it landed after the need. So
+  :ref:`needs_import_restrict_content` now covers what stands under such a heading in the output for an imported need:
+  its raw HTML, which stayed on the page, is removed, with the ``needs.import_restrict`` warning any HTML there gives,
+  which fails a build under ``-W``. (:pr:`2474`) **(changed output)**
+
+- 🐛 **A need written in reStructuredText on a MyST page has the doctype .rst**: a need inside ``{eval-rst}``, or in the
+  reStructuredText output of a sphinx-ub-directives template, has the ``doctype`` ``.rst``, the markup its content is
+  written in, where it had the page's ``.md``. The changes above and this one are made when a document is read, and
+  the templates a document was read with are stored, so ``ENV_DATA_VERSION`` is 48: the first build after upgrading
+  reads every document again. (:pr:`2474`) **(changed output)**
 
 Internal changes
 ................

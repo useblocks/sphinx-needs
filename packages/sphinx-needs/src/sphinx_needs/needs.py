@@ -38,6 +38,11 @@ from sphinx_needs._incremental import (
 )
 from sphinx_needs._link_look import PROPERTIES as LINK_LOOK_PROPERTIES
 from sphinx_needs._link_look import is_empty, read_link_look
+from sphinx_needs._need_templates import (
+    merge_template_probes,
+    purge_template_probes,
+    reread_on_template_inputs_change,
+)
 from sphinx_needs._needsfile_draft import check_json_format_config
 from sphinx_needs._styles import BLANKS, validate_styles
 from sphinx_needs._wording import joined, title_hint
@@ -487,6 +492,10 @@ def setup(app: Sphinx) -> dict[str, Any]:
     # the first event of every build, before anything writes the stored needs (Sphinx
     # purges a removed document after it); priority 0: a template-input handler runs after it
     app.connect("env-get-outdated", start_needs_build, priority=0)
+    # a change of the template folder, or of the render context, re-reads the
+    # documents with templated needs (their template files are dependencies)
+    app.connect("env-get-outdated", reread_on_template_inputs_change)
+    app.connect("env-merge-info", merge_template_probes)
     app.connect("env-before-read-docs", prepare_env)
     # after prepare_env, which registers the services, so that the list compared is the
     # complete one, the need types added from code included, on every build
@@ -504,6 +513,7 @@ def setup(app: Sphinx) -> dict[str, Any]:
     # need that changed)
     app.connect("env-purge-doc", stash_purged_doc, priority=400)
     app.connect("env-purge-doc", purge_needs)
+    app.connect("env-purge-doc", purge_template_probes)
 
     # a label written directly before a need: an anchor on the need (#2126)
     app.add_transform(NeedLabels)
