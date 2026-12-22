@@ -487,10 +487,13 @@ the importer (:ref:`need_templates_portability`).
   same name, or rendered as Jinja a second time), and the imported need names no template. A
   record is never lost because this project has no such template.
 - A record's ``pre_template`` or ``post_template`` is still applied where this project has a
-  template of that name, with one ``needs.deprecated`` warning per directive and template;
-  this stops in 10.0. Name the template on the directive (``:pre_template:``,
-  ``:post_template:``) or give it as a default through :ref:`needs_fields` to keep it. A
-  name this project has no template for is not applied, and not reported.
+  template of that name. This stops in 10.0, and gives one ``needs.deprecated`` warning per
+  directive and template, unless this project's own default gives every such need the same
+  template, which 10.0 then still applies. To keep the output, name the template on the
+  directive (``:pre_template:``, ``:post_template:``) or give it as a default of the field
+  through :ref:`needs_fields`. A name on the directive decorates every need it imports, and a
+  ``default`` every need, one whose record names no template too; ``predicates`` say which.
+  A name this project has no template for is not applied, and not reported.
 - ``pre_content`` and ``post_content`` are never imported.
 
 The options above, and this project's own defaults, decorate the imported needs as any of

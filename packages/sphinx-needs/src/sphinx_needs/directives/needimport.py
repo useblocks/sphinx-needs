@@ -37,8 +37,8 @@ from sphinx_needs._need_source import (
 from sphinx_needs._need_templates import template_path
 from sphinx_needs._needsfile_draft import UNRELEASED_DRAFT, read_drafts
 from sphinx_needs._parent_needs import keep_first_record_parent
-from sphinx_needs.api import InvalidNeedException, ingest_need_record
-from sphinx_needs.api.need import _in_restricted_parse
+from sphinx_needs.api import InvalidNeedException
+from sphinx_needs.api.need import _in_restricted_parse, _ingest_need_record
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -342,9 +342,10 @@ class NeedimportDirective(SphinxDirective):
         # rendered text, so its ``template`` and ``jinja_content`` are never applied
         # again (rendering it again wrapped it twice, rendered Jinja twice, or lost the
         # need where this project has no such template). Its ``pre_template`` and
-        # ``post_template`` are still applied where this project has the template, with
-        # a deprecation (until 10.0); the directive's own options, and this project's
-        # defaults, decorate every imported need as they always have
+        # ``post_template`` are still applied where this project has the template, until
+        # 10.0, with a deprecation where that changes the need: not where this project's
+        # own default gives it the same template. The directive's own options, and this
+        # project's defaults, decorate every imported need as they always have
         template_root = Path(str(self.env.srcdir))
         record_decorations: dict[tuple[str, str], bool] = {}
         deprecated_decorations: set[tuple[str, str]] = set()
@@ -372,6 +373,7 @@ class NeedimportDirective(SphinxDirective):
                 if "template" not in self.options:
                     record.pop("template", None)
                 record.pop("jinja_content", None)
+                applied: set[tuple[str, str]] = set()
                 for decoration in ("pre_template", "post_template"):
                     if decoration in self.options or not (
                         name := record.get(decoration)
@@ -386,7 +388,7 @@ class NeedimportDirective(SphinxDirective):
                             needs_config, name, template_root
                         )
                     if record_decorations[decorated]:
-                        deprecated_decorations.add(decorated)
+                        applied.add(decorated)
                     else:
                         del record[decoration]
                 for override_option in override_options:
@@ -432,8 +434,9 @@ class NeedimportDirective(SphinxDirective):
                 ):
                     content_markup = self._content_markup(record, refusals, fallbacks)
 
+                given_as_default: set[str] = set()
                 try:
-                    need_node, _ = ingest_need_record(
+                    need_node, _ = _ingest_need_record(
                         self.env.app,
                         self.state,
                         record,
@@ -443,6 +446,7 @@ class NeedimportDirective(SphinxDirective):
                         allow_type_coercion=allow_type_coercion,
                         # a need that cannot be created still reports its unknown keys
                         unknown_keys=unknown_keys,
+                        given_as_default=given_as_default,
                     )
                 except InvalidNeedException as err:
                     log_warning(
@@ -453,6 +457,11 @@ class NeedimportDirective(SphinxDirective):
                     )
                 else:
                     need_nodes.extend(need_node)
+                    deprecated_decorations.update(
+                        decorated
+                        for decorated in applied
+                        if decorated[0] not in given_as_default
+                    )
 
         _keep_record_parents(self.env, need_nodes)
 
@@ -461,9 +470,10 @@ class NeedimportDirective(SphinxDirective):
                 logger,
                 f"Imported needs name the {decoration} {name!r} in their records, which "
                 "this project renders: applying a record's pre or post template is "
-                "deprecated, and stops in sphinx-needs 10.0. Name it on the needimport "
-                f"directive (:{decoration}: {name}), or give it as a default of "
-                f"needs_fields ({decoration}), to keep it.",
+                "deprecated, and stops in sphinx-needs 10.0. To keep it, name it on the "
+                f"needimport directive (:{decoration}: {name}), which decorates every need "
+                "it imports, or give it as the default of the field in needs_fields "
+                f"({decoration}), which decorates every need, or as a predicate default.",
                 "deprecated",
                 location=location,
             )

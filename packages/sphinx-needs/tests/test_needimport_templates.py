@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sphinx.errors import SphinxWarning
 from sphinx.testing.util import SphinxTestApp
 from sphinx.util.parallel import parallel_available
 
@@ -361,3 +362,83 @@ def test_a_draft_file_carries_the_rendered_content_and_no_template_name(
         "pre_content": None,
         "jinja_content": False,
     }
+
+
+HDR_RECORDS = _needs_json(
+    _record("H_1", pre_template="hdr", tags=["a"]),
+    _record("H_2", pre_template="hdr", tags=["b"]),
+    _record("H_3"),
+)
+"""Two records naming a pre template, and one naming none."""
+
+DEFAULT = "needs_fields = {'pre_template': {'default': %r}}\n"
+PREDICATES = "needs_fields = {'pre_template': {'predicates': [(%r, 'hdr')]}}\n"
+
+
+@pytest.mark.parametrize(
+    ("conf", "option", "deprecated", "decorated"),
+    [
+        pytest.param("", "", True, "H_1 H_2", id="none"),
+        pytest.param(DEFAULT % "hdr", "", False, "H_1 H_2 H_3", id="default-equal"),
+        # the record's name wins until 10.0, which gives the default's
+        pytest.param(DEFAULT % "own", "", True, "H_1 H_2", id="default-different"),
+        pytest.param(
+            PREDICATES % "'a' in tags", "", True, "H_1 H_2", id="predicate-one-of-two"
+        ),
+        pytest.param(
+            PREDICATES % "is_import and tags", "", False, "H_1 H_2", id="predicate-both"
+        ),
+        pytest.param(
+            "",
+            "   :pre_template: hdr\n",
+            False,
+            "H_1 H_2 H_3",
+            id="directive-option",
+        ),
+        pytest.param(
+            "suppress_warnings = ['needs.deprecated']\n",
+            "",
+            False,
+            "H_1 H_2",
+            id="suppressed",
+        ),
+    ],
+)
+def test_a_decoration_10_0_keeps_is_not_deprecated(
+    make_app: Callable[..., SphinxTestApp],
+    tmp_path: Path,
+    conf: str,
+    option: str,
+    deprecated: bool,
+    decorated: str,
+) -> None:
+    """The deprecation says that 10.0 changes the output, and fails a ``-W`` build: it is
+    not given where the project's own default gives the need the template its record
+    names, judged for each need. What names the template on this side decorates every
+    need it holds for, one whose record names none too."""
+    srcdir = _write(
+        tmp_path / "src",
+        {
+            "conf.py": CONF + conf,
+            "index.rst": f"Index\n=====\n\n.. needimport:: a.json\n{option}",
+            "a.json": HDR_RECORDS,
+            "needs_templates/hdr.need": "HDR {{ id }}\n",
+            "needs_templates/own.need": "OWN {{ id }}\n",
+        },
+    )
+    _, needs, warnings = _build(make_app, srcdir, fresh=True)
+    assert [
+        i for i, need in needs.items() if (need["pre_content"] or "")[:3] == "HDR"
+    ] == decorated.split()
+    assert len(warnings) == int(deprecated), warnings
+    assert all("[needs.deprecated]" in w for w in warnings)
+
+    app = make_app("needs", srcdir=srcdir, freshenv=True, warningiserror=True)
+    try:
+        app.build()
+        failed = bool(app.statuscode)
+    except SphinxWarning:  # Sphinx 7 raises on the first warning
+        failed = True
+    finally:
+        app.cleanup()
+    assert failed == deprecated

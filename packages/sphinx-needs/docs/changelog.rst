@@ -105,10 +105,12 @@ Deprecations
 - ⚠️ **A needimport applying a record's own pre or post template**: where a ``needs.json`` record names a
   ``pre_template`` or ``post_template`` and the importing project has a template of that name, :ref:`needimport` still
   applies it, now with one ``needs.deprecated`` warning at the directive for each such template, and stops in 10.0.
-  This fails a build under ``-W``: name the template on the directive (``:pre_template:``, ``:post_template:``) or as a
-  default of :ref:`needs_fields` to keep the output and end the warning, or add ``"needs.deprecated"`` to
-  ``suppress_warnings``. Where the importing project has no such template, the name is no longer applied, and no
-  longer loses the need (below). See :ref:`needimport_templates`. (:pr:`2474`)
+  This fails a build under ``-W``. To keep the output and end the warning, name the template on the directive
+  (``:pre_template:``, ``:post_template:``), which decorates every need it imports, or as a default of the field in
+  :ref:`needs_fields`, which decorates every need, one whose record names no template too (its ``predicates`` say
+  which): where this project's own default gives a need the template its record names, nothing is reported. Or add
+  ``"needs.deprecated"`` to ``suppress_warnings``. Where the importing project has no such template, the name is no
+  longer applied, and no longer loses the need (below). See :ref:`needimport_templates`. (:pr:`2474`)
 
 Bug fixes
 .........
