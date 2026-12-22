@@ -50,8 +50,9 @@ logger = get_logger(__name__)
 #: The option a template is rendered for.
 TemplateOption = Literal["template", "pre_template", "post_template", "jinja_content"]
 
-#: Where a warning about a need is reported: its document and line, or nowhere.
-Location = tuple[str | None, int | None] | None
+#: Where a warning about a need is reported: the file and line it is written in
+#: (``file:line``, an included file its own), its document and line, or nowhere.
+Location = str | tuple[str | None, int | None] | None
 
 
 def render_need_templates(

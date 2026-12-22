@@ -789,11 +789,12 @@ where it is (``docname``, ``lineno``, ``doctype``), its authored ``content``, th
 every field its need type declares (its empty value while unset: ``None``, or ``[]`` for a link type), with
 :ref:`needs_render_context` merged over them.
 It does not see what is resolved only once every document is read: back links (``links_back`` is empty),
-``sections`` and ``section_name``, the value a :ref:`needextend` sets (the template shows the value before
+``sections`` and ``section_name``, the need it is written in (``parent_needs`` and ``parent_need`` hold a
+:ref:`stated parent <need_parent_needs>` alone), the value a :ref:`needextend` sets (the template shows the value before
 it), and the value of a field holding a :ref:`dynamic function <dynamic_functions>`, a variant or a
 :ref:`derived value <needs_derive>`, which renders as its unset value (``None``, or ``[]`` for a link type).
-A template naming such a field is reported (``needs.template_unresolved``, naming the field). To show resolved data, write constructs that are resolved
-later into the output: a ``:need:`` role, :ref:`needtable` or :ref:`needflow` filters (``'{{id}}' in
+A template naming such a field is reported (``needs.template_unresolved``, naming the field). To show resolved data,
+write constructs that are resolved later into the output: a ``:need:`` role, :ref:`needtable` or :ref:`needflow` filters (``'{{id}}' in
 links_back``), an ``:ndf:`` dynamic function -- or use a :ref:`layout <layouts>`.
 
 **Undefined names** render empty, and are reported: a template is rendered strictly first and, when it uses
@@ -831,7 +832,8 @@ created, whatever :ref:`needs_hidden_needs` says; its content is read and drawn 
 
 **A template that cannot be rendered** -- a file the template folder does not hold, a syntax error, an error
 while rendering -- never costs the need: it is created with that template's output empty, and one warning is
-reported at it (``needs.template_missing``, ``needs.template_syntax`` or ``needs.template_render``).
+reported at it (``needs.template_missing``, ``needs.template_syntax`` or ``needs.template_render``). Every such
+warning names the file and line the need is written in, an included file its own.
 
 **Incremental builds.** Each template file a need reads, or tries to read, is a dependency of its document:
 editing, creating or deleting it re-reads the document. Until a missing template exists, its document is re-read
@@ -847,7 +849,8 @@ an object without equality is not compared, and changing it re-reads nothing. A 
 
 **needs.json** holds what the templates rendered: ``content`` is the rendered body, ``pre_content`` and
 ``post_content`` the rendered decorations, and ``template``, ``pre_template``, ``post_template`` and
-``jinja_content`` name what produced them, as provenance. A reader of the file -- :ref:`needimport`,
+``jinja_content`` name what produced them, as provenance (a draft format, :ref:`needs_json_format_version`, leaves the
+template names out). A reader of the file -- :ref:`needimport`,
 :ref:`needs_external_needs`, ubCode -- never applies its ``template`` or ``jinja_content`` again: ``content``
 with ``doctype`` is a complete, final description of the need's body, which ``needimport`` parses in its
 ``doctype`` with :ref:`needs_import_parse_by_doctype` (:ref:`needimport_parse_by_doctype`). ``needimport``

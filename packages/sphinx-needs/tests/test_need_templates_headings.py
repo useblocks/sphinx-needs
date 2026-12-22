@@ -22,6 +22,7 @@ from docutils import nodes
 
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.nodes import Need
+from sphinx_needs_testkit import assert_no_warnings
 
 CONF = 'extensions = ["sphinx_needs", "myst_parser"]\n'
 
@@ -145,3 +146,43 @@ def test_the_pages_own_headings_after_a_templated_heading_keep_their_sections(
     assert needs["LATER_R"]["sections"] == ("Section B", "Top")
     assert needs["LATER_M"]["section_name"] == "MD later"
     assert needs["LATER_M"]["sections"] == ("MD later", "MD page")
+
+
+@pytest.mark.parametrize(
+    ("page", "text"),
+    [
+        (
+            "index.rst",
+            "Top\n===\n\n:ref:`before`\n\n.. _before:\n\n"
+            ".. req:: Labelled\n   :id: REQ_L\n   :pre_template: hrst\n",
+        ),
+        (
+            "index.md",
+            "# Top\n\n{ref}`before`\n\n(before)=\n"
+            "```{req} Labelled\n:id: REQ_L\n:pre_template: hmd\n```\n",
+        ),
+    ],
+    ids=["rst", "myst"],
+)
+def test_a_label_before_a_need_is_the_section_its_pre_template_opens(
+    make_app: Any, tmp_path: Path, page: str, text: str
+) -> None:
+    """A label written directly before a need whose pre template opens a section stands
+    before that section, now in place on a MyST page too: it is the section's label, so a
+    bare reference shows its title, and the build does not end (#2126)."""
+    for name, content in [
+        ("conf.py", CONF),
+        (page, text),
+        ("needs_templates/hrst.need", "Pre {{ id }}\n~~~~~~~~~\n"),
+        ("needs_templates/hmd.need", "## Pre {{ id }}\n"),
+    ]:
+        path = tmp_path / "src" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    app = make_app("html", srcdir=tmp_path / "src", freshenv=True)
+    app.build()
+    assert_no_warnings(app)
+    section = _titled(app.env.get_doctree("index"), "Pre REQ_L")
+    assert "before" in section["ids"]
+    html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+    assert '<span class="std std-ref">Pre REQ_L</span>' in html

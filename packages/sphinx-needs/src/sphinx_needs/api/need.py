@@ -328,6 +328,7 @@ def _generate_need(
     jinja_content: bool | None = None,
     template_root: Path | None = None,
     on_template_read: Callable[[Path], None] | None = None,
+    template_location: str | None = None,
     external_css: str | None = "external_link",
     full_title: str | None = None,
     allow_type_coercion: bool = True,
@@ -338,6 +339,9 @@ def _generate_need(
         field schema (``title`` excepted, which is an argument of its own), the extra
         fields and the link types. A value ``None`` is a value not given. Never
         keyword arguments, so that no field name meets a parameter (#2392).
+    :param template_location: Where a template's warnings are reported: the file and
+        line the need is written in, where they are known; else the source's page and
+        line.
     :raises InvalidNeedException: If the data fails any validation issue; (type
         ``invalid_kwargs``) if ``values`` names no field or link type of the need's
         type; (type ``invalid_value``) for a ``full_title`` that is not a string,
@@ -736,7 +740,7 @@ def _generate_need(
                 content_info,
                 jinja_content=bool(jinja_content),
                 template_root=template_root,
-                location=location,
+                location=template_location or location,
                 on_read=on_template_read,
                 unresolved=_unresolved_fields(schema, need_type, dynamic_fields),
             )
@@ -1399,6 +1403,7 @@ def _create_need(
         jinja_content=jinja_content,
         template_root=Path(str(app.srcdir)),
         on_template_read=partial(_note_template_dependency, app.env),
+        template_location=_written_location(state, source),
         external_css=external_css,
         full_title=full_title,
         allow_type_coercion=allow_type_coercion,
@@ -1465,6 +1470,16 @@ def _page_doctype(app: Sphinx, state: RSTState | None, suffix: str) -> str:
     if parser is not None and content_route(parser) == "myst":
         return ".rst"
     return suffix
+
+
+def _written_location(
+    state: RSTState | None, source: NeedItemSourceProtocol
+) -> str | None:
+    """The file and line a need is written in, as a warning located at its node names
+    them (:func:`_written_in`, #2122); ``None`` where no file is known."""
+    if state is None or (path := _written_in(state, source)) is None:
+        return None
+    return f"{path}:{source.dict_repr['lineno']}"
 
 
 def _note_template_dependency(env: BuildEnvironment, path: Path) -> None:
@@ -1915,17 +1930,16 @@ def _remove_raw(node: nodes.Element) -> int:
     return len(raws)
 
 
-def _written_in(state: RSTState, data: NeedItem) -> str | None:
+def _written_in(state: RSTState, source: NeedItemSourceProtocol) -> str | None:
     """The file docutils gives for the line of the need's directive, made absolute.
 
     That is the file the need is written in, an included one included, or the source
-    docutils gives other text (a docstring autodoc reads), where ``data["lineno"]`` is
-    the line: the pair locates the need's node, and what is located at it (#2122).
+    docutils gives other text (a docstring autodoc reads), where the source's ``lineno``
+    is the line: the pair locates the need's node, and what is located at it (#2122).
     ``None`` where the need has no directive line in the parser's count (``add_need``
     at a line of its caller's own counting, which names no file), or the line is
     outside the input the state machine is parsing.
     """
-    source = data.source
     line = source.parser_lineno if isinstance(source, NeedItemSource) else None
     if not line:
         return None
@@ -2066,7 +2080,7 @@ def _create_need_node(
     node_need = Need("", classes=style_classes, ids=[data["id"]], refid=data["id"])
     # the file the need is written in, with its line in that file (#2122); ``source``
     # stays the page, for the text parsed below
-    node_need.source = _written_in(state, data) or source
+    node_need.source = _written_in(state, data.source) or source
     node_need.line = data["lineno"]
     # the document whose need this node renders: under ``-j N`` two documents read by
     # different workers can each create a need with the same id, and the merge keeps

@@ -331,3 +331,39 @@ def test_a_render_context_value_with_an_ambiguous_equality_builds(
     assert "REQ_PLAIN" in needs
     read, _, _ = _build(make_app, srcdir, needs_render_context={"arr": _ArrayLike()})
     assert read == []
+
+
+def test_one_application_built_again_renders_a_changed_template(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """The second build of ONE application (an editor integration, a rebuilding server)
+    re-reads what a new application would: nothing when nothing changed but the page
+    edited, and the documents of a changed template, whose needs hold the new output
+    once (#2702)."""
+    srcdir = _project(tmp_path)
+    app = make_app("needs", srcdir=srcdir, freshenv=True)
+    read: list[str] = []
+    app.connect("env-before-read-docs", lambda _app, _env, docs: read.extend(docs))
+
+    def build() -> tuple[list[str], dict[str, dict[str, Any]]]:
+        read.clear()
+        app.build()
+        data = json.loads(Path(app.outdir, "needs.json").read_text(encoding="utf-8"))
+        return sorted(read), data["versions"][data["current_version"]]["needs"]
+
+    _, needs = build()
+    assert needs["REQ_TPL"]["content"] == "WRAP v1 Body."
+    _edit(srcdir / "plain.rst", PLAIN + "\n   Edited.\n")
+    docnames, needs = build()
+    assert docnames == ["plain"]
+    assert needs["REQ_TPL"]["content"] == "WRAP v1 Body."
+    _edit(srcdir / "needs_templates" / "wrap.need", "WRAP v2 {{ content }}\n")
+    docnames, needs = build()
+    assert docnames == ["templated"]
+    assert needs["REQ_TPL"]["content"] == "WRAP v2 Body."
+    assert needs["REQ_TPL"]["post_content"] == "POST v1 REQ_TPL"
+    _edit(srcdir / "needs_templates" / "post.need", "POST v2 {{ id }}\n")
+    docnames, needs = build()
+    assert docnames == ["imported", "templated"]
+    assert needs["IMP_X_1"]["post_content"] == "POST v2 IMP_X_1"
+    assert build_warnings(app) == []

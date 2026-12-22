@@ -239,3 +239,125 @@ def test_a_template_folder_change_re_reads_an_import_page_with_an_unfound_decora
     read, needs, _ = _build(make_app, srcdir, needs_template_folder="B")
     assert read == ["imp"]
     assert needs["X_1"]["pre_content"] == "B X_1"
+
+
+@pytest.mark.parametrize("restricted", [False, True], ids=["off", "on"])
+def test_the_importers_own_templates_are_part_of_the_restricted_import(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, restricted: bool
+) -> None:
+    """``needs_import_restrict_content`` covers what the importer's OWN templates render
+    for an imported need too: a template renders the record's fields, so its output is the
+    file's text as much as the content is. It is not lifted for a template the directive
+    names; the text in needs.json is the rendered text either way."""
+    record = _record("R_1", title="T", content="Body.\n\n.. raw:: html\n\n   <b>C</b>")
+    decoration = ".. raw:: html\n\n   <b>{{ id }} OWN</b>\n"
+    srcdir = _write(
+        tmp_path / "src",
+        {
+            "conf.py": CONF + f"needs_import_restrict_content = {restricted}\n",
+            "index.rst": (
+                "Index\n=====\n\n.. needimport:: a.json\n"
+                "   :pre_template: own\n   :post_template: own\n"
+            ),
+            "a.json": _needs_json(record),
+            "needs_templates/own.need": decoration,
+        },
+    )
+    app = make_app("html", srcdir=srcdir, freshenv=True)
+    app.build()
+    html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+    assert html.count("<b>R_1 OWN</b>") == (0 if restricted else 2)
+    assert html.count("<b>C</b>") == (0 if restricted else 1)
+    disabled = [w for w in build_warnings(app) if '"raw" directive disabled' in w]
+    assert len(disabled) == len(build_warnings(app)) == (3 if restricted else 0)
+    needs = _needs(app)
+    assert needs["R_1"]["pre_content"] == decoration.strip().replace("{{ id }}", "R_1")
+    assert needs["R_1"]["post_content"] == needs["R_1"]["pre_content"]
+
+
+def test_a_templated_record_keeps_its_parts_and_its_content(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """A record naming a template keeps the parts it states beside those its content
+    marks (#2581), the content being the record's; an importer's own ``:template:`` marks
+    its parts in what it renders, and the stated ones stay."""
+    record = _record(
+        "P_1",
+        template="wrap",
+        content="WRAP :np:`(c1) marked`.",
+        parts={"r1": {"id": "r1", "content": "stated"}},
+    )
+    srcdir = _write(
+        tmp_path / "src",
+        {
+            "conf.py": CONF,
+            "index.rst": (
+                "Index\n=====\n\n.. needimport:: a.json\n\n"
+                ".. needimport:: a.json\n   :id_prefix: OWN_\n   :template: own\n"
+            ),
+            "a.json": _needs_json(record),
+            "needs_templates/wrap.need": "AGAIN {{ content }}\n",
+            "needs_templates/own.need": "{{ content }} :np:`(t1) template`\n",
+        },
+    )
+    _, needs, warnings = _build(make_app, srcdir, fresh=True)
+    assert warnings == []
+    assert needs["P_1"]["content"] == "WRAP :np:`(c1) marked`."
+    assert list(needs["P_1"]["parts"]) == ["c1", "r1"]
+    assert needs["OWN_P_1"]["content"] == "WRAP :np:`(c1) marked`. :np:`(t1) template`"
+    assert list(needs["OWN_P_1"]["parts"]) == ["c1", "r1", "t1"]
+
+
+def test_a_draft_file_carries_the_rendered_content_and_no_template_name(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """The draft ``"2a2"`` leaves the template names out where format 1 writes them as
+    provenance: the content is the rendered text in both, so an import reads the same
+    need from either, whatever templates the importer has."""
+    imported: dict[str, dict[str, Any]] = {}
+    for version, value in (("1", "1"), ("2a2", '"2a2"')):
+        producer = _write(
+            tmp_path / f"up{version}",
+            {
+                "conf.py": CONF + f"needs_json_format_version = {value}\n",
+                "index.rst": (
+                    "Up\n==\n\n.. spec:: Up\n   :id: UP_TPL\n   :template: wrap\n"
+                    "   :pre_template: deco\n\n   Body.\n"
+                ),
+                "needs_templates/wrap.need": "WRAP {{ content }}\n",
+                "needs_templates/deco.need": "UP DECO\n",
+            },
+        )
+        app = make_app("needs", srcdir=producer, freshenv=True)
+        app.build()
+        app.cleanup()
+        text = Path(app.outdir, "needs.json").read_text(encoding="utf-8")
+        data = json.loads(text)
+        if version == "1":
+            record = data["versions"][data["current_version"]]["needs"]["UP_TPL"]
+            assert (record["template"], record["pre_template"]) == ("wrap", "deco")
+        else:
+            (record,) = data["needs"]
+            assert not [k for k in record["fields"] if "template" in k]
+        importer = _write(
+            tmp_path / f"down{version}",
+            {
+                "conf.py": CONF,
+                "index.rst": "Down\n====\n\n.. needimport:: up.json\n",
+                "up.json": text,
+                "needs_templates/wrap.need": "DOWN {{ content }}\n",
+            },
+        )
+        _, needs, warnings = _build(make_app, importer, fresh=True)
+        assert warnings == []
+        imported[version] = needs["UP_TPL"]
+    keys = ("content", "template", "pre_template", "pre_content", "jinja_content")
+    values = {v: {key: need[key] for key in keys} for v, need in imported.items()}
+    assert values["1"] == values["2a2"]
+    assert values["1"] == {
+        "content": "WRAP Body.",
+        "template": None,
+        "pre_template": None,
+        "pre_content": None,
+        "jinja_content": False,
+    }

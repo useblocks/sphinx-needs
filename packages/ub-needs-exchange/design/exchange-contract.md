@@ -442,7 +442,9 @@ transit:
   `post_content` the rendered decorations of the producer's page, and the four others name
   templates that are files of the PRODUCING project. They are null (`jinja_content` false) on a
   record whose producer imported the need, as its importer does not apply a record's template
-  names: null is "not rendered by a template of the producer", never "no template ever". The
+  names: null is "not rendered by a template of the producer", never "no template ever". They
+  are format 1's: a draft record leaves all six out (`v2a2-draft.md`, the projection), its
+  content being the rendered text there too, so a reader loses no instruction by it. The
   document layer reads them as any key (corpus case
   `producer-presentation-keys-are-read-as-data`). A consumer never applies
   them again: it never renders `content` as a template, never applies a record's template
