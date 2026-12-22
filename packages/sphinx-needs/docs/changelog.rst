@@ -334,11 +334,11 @@ Bug fixes
 - 🐛 **A changed need template re-reads the documents that render it**: editing, creating or deleting a ``.need`` file,
   or changing :ref:`needs_template_folder` or a value of :ref:`needs_render_context`, left the pages stale until a full
   build. Now a template file is a dependency of the documents rendering it, and a change of the two options re-reads
-  the documents with a templated need. A render-context value is compared when it survives a pickle unchanged (data, a
-  module-level function); a ``lambda``, a closure or an object without equality is left out, and forces no re-read. A
-  document whose template is missing is read again on every build until the file exists; a record's pre or post
-  template a :ref:`needimport` does not find re-reads its page once it is created (or the template folder changes),
-  and not before. (:pr:`2474`)
+  the documents with a templated need. A render-context value is compared when it survives a pickle unchanged: data,
+  and a module-level function, which is compared by its name (an edit of its body re-reads nothing); a ``lambda``, a
+  closure or an object without equality is left out, and forces no re-read. A document whose template is missing is
+  read again on every build until the file exists; a record's pre or post template a :ref:`needimport` does not find
+  re-reads its page once it is created (or the template folder changes), and not before. (:pr:`2474`)
 
 - 🐛 **A heading in a pre or post template's output on a MyST page opens its section in place**: it is where the output
   is, before or after the need, as on a reStructuredText page, where it landed after the need. So

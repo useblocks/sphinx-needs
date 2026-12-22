@@ -786,17 +786,26 @@ need type's or :ref:`needs_fields`' ``default`` or ``predicates``, or through th
 template sees the need as it is then: its ``id`` (a generated one included, which is computed from the
 authored body before the render), its ``title``, its ``type``, ``type_name`` and the type's other metadata,
 where it is (``docname``, ``lineno``, ``doctype``), its authored ``content``, the defaults it was given, and
-every field its need type declares (its empty value while unset: ``None``, or ``[]`` for a link type), with
-:ref:`needs_render_context` merged over them.
-It does not see what is resolved only once every document is read: back links (``links_back`` is empty),
-``sections`` and ``section_name``, the need it is written in (``parent_needs`` and ``parent_need`` hold a
-:ref:`stated parent <need_parent_needs>` alone), the value a :ref:`needextend` sets (the template shows the value before
-it), and the value of a field holding a :ref:`dynamic function <dynamic_functions>`, a variant or a
-:ref:`derived value <needs_derive>`, which renders as its unset value (``None``, or ``[]`` for a link type).
-(No derive rule runs on an imported or external need: the value its record gives is final, and is seen.)
-A template naming such a field is reported (``needs.template_unresolved``, naming the field). To show resolved data,
-write constructs that are resolved later into the output: a ``:need:`` role, :ref:`needtable` or :ref:`needflow` filters (``'{{id}}' in
-links_back``), an ``:ndf:`` dynamic function -- or use a :ref:`layout <layouts>`.
+every field its need type declares (while unset ``None``, or ``[]`` for ``tags``, ``constraints`` and a link
+type), with :ref:`needs_render_context` merged over them.
+
+It does not see what is settled only later, once its content or every document is read:
+
+* the need it is written in (``parent_needs`` and ``parent_need`` hold a :ref:`stated parent <need_parent_needs>`
+  alone), its ``sections``, ``section_name`` and ``signature``, and the ``parts`` and ``arch`` its content gives;
+* back links (``links_back`` is empty), the value a :ref:`needextend` sets (the template shows the value before it),
+  and ``is_modified`` and ``modifications``;
+* the outcome of the checks: ``constraints_passed``, ``constraints_results`` and ``constraints_error``,
+  ``has_dead_links`` and ``has_forbidden_dead_links``;
+* the value of a field holding a :ref:`dynamic function <dynamic_functions>`, a variant or a
+  :ref:`derived value <needs_derive>`: it renders as ``None``, or as the empty value of its type where the field is not
+  nullable (``""`` for a ``title``, ``0``, ``False``, ``[]``) and for a link type (``[]``). No derive rule runs on an
+  imported or external need, so the value its record gives is final, and is seen.
+
+The first three show what the need starts with, and are not reported.
+A template naming a field of the last kind is reported (``needs.template_unresolved``, naming the field). To show resolved data,
+write constructs that are resolved later into the output: a ``:need:`` role, :ref:`needtable` or :ref:`needflow`
+filters (``'{{id}}' in links_back``), an ``:ndf:`` dynamic function -- or use a :ref:`layout <layouts>`.
 
 **Undefined names** render empty, and are reported: a template is rendered strictly first and, when it uses
 an undefined value, leniently again, with one ``needs.template_undefined`` warning naming the template and the
@@ -823,7 +832,8 @@ is not guaranteed; join a list (``{{ tags | join(", ") }}``).
 **Markup.** The output is written in the markup of the page the need is on: MyST on a MyST page,
 reStructuredText on a reStructuredText page (and for a need written in reStructuredText on a MyST page:
 inside ``{eval-rst}``, or in the reStructuredText output of a sphinx-ub-directives template). The need's
-``doctype`` says which.
+``doctype`` says which, but for a need written in MyST content of a need on a reStructuredText page (an extension can
+give one), which has the page's.
 Content output is the need's content; pre and post output are placed before and after the need, and a heading
 in them opens a section there.
 
@@ -846,9 +856,10 @@ not a dependency: the import page is re-read once the template is created, or wh
 render context changes, and not on every build before.
 Changing :ref:`needs_template_folder`, or a value of :ref:`needs_render_context` that can be compared between
 builds, re-reads every document with a templated need. A value is compared when it survives a pickle unchanged
--- data, and a function defined at the top of a module, which changing re-reads too; a ``lambda``, a closure or
-an object without equality is not compared, and changing it re-reads nothing. A value that differs on each build
-(a time stamp) re-reads the templated documents on each build.
+-- data, and a function defined at the top of a module, which is compared by its name alone: naming another function
+re-reads the documents, and editing the function's body re-reads nothing. A ``lambda``, a closure or an object without
+equality is not compared, and changing it re-reads nothing: build with ``-E`` after such an edit. A value that differs
+on each build (a time stamp) re-reads the templated documents on each build.
 
 **needs.json** holds what the templates rendered: ``content`` is the rendered body, ``pre_content`` and
 ``post_content`` the rendered decorations, and ``template``, ``pre_template``, ``post_template`` and

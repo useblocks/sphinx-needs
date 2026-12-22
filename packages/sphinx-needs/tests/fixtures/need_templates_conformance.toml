@@ -37,9 +37,9 @@
 #       (`default`, `predicates`); `:jinja_content:` is per need only
 #    4. the render happens ONCE, when the need is created: it sees the need's id (an
 #       automatic one included), its defaults, its type's metadata, its location, and every
-#       field the need's type declares (with its empty value when unset: `None`, or `[]`
-#       for a link type); it sees no back links, no derived, dynamic or variant value, no
-#       needextend change and no `sections`
+#       field the need's type declares (when unset `None`, or `[]` for `tags`,
+#       `constraints` and a link type); it sees no back links, no derived, dynamic or
+#       variant value, no needextend change and no `sections`
 #    5. the id of a need given none is generated BEFORE the render, from the authored body
 #    6. the output is written in the PAGE's markup, and `doctype` is that markup
 #    7. (sphinx-needs only) a heading in pre/post output opens a real section, in place;
@@ -55,8 +55,10 @@
 #   10. a scalar displays as Python does (`None`, `True`, `1.0`, `3`, a string); how a
 #       list, a map or a tuple displays is NOT part of the contract, and no case prints one
 #   11. a field holding a dynamic function, a variant or a derived value (where the need's
-#       type has a rule for it, which runs on no imported need) is unresolved when the template is rendered: it displays
-#       as its unset value (`None`, or `[]` for a link type), and a template that NAMES it
+#       type has a rule for it, which runs on no imported need) is unresolved when the
+#       template is rendered: it displays as `None`, or as the empty value of its type
+#       where the field is not nullable, and as `[]` for a link type; and a template that
+#       NAMES it
 #       -- a top-level name the template reads, as minijinja's `undeclared_variables` (not
 #       nested) gives it -- is reported once per field (`template_unresolved`, at the
 #       need, naming the field)
