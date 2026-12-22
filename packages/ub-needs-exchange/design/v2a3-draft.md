@@ -128,14 +128,14 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
    that file wrote it (`{"name"?, "version"}`).
 5. **O-E2** Rules 5 to 7 describe the entry a writer makes of its OWN facts (rules 14 to 17); an entry it copies is
    written as read, whatever it holds (rules 11 and 24). `repositories` (optional): an object, repository key ->
-   `{"git": <git block>}`; the work tree the writer's source directory is in, and each further one a written hop's
-   root names (rule 31). Its key is
+   `{"git": <git block>}`; the repository of the work tree the writer's source directory is in, and each further
+   repository a written hop's root names (rule 31). Its key is
    `"<host>/<path>"` of the remote (rule 6), or, with no remote, the name of the root it was found for (`"srcdir"`).
    The git block has the document IR's names, in its order: `commit` (required: the full lowercase hex id, 40 or 64
    digits), `branch` (the checked-out branch's name; absent for a detached HEAD; never `"HEAD"` or empty), `remote`
    (`{"host", "path"}`, rule 6: the `origin` remote only; absent when there is none or it does not reduce), `dirty`
-   and `shallow` (booleans; absent when not known). `branch` and `shallow` are absent, too, where the work trees that
-   share a repository's key differ in them (rule 31).
+   and `shallow` (booleans; absent when not known). In a further repository's block `branch` and `shallow` are
+   absent, too, where the work trees that share its key differ in them (rule 31).
 6. **O-E3 The remote reduction.** A URL `u` reduces to `{"host", "path"}` or to nothing. Every case change is ASCII
    only (`A`-`Z` to `a`-`z`); nothing is trimmed, normalised or percent-decoded.
    1. If `u` holds a character U+0000 to U+0020 or U+007F anywhere: nothing.
@@ -502,8 +502,9 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     configuration includes another file; for an `insteadOf`, that it rewrites the origin url. The contract fixes
     that content, not one string: each tool keeps its own prefix and order. The source directory's
     repository is still written, keyed by its root (rule 5). A told value is about the source directory's repository
-    alone, never about another work tree. In Sphinx-Needs each finding is a `needs.config` warning, given once per
-    build however many files the build writes, so a build run with `-W` fails on it.
+    alone, never read into another work tree; a second checkout of that repository at its commit, told or read, is
+    written under that repository's entry as it stands (rule 31). In Sphinx-Needs each finding is a `needs.config`
+    warning, given once per build however many files the build writes, so a build run with `-W` fails on it.
 
     Enforced by: the corpus's `decision` layer (nothing told, `true`, `"true"`, `false`, `"false"`, `"True"`,
     `"TRUE"`, `" true"`, `"true "`, `1`, `""`, a told `commit` alone, `git = true` beside other keys), its `entry`
@@ -624,7 +625,11 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       directory or inside a directory that holds `HEAD`, `objects` and `refs`, one below a directory with an unusual
       `.git`, one on a file system of its own.
     - With `git = true`, a commit told and no work tree found for the source directory, only files below it keep
-      `srcdir`: a project built from a copy without `.git` that tells all its facts leaves `git` out.
+      `srcdir`: a project built from a copy of its whole repository without `.git` that tells all its facts leaves
+      `git` out. One built from a copy of its docs alone keeps it: a file of the checkout the docs were copied from is
+      then named, where that checkout is at the told commit (rule 31).
+    - A file in a second checkout of the source directory's repository, at its commit, is written under an entry whose
+      `branch`, `dirty` and `shallow` are the source directory's (rule 31), not that checkout's.
     - The choice is made per written file (rule 31): a need can be `local` in `needs.json` and have a `git:` root in its
       per-id file, and the own entries of one build's files can differ, so a reader of several of them can hold
       several.
@@ -794,16 +799,18 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
 31. **The entry, and ambiguous names.** Taken over ONE written file, and there over every work tree, other than the
     source directory's, that a hop's file is in and that meets the first two conditions of 30.2 (it gives a
     repository, and its remote, 16.9 included, reduces), whether or not that file's path can be spelled:
-    - A name is **ambiguous** when `<host>/<path>` is the key of the source directory's own repository (a second
-      checkout of it, whatever its commit), or when two different work trees have the name and their commits differ. No
-      hop is written with an ambiguous name (30.3 applies to it). The writer gives one configuration warning per name
-      and build, `json_origin_root_ambiguous`, naming the root and the reason: a second checkout of the source
-      directory's repository, whatever else holds; otherwise the different commits, and then it says what to do: check
-      them out at one commit.
-    - Every other name a hop is written with has `roots[name]` = `{"repo": "<host>/<path>", "repo_path": "."}` and
-      `repositories["<host>/<path>"]` = the git block rule 15 reads for that work tree (`commit`, `branch`, `remote`,
-      `shallow`). Where several work trees share the name, and so the commit, `branch` is written only where every one
-      of them has it and all are equal, and `shallow` likewise.
+    - The commits of a name are those of every such work tree that has it and, where `<host>/<path>` is the key of the
+      source directory's own repository, that repository's `commit` as its entry holds it, read or told. A name is
+      **ambiguous** when its commits are not all one. No hop is written with an ambiguous name (30.3 applies to it).
+      The writer gives one configuration warning per name and build, `json_origin_root_ambiguous`, naming the root,
+      the reason (that repository is found at more than one commit) and what to do: check it out at one commit.
+    - Every other name a hop is written with has `roots[name]` = `{"repo": "<host>/<path>", "repo_path": "."}`.
+      Where `<host>/<path>` is the key of the source directory's own repository (a second checkout of it, at its
+      commit), `repositories["<host>/<path>"]` is the block that repository has, unchanged: its `branch`, `dirty` and
+      `shallow`, read or told, are never dropped or merged for another checkout. For any other name it is the git
+      block rule 15 reads for that work tree (`commit`, `branch`, `remote`, `shallow`); where several work trees share
+      the name, and so the commit, `branch` is written only where every one of them has it and all are equal, and
+      `shallow` likewise.
     - `roots.local` is `{}`, written when 30.3 gives a hop `local`. No root or repository is written that no hop names,
       but for `srcdir` and its own.
 
@@ -813,7 +820,15 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `two-commits-the-second-tree-s-file-not-spelled`, `two-commits-neither-tree-s-file-spelled`,
     `one-name-the-second-tree-with-no-commit`, `one-name-two-commits-the-second-s-remote-left-out`,
     `a-second-checkout-of-the-source-repository-at-another-commit`,
-    `a-second-checkout-of-the-source-repository-at-its-commit`, `a-told-remote-that-equals-another-tree-s`,
+    `a-second-checkout-of-the-source-repository-at-its-commit`,
+    `a-second-checkout-of-the-source-repository-on-another-branch-and-shallow`,
+    `a-second-checkout-of-the-source-repository-at-its-commit-not-spelled`,
+    `a-second-checkout-of-the-source-repository-at-its-commit-beside-an-ambiguous-name`,
+    `two-further-checkouts-of-the-source-repository-one-at-another-commit`,
+    `two-further-checkouts-of-the-source-repository-at-its-commit`,
+    `two-further-checkouts-of-the-source-repository-at-one-other-commit`,
+    `a-told-commit-that-equals-a-second-checkout-s`, `a-told-commit-that-is-not-a-second-checkout-s`,
+    `a-told-remote-that-equals-another-tree-s`, `a-source-repository-with-no-remote-and-a-tree-at-its-commit`,
     `two-trees-one-name-one-commit`, `two-trees-one-commit-two-branches`, `two-trees-one-commit-main-and-detached`,
     `two-trees-one-commit-detached-and-main`, `three-trees-one-commit-the-odd-branch-last`,
     `two-trees-one-commit-one-shallow`, `two-trees-one-commit-one-with-no-shallow`, `two-shallow-trees-one-commit`,
@@ -823,6 +838,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `packages/ub-needs-exchange/tests/test_draft_2a3_conformance.py::test_the_order_of_the_hops_changes_nothing`,
     `packages/sphinx-needs/tests/test_needs_json_2a3_roots.py::test_needs_build_json_and_the_per_id_files_are_judged_file_by_file`,
     `test_a_file_s_entry_leaves_nothing_in_the_next_file_s`, `test_a_linked_work_tree_as_the_source_directory_s`,
+    `test_a_staged_docs_directory_beside_the_checkout_it_was_copied_from`,
+    `test_a_told_commit_is_the_one_a_second_checkout_is_compared_with`,
     `test_an_ambiguous_name_where_the_source_directory_has_no_repository`, `test_the_warning_names_no_path`.
 32. **What a reader does with a root.** Nothing is composed from a hop whose root the entry does not list, or lists
     without a `repo` or without a `repo_path`, or whose path, joined to that `repo_path` with each `..` folded, leaves
@@ -882,3 +899,7 @@ What was measured or argued and ruled out, so that nobody repeats it or overturn
 - **Recording every path as written, through links** (rule 30): below another work tree's root there is no such path, and
   Sphinx 8.2 and later resolve an included file's path before Sphinx-Needs sees it.
 - **A commit in an ambiguous name** (`...@<commit>`, rule 31): the name would change with every commit.
+- **Never naming a second checkout of the source directory's repository, whatever its commit** (rule 31): built first,
+  and changed. Its warning had no way out, since no change of the project's commits could silence it, and a docs
+  directory staged beside the checkout its code is traced from is an ordinary project. The commit decides, as it does
+  for every other repository.

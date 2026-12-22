@@ -41,12 +41,13 @@ Unreleased
   it a root that names the repository its file is in (``git:<host>/<path>``), or ``local``,
   a path that holds on the writing machine only (it stays ``srcdir`` where the source
   directory's own root names no repository); the entry holds every repository so named,
-  its keys in code point order, and a name that would stand for two commits, or for a second
-  checkout of the source directory's repository, is written by no step and reported, one
-  warning per repository and build (``json_origin_root_ambiguous``). The choice, from what
-  was found for each file, is one pure function, ``_origins.root_hops``, pinned by a sixth
-  corpus layer, ``root``; the ``copy`` layer gains an entry with several repositories and
-  roots. ubCode owes a re-vendor.
+  its keys in code point order, and a name that would stand for two commits, the source
+  directory's own among them, is written by no step and reported, one warning per repository
+  and build (``json_origin_root_ambiguous``); a second checkout of the source directory's
+  repository at its commit is that repository. The choice, from what was found for each
+  file, is one pure function, ``_origins.root_hops``, pinned by a sixth corpus layer,
+  ``root``; the ``copy`` layer gains an entry with several repositories and roots. ubCode
+  owes a re-vendor.
 
 .. _`release:1.3.1`:
 
