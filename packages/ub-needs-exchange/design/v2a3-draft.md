@@ -775,8 +775,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
        reduces (rules 6 and 16, 16.9 included), the name this gives is not ambiguous (31), and the path can be spelled:
        that name. The path is the resolved file relative to the work tree's root, `/`-separated, every segment, the
        file's own name included, spelled as its parent directory lists it (15.9): a segment that is an entry of the
-       listing stands as it is; for one that is not, no one entry that is the same file: it cannot be spelled. Nor can
-       it where a listing fails, or where the bytes are not UTF-8;
+       listing stands as it is; one that is not is spelled as the one entry that is the same file, and with none, or
+       more than one, the path cannot be spelled. Nor can it where a listing fails, or where the bytes are not UTF-8;
     3. otherwise `local`, the path unchanged, where the writer's `srcdir` root has a `repo`; `srcdir`, unchanged, where
        it has none (a reader composes nothing from either).
 
@@ -797,8 +797,9 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     - A name is **ambiguous** when `<host>/<path>` is the key of the source directory's own repository (a second
       checkout of it, whatever its commit), or when two different work trees have the name and their commits differ. No
       hop is written with an ambiguous name (30.3 applies to it). The writer gives one configuration warning per name
-      and build, `json_origin_root_ambiguous`, naming the root; where the reason is the different commits, it says what
-      to do: check them out at one commit.
+      and build, `json_origin_root_ambiguous`, naming the root and the reason: a second checkout of the source
+      directory's repository, whatever else holds; otherwise the different commits, and then it says what to do: check
+      them out at one commit.
     - Every other name a hop is written with has `roots[name]` = `{"repo": "<host>/<path>", "repo_path": "."}` and
       `repositories["<host>/<path>"]` = the git block rule 15 reads for that work tree (`commit`, `branch`, `remote`,
       `shallow`). Where several work trees share the name, and so the commit, `branch` is written only where every one

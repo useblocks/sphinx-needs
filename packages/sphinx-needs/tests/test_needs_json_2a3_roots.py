@@ -1205,9 +1205,9 @@ def test_a_directory_in_another_case_is_compared_once(
 ) -> None:
     """What a directory given in another case costs: to spell it, every entry of its parent
     is examined, ONCE, however many files below it are asked for. One given alike in
-    another parent is spelled as that parent lists it."""
+    another parent, of the same name, is spelled as that parent lists it."""
     docs, other = beside
-    third = _repo(git, tmp_path / "third", {"src/t.c": "t\n"}, NESTED)
+    third = _repo(git, tmp_path / "more" / other.name, {"src/t.c": "t\n"}, NESTED)
     entries = [other / f"entry{number}" for number in range(3)]
     for entry in entries:
         entry.write_text("e\n", encoding="utf-8")
