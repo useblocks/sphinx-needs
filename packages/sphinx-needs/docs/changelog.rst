@@ -318,11 +318,12 @@ Internal changes
 - 🧪 The ``"2a3"`` draft names the repository a need's file is really in. Where the project asks for git facts, a step
   of a need's source was a path relative to the source directory whatever repository its file was in, so a file in a
   submodule, a second repository or a nested clone read as a path in the project's own. Now such a step is written
-  under a root that names its repository, and one whose file is in no repository that can be named under ``local``.
-  Two checkouts of one repository at different commits, or a second one of the project's own, are named by no step,
-  with one ``needs.config`` warning per build. The choice is made when the file is written: nothing the build holds,
-  and no filter, changes. A project whose name is empty (``project = ""``) names no project in the draft. Nothing a
-  build writes changes: the draft is unreachable. (:pr:`XXXX`)
+  under a root that names its repository, and one whose file is in no repository that can be named under ``local``, or
+  as before where the source directory's own root names no repository. Two checkouts of one repository at different
+  commits, or a second one of the project's own, are named by no step, with one ``needs.config`` warning per
+  repository and build. The choice is made when the file is written: nothing the build holds, and no filter, changes.
+  A project whose name is empty (``project = ""``) names no project in the draft. Nothing a build writes changes: the
+  draft is unreachable. (:pr:`XXXX`)
 
 Documentation
 .............

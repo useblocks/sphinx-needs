@@ -31,8 +31,9 @@ source directory, so a file in a submodule, a second repository or a nested clon
 in the wrong repository, or in no commit. So the writer asks, for each file, which work tree it is
 really in: a step in another work tree whose remote is known is written under a root that names
 that repository (`git:<host>/<path>`), and one it cannot name as `local`, a path that holds on the
-writing machine only (rules 27 to 32). A step names the repository its file was read to be in, or
-none, never another one; with git facts off, and in memory, nothing changes.
+writing machine only, or as before where the source directory's own root names no repository
+(rules 27 to 32). A step names the repository its file was read to be in, or none, never another
+one (told facts are taken at their word); with git facts off, and in memory, nothing changes.
 
 **What these slices do not do.** They write, copy and read the table, and choose the root and the
 path of a step as its file is written; they name no mount and no code-links project, and nothing
@@ -519,9 +520,10 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `test_an_include_with_no_url_is_one_warning`, `test_a_build_that_writes_two_files_warns_once`,
     `test_a_told_remote_silences_the_warning`.
 18. **Documented gaps**, the same in every reader of this contract: where the reader still answers otherwise than
-    git (measured against git 2.50.1). None of them can name another commit or work tree than the one git names,
-    where git names one; the first can name a remote git would not print, and a branch name git refuses (below)
-    names a commit where git names none.
+    git (measured against git 2.50.1). None of the gaps of the reader of a work tree, those listed first, can name
+    another commit or work tree than the one git names, where git names one; the first can name a remote git would
+    not print, and a branch name git refuses (below) names a commit where git names none. The gaps of rule 26 and
+    of the roots follow them; among the latter, told facts are taken at their word.
     - The global and system configuration are not read: an `insteadOf` or an include there can make git use another
       url, so the remote may be one git would not print; never another commit or work tree (git reads `core.bare` and
       `core.worktree` from the repository's own configuration only).
@@ -615,11 +617,14 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       repository (30.3), with no warning. So does one in every submodule that `actions/checkout` v6 or v7 itself
       fetches with its default credentials, since it writes an `includeIf` into each one's configuration (v4 and v5:
       one with a `git@github.com:` url, for an `insteadOf`); `persist-credentials: false` on that step keeps the
-      remote. (Read in the action's source and replayed on repositories, not run on a runner.)
+      remote. (The action's source was read, and configurations as it describes them were read by this
+      reader; the action itself was not run.)
     - A file of the source directory's work tree is written as one in none where the walk does not find that tree: a
       file that does not exist when the needs.json is written (a docstring read out of a zip archive), one inside a git
       directory or inside a directory that holds `HEAD`, `objects` and `refs`, one below a directory with an unusual
       `.git`, one on a file system of its own.
+    - With `git = true`, a commit told and no work tree found for the source directory, only files below it keep
+      `srcdir`: a project built from a copy without `.git` that tells all its facts leaves `git` out.
     - The choice is made per written file (rule 31): a need can be `local` in `needs.json` and have a `git:` root in its
       per-id file, and the own entries of one build's files can differ, so a reader of several of them can hold
       several.
@@ -744,6 +749,7 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     followed, its last segment included; a failure: it is in no work tree. Its work tree is found by the walk of rule
     15.2 from the resolved file's directory: the **root** is the first directory where `.git` is found, whether or not
     the rest of rule 15 then gives a repository; a walk that ends without one, or that 15.7 stops, finds no work tree.
+    A path that names a directory is treated as a file's: the walk starts from the directory that holds it.
     A file is **in the source directory's work tree** when
     1. both walks find a root and the two are the same file (15.8's identity, never the text of a path); or
     2. neither finds one, and the source directory is the resolved file's directory or one of its ancestors (the same
@@ -757,16 +763,20 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `test_what_the_walk_stops_at_is_no_work_tree`, `test_a_file_spelled_in_another_case`,
     `test_two_roots_of_one_file_number_on_two_devices_are_two_work_trees`,
     `test_a_file_below_a_source_directory_in_no_work_tree`,
+    `test_a_file_below_a_source_directory_that_is_a_link_in_no_work_tree`,
+    `test_a_path_that_names_a_directory_is_looked_for_from_the_one_that_holds_it`,
     `test_a_file_is_not_the_source_directory_s_where_one_walk_finds_a_root`, `test_told_facts_with_no_git`,
-    `test_told_facts_where_the_source_directory_s_work_tree_gives_no_repository`; and what it costs, `test_a_tree_is_read_once_and_a_directory_listed_once`, `test_a_source_tree_file_reads_no_facts`,
-    `test_a_writer_remembers_and_the_next_one_reads_again`.
+    `test_told_facts_where_the_source_directory_s_work_tree_gives_no_repository`; and what it costs,
+    `test_a_tree_is_read_once_and_a_directory_listed_once`, `test_a_directory_in_another_case_is_compared_once`,
+    `test_a_source_tree_file_reads_no_facts`, `test_a_writer_remembers_and_the_next_one_reads_again`.
 30. **The root a hop is written with**, the first that applies:
     1. the file is in the source directory's work tree: `srcdir`, the path unchanged;
     2. the file's work tree gives a repository by the whole of rule 15 with that tree's ROOT as the start, its remote
        reduces (rules 6 and 16, 16.9 included), the name this gives is not ambiguous (31), and the path can be spelled:
        that name. The path is the resolved file relative to the work tree's root, `/`-separated, every segment, the
-       file's own name included, spelled as its parent directory lists it (15.9); a listing that fails, no one entry
-       that is the same file, or bytes that are not UTF-8: it cannot be spelled;
+       file's own name included, spelled as its parent directory lists it (15.9): a segment that is an entry of the
+       listing stands as it is; for one that is not, no one entry that is the same file: it cannot be spelled. Nor can
+       it where a listing fails, or where the bytes are not UTF-8;
     3. otherwise `local`, the path unchanged, where the writer's `srcdir` root has a `repo`; `srcdir`, unchanged, where
        it has none (a reader composes nothing from either).
 
@@ -777,32 +787,35 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `a-file-in-no-tree-keeps-srcdir-where-srcdir-names-no-repository`,
     `two-ambiguous-trees-where-srcdir-names-no-repository`, and
     `packages/sphinx-needs/tests/test_needs_json_2a3_roots.py::test_every_step_that_composes_names_its_file_s_repository`,
-    `test_a_file_whose_path_cannot_be_spelled`, `test_a_file_spelled_in_another_case`,
-    `test_a_source_directory_in_no_repository`, `test_a_project_in_one_work_tree_is_written_as_before`; and that another
-    work tree's findings are given nowhere (rule 15), `test_a_finding_of_another_work_tree_is_no_warning`.
+    `test_a_file_whose_path_cannot_be_spelled`, `test_a_file_with_a_hard_link_beside_it_is_spelled_as_stored`,
+    `test_a_file_spelled_in_another_case`, `test_a_source_directory_in_no_repository`,
+    `test_a_project_in_one_work_tree_is_written_as_before`; and that another work tree's findings are given nowhere
+    (rule 15), `test_a_finding_of_another_work_tree_is_no_warning`.
 31. **The entry, and ambiguous names.** Taken over ONE written file, and there over every work tree, other than the
     source directory's, that a hop's file is in and that meets the first two conditions of 30.2 (it gives a
     repository, and its remote, 16.9 included, reduces), whether or not that file's path can be spelled:
     - A name is **ambiguous** when `<host>/<path>` is the key of the source directory's own repository (a second
       checkout of it, whatever its commit), or when two different work trees have the name and their commits differ. No
       hop is written with an ambiguous name (30.3 applies to it). The writer gives one configuration warning per name
-      and build, `json_origin_root_ambiguous`, naming the root.
+      and build, `json_origin_root_ambiguous`, naming the root; where the reason is the different commits, it says what
+      to do: check them out at one commit.
     - Every other name a hop is written with has `roots[name]` = `{"repo": "<host>/<path>", "repo_path": "."}` and
       `repositories["<host>/<path>"]` = the git block rule 15 reads for that work tree (`commit`, `branch`, `remote`,
       `shallow`). Where several work trees share the name, and so the commit, `branch` is written only where every one
       of them has it and all are equal, and `shallow` likewise.
-    - `roots.local` is `{}`, written when a hop is written with it. No root or repository is written that no hop names,
+    - `roots.local` is `{}`, written when 30.3 gives a hop `local`. No root or repository is written that no hop names,
       but for `srcdir` and its own.
 
     Enforced by: `two-trees-one-name-two-commits`, `two-trees-one-name-two-commits-beside-another-name`,
     `two-ambiguous-names-are-two-findings`, `three-trees-of-one-name-the-odd-one-first`,
     `three-trees-of-one-name-the-odd-one-in-the-middle`, `three-trees-of-one-name-the-odd-one-last`,
-    `two-commits-the-second-tree-s-file-not-spelled`, `one-name-the-second-tree-with-no-commit`,
-    `one-name-two-commits-the-second-s-remote-left-out`,
+    `two-commits-the-second-tree-s-file-not-spelled`, `two-commits-neither-tree-s-file-spelled`,
+    `one-name-the-second-tree-with-no-commit`, `one-name-two-commits-the-second-s-remote-left-out`,
     `a-second-checkout-of-the-source-repository-at-another-commit`,
     `a-second-checkout-of-the-source-repository-at-its-commit`, `a-told-remote-that-equals-another-tree-s`,
     `two-trees-one-name-one-commit`, `two-trees-one-commit-two-branches`, `two-trees-one-commit-main-and-detached`,
-    `two-trees-one-commit-detached-and-main`, `two-trees-one-commit-one-shallow`, `two-shallow-trees-one-commit`,
+    `two-trees-one-commit-detached-and-main`, `three-trees-one-commit-the-odd-branch-last`,
+    `two-trees-one-commit-one-shallow`, `two-trees-one-commit-one-with-no-shallow`, `two-shallow-trees-one-commit`,
     `a-tree-whose-file-is-not-spelled-counts-for-the-branch`, `two-files-of-one-tree`,
     `a-named-tree-beside-a-source-directory-in-no-repository`,
     `a-source-repository-with-no-remote-beside-a-named-tree`, `no-hop-writes-the-entry-as-it-was`, and

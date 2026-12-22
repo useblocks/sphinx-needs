@@ -45,7 +45,10 @@
 #                 of each hop (finding it, on real repositories, is pinned per tool): the
 #                 root and the path each hop of the writer's own build is written with, the
 #                 writer's own entry with every repository and root those hops name, and
-#                 the finding of an ambiguous name. One case is ONE written file.
+#                 one finding per ambiguous name, `json_origin_root_ambiguous`: a name
+#                 that work trees at different commits share, or that is the source
+#                 directory's own repository's, so that no hop is written with it. One
+#                 case is ONE written file.
 #
 # Rules for every runner:
 #   - a `document` case's `json` is the whole file, as UTF-8 text; a runner reads it from that
@@ -207,7 +210,8 @@
 #     hops       - by hop, in order, the `root` and the `path` it is written with; one that
 #                  is absent is not written
 #     entry      - the finished entry, as JSON text (its key order compared); absent: none
-#     findings   - each configuration finding as [code, key], compared sorted
+#     findings   - each finding as [code, root name], compared sorted: the code is
+#                  `json_origin_root_ambiguous`, the root name `git:<host>/<path>`
 #
 # Error codes (the file is refused):
 #   format_version_unsupported - `format_version` names a draft the reader was not asked to
@@ -4787,7 +4791,7 @@ findings = []
 
 [[case]]
 name = "an-unnamed-project-writes-no-other-root"
-why = "28: a writer that writes no own entry (14) writes its hops as held, one in a work tree that no other hop's makes ambiguous too: a root would name an entry the file does not have; no finding"
+why = "28: a writer that writes no own entry (14) writes its hops as held, a hop in a tree whose name is not ambiguous included: a root would name an entry the file does not have; no finding"
 layer = "root"
 reads = true
 hops = [

@@ -39,13 +39,14 @@ Unreleased
   facts on, a step of a need's source whose file is in a submodule, a second repository or a
   nested clone read as a path in the source directory's own repository. Rules 27 to 32 give
   it a root that names the repository its file is in (``git:<host>/<path>``), or ``local``,
-  a path that holds on the writing machine only; the entry holds every repository so named,
+  a path that holds on the writing machine only (it stays ``srcdir`` where the source
+  directory's own root names no repository); the entry holds every repository so named,
   its keys in code point order, and a name that would stand for two commits, or for a second
-  checkout of the source directory's repository, is written by no step and reported
-  (``json_origin_root_ambiguous``). The choice, from what was found for each file, is one
-  pure function, ``_origins.root_hops``, pinned by a sixth corpus layer, ``root``; the
-  ``copy`` layer gains an entry with several repositories and roots. ubCode owes a
-  re-vendor.
+  checkout of the source directory's repository, is written by no step and reported, one
+  warning per repository and build (``json_origin_root_ambiguous``). The choice, from what
+  was found for each file, is one pure function, ``_origins.root_hops``, pinned by a sixth
+  corpus layer, ``root``; the ``copy`` layer gains an entry with several repositories and
+  roots. ubCode owes a re-vendor.
 
 .. _`release:1.3.1`:
 
