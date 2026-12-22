@@ -12,8 +12,22 @@
         "column": 52
       }
     },
-    "tagged_scope": null,
-    "scope": null,
+    "tagged_scope": "int x = 1;",
+    "scope": {
+      "kind": "declaration",
+      "start": 1,
+      "end": 1,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "x",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "x"
+        }
+      ],
+      "mechanism": "trailing"
+    },
     "need": {
       "title": "After code",
       "id": "IMPL_AFTER",
@@ -23,6 +37,6 @@
       ]
     },
     "type": "need",
-    "tagged_scope_type": null
+    "tagged_scope_type": "declaration"
   }
 ]

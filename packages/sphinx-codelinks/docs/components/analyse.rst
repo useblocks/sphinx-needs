@@ -138,8 +138,10 @@ The analysis records it in two forms: ``tagged_scope``, the entity's full text, 
   A ``.c`` file is read with the C++ grammar too, though it records ``c``, and its names follow C++'s rule;
 - ``entity_kind`` -- ``function``, ``method``, ``constructor``, ``destructor``, ``operator``, ``class``, ``struct``,
   ``union``, ``enum``, ``interface``, ``trait``, ``impl``, ``record``, ``namespace``, ``module``, ``type``, ``macro``,
-  ``property``, ``event``, ``indexer`` or ``delegate``; ``test`` for a Pester ``It`` block (a ``Describe`` or a
-  ``Context`` is a ``namespace``); in YAML and JSON ``key`` or ``item``.
+  ``typedef``, ``variable``, ``property``, ``event``, ``indexer`` or ``delegate``; ``test`` for a Pester ``It`` block
+  (a ``Describe`` or a ``Context`` is a ``namespace``); in YAML and JSON ``key`` or ``item``.
+  A C or C++ data entity (rule 9) is a ``macro``, a ``typedef`` (a ``using`` alias too), a ``variable``, or, for a
+  type nested in a class or a ``typedef struct {...} T;``, its ``class``, ``struct``, ``union`` or ``enum``.
   VHDL takes these kinds where one fits: an entity is a ``module``, its architecture an ``impl``, a package (its
   declaration, its body, an instance of it) a ``namespace``, a component an ``interface``, a function or a procedure
   (declared, defined or instantiated) a ``function``, an enumeration, record or protected type (or protected body)
@@ -450,11 +452,28 @@ In this order:
    after, an attribute, a decorator or a template header the entity owns (its head; a comment nested deeper, in such a
    head's argument list, is not), ``trailing`` when it trails code on the entity's first line, ``enclosing``
    otherwise.
+9. **A C or C++ data entity**: where rule 4 or 8 leaves the marker on no entity, or only on the entity around it
+   (``enclosing``), and the marker is outside every function's body, the data entity it documents, if any. That is
+   the item right after it (comments, blank lines and ``[[...]]`` attributes passed over), or, for a trailing marker,
+   the item it follows on its line (the ``#define`` it ends, too): a macro (``#define``, object-like or
+   function-like), a ``typedef`` or ``using`` alias, a variable (``extern``, ``static``, ``const``, an array, a
+   function pointer, a pointer to member, a variable template, a static member's definition, ``extern "C"``
+   included), or a struct, class, union or enum nested in a class.
+   A function whose return type is written around its name (a pointer or reference to a function or to an array:
+   ``signal``'s shape, ``int (*get_arr(int))[4];``) is none.
+   The name is the one the declaration writes, inside its namespaces and classes, as a function's is.
+   The mechanism is ``doc_comment`` for a documentation comment, else ``leading`` or ``trailing``.
+   A data member (a static one too), a member ``typedef`` or ``using`` alias and an enumerator are no entities:
+   a marker on one stays with the class, struct, union or enum around it, as rule 4 or 8 left it.
+   So ``// @...`` above ``int counter = 1;`` in ``namespace ns`` is attached to ``variable ns::counter`` rather than
+   to ``namespace ns``, and above a top-level ``#define LIMIT 10`` to ``macro LIMIT`` rather than to the file.
+   The rule is written out in the package's ``design/data-entities.md``.
 
 Anything else between a leading marker and an entity -- a statement, a variable, a macro call,
 a preprocessor directive (``#include``, ``#define``, ``#pragma``, ``#if``) -- breaks the attachment:
 the marker belongs to the entity it is inside, or to the file, and always to the file directly above a conditional
-outside a function's body (rule 7). A marker is never attached across code.
+outside a function's body (rule 7) -- except that in C and C++ a variable, a ``#define`` or a typedef right after the
+marker is itself the entity it documents (rule 9). A marker is never attached across code.
 
 What counts as an entity
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -462,7 +481,8 @@ What counts as an entity
 - **C and C++**: functions, prototypes, in-class method declarations and conversion operators (not a function
   pointer, nor a local that merely parses like a prototype), classes, structs, unions and enums with a body (not a
   forward declaration), namespaces. A class member inside ``#if`` / ``#else`` is still a member (a constructor, a
-  destructor, a method).
+  destructor, a method). And, by rule 9, the data entities: macros, ``typedef`` and ``using`` aliases, variables
+  outside every function body, and types nested in a class -- not data members, member aliases or enumerators.
 - **Python**: functions and classes.
 - **Rust**: functions, required trait methods, structs, enums, unions, traits, impl blocks, modules, type aliases,
   ``macro_rules!`` definitions.
@@ -520,8 +540,9 @@ What counts as an entity
     which is a syntax error, and the code after the ``*/`` is lost too, up to the next ``"`` or the end of the file.
     Write such a string as ``"/" + "*"``, or close the ``/*`` in the same string.
 
-Data members, variables, lambdas bound to a name and macro invocations are not entities, nor, yet, a C
-``typedef struct {...} T;``: a marker above one is attached to the entity it is inside, or to the file.
+Data members, enumerators, variables (but C and C++ ones outside a function body, rule 9),
+lambdas bound to a name and macro invocations are not entities:
+a marker above one is attached to the entity it is inside, or to the file.
 VHDL is the deliberate exception: a hardware design traces its ports and signals, so its data elements are entities,
 without a kind.
 

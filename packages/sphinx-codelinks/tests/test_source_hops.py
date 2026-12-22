@@ -879,6 +879,39 @@ def test_an_environment_pickled_at_env_version_2_is_read_again(
     assert _hops(app) == EXPECTED_HOPS
 
 
+#: the C file with its one-line marker above a variable: a data entity since version 25
+C_ABOVE_A_VARIABLE = C.replace(
+    "// @C add, IMPL_C_ONE, impl\n", "// @C add, IMPL_C_ONE, impl\nint calls = 0;\n"
+)
+
+
+def test_an_environment_pickled_at_env_version_24_is_read_again(
+    make_app: _MakeApp, tmp_path: Path
+) -> None:
+    """Version 24 attached a C or C++ marker above a variable to no entity (or to the
+    namespace around it); version 25 attaches it to the variable. Nothing in the
+    sources or the configuration changed: ``env_version`` 25 is what has the build read
+    the page again here, rather than keep the old attachment."""
+    srcdir = _write(tmp_path, {**FILES, "src/cpp/calc.c": C_ABOVE_A_VARIABLE})
+    app, _, _ = _build(make_app, srcdir)
+    expected = _hops(app)["IMPL_C_ONE"]
+    assert expected[0].endswith(":: variable 'calls' qualified_name='calls'"), expected
+    pickled = Path(app.doctreedir, "environment.pickle")
+    env = pickle.loads(pickled.read_bytes())
+    assert env.version["sphinx_codelinks"] >= 25
+    env.version["sphinx_codelinks"] = 24
+    # what version 24 recorded: the code hop of a marker attached to no entity
+    need = env._needs_all_needs["IMPL_C_ONE"]
+    code, *rest = need._source.hops
+    hops = (dataclasses.replace(code, semantic=None), *rest)
+    object.__setattr__(need._source, "hops", hops)
+    pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
+
+    app, read, _ = _build(make_app, srcdir, fresh=False)
+    assert read == ["index"]
+    assert _hops(app)["IMPL_C_ONE"] == expected
+
+
 def test_an_entity_s_qualified_name_follows_its_trait(tmp_path: Path) -> None:
     """A marker attached to a Rust trait impl itself: the entity's extras are its
     ``trait`` and then its ``qualified_name``, in that order (extras are compared in

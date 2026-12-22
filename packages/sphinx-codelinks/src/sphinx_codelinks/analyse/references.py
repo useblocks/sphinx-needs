@@ -22,6 +22,7 @@ from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import Any, Literal, get_args
 
+from sphinx_codelinks.analyse.entity import last_row
 from sphinx_codelinks.analyse.models import NeedIdRefs
 
 PathRoot = Literal["git", "src_dir"]
@@ -170,7 +171,7 @@ def need_id_ref_records(
             if written:
                 lines = written.decode("utf-8").splitlines()
                 scope = lines[0].strip() if lines else None
-            scope_rows = (node.start_point.row + 1, node.end_point.row + 1)
+            scope_rows = (node.start_point.row + 1, last_row(node) + 1)
         template = NeedIdRef(
             need_id="",
             project=project,

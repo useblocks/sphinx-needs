@@ -1,0 +1,344 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 4
+      },
+      "end": {
+        "row": 1,
+        "column": 53
+      }
+    },
+    "tagged_scope": "int counter = 1;",
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "c",
+      "entity_kind": "variable",
+      "qualified_name": "counter",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "counter"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "With an initialiser",
+      "id": "IMPL_R_DATA_C_VAR_INIT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 4
+      },
+      "end": {
+        "row": 3,
+        "column": 46
+      }
+    },
+    "tagged_scope": "int total;",
+    "scope": {
+      "kind": "declaration",
+      "start": 5,
+      "end": 5,
+      "language": "c",
+      "entity_kind": "variable",
+      "qualified_name": "total",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "total"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Without one",
+      "id": "IMPL_R_DATA_C_VAR_PLAIN",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 4
+      },
+      "end": {
+        "row": 5,
+        "column": 42
+      }
+    },
+    "tagged_scope": "extern int shared;",
+    "scope": {
+      "kind": "declaration",
+      "start": 7,
+      "end": 7,
+      "language": "c",
+      "entity_kind": "variable",
+      "qualified_name": "shared",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "shared"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Extern",
+      "id": "IMPL_R_DATA_C_VAR_EXTERN",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 7,
+        "column": 4
+      },
+      "end": {
+        "row": 7,
+        "column": 42
+      }
+    },
+    "tagged_scope": "static int hidden;",
+    "scope": {
+      "kind": "declaration",
+      "start": 9,
+      "end": 9,
+      "language": "c",
+      "entity_kind": "variable",
+      "qualified_name": "hidden",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "hidden"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Static",
+      "id": "IMPL_R_DATA_C_VAR_STATIC",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 4
+      },
+      "end": {
+        "row": 9,
+        "column": 40
+      }
+    },
+    "tagged_scope": "const int limit = 3;",
+    "scope": {
+      "kind": "declaration",
+      "start": 11,
+      "end": 11,
+      "language": "c",
+      "entity_kind": "variable",
+      "qualified_name": "limit",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "limit"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Const",
+      "id": "IMPL_R_DATA_C_VAR_CONST",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 4
+      },
+      "end": {
+        "row": 11,
+        "column": 43
+      }
+    },
+    "tagged_scope": "const float gains[] = {1.0f, 2.0f};",
+    "scope": {
+      "kind": "declaration",
+      "start": 13,
+      "end": 13,
+      "language": "c",
+      "entity_kind": "variable",
+      "qualified_name": "gains",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "gains"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "An array",
+      "id": "IMPL_R_DATA_C_VAR_ARRAY",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 4
+      },
+      "end": {
+        "row": 13,
+        "column": 53
+      }
+    },
+    "tagged_scope": "int (*callback)(int);",
+    "scope": {
+      "kind": "declaration",
+      "start": 15,
+      "end": 15,
+      "language": "c",
+      "entity_kind": "variable",
+      "qualified_name": "callback",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "callback"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A function pointer",
+      "id": "IMPL_R_DATA_C_VAR_FNPTR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 4
+      },
+      "end": {
+        "row": 15,
+        "column": 48
+      }
+    },
+    "tagged_scope": "int left, right;",
+    "scope": {
+      "kind": "declaration",
+      "start": 17,
+      "end": 17,
+      "language": "c",
+      "entity_kind": "variable",
+      "qualified_name": "left",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "left"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Two declarators",
+      "id": "IMPL_R_DATA_C_VAR_TWO",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 17,
+        "column": 18
+      },
+      "end": {
+        "row": 17,
+        "column": 57
+      }
+    },
+    "tagged_scope": "int last = 0;",
+    "scope": {
+      "kind": "declaration",
+      "start": 18,
+      "end": 18,
+      "language": "c",
+      "entity_kind": "variable",
+      "qualified_name": "last",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "last"
+        }
+      ],
+      "mechanism": "trailing"
+    },
+    "need": {
+      "title": "Trailing",
+      "id": "IMPL_R_DATA_C_VAR_TRAIL",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]

@@ -43,7 +43,7 @@ cpp_inside_function_body:
 
 cpp_no_scope:
   # Marker followed by a plain declaration (not a function/class) at file
-  # scope, with nothing else around it -> no associated scope.
+  # scope, with nothing else around it -> the variable it declares (a data entity).
   lang: cpp
   config: default
   source: |
@@ -188,8 +188,8 @@ cpp_inside_conditional_arm:
     }
 
 cpp_above_define:
-  # Any other directive, #define here, breaks the attachment to the next entity as
-  # code does: the enclosing namespace binds, as before.
+  # Any other directive breaks the attachment to the next entity as code does; a
+  # #define, as here, is a data entity itself (a macro), so the marker documents it.
   lang: cpp
   config: default
   source: |

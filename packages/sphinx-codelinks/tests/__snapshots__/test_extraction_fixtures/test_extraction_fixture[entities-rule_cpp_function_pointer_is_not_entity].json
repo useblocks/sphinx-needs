@@ -12,8 +12,22 @@
         "column": 40
       }
     },
-    "tagged_scope": null,
-    "scope": null,
+    "tagged_scope": "int (*callback)(int);",
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "callback",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "callback"
+        }
+      ],
+      "mechanism": "leading"
+    },
     "need": {
       "title": "Function pointer",
       "id": "IMPL_R_FNPTR",
@@ -21,6 +35,6 @@
       "links": []
     },
     "type": "need",
-    "tagged_scope_type": null
+    "tagged_scope_type": "declaration"
   }
 ]

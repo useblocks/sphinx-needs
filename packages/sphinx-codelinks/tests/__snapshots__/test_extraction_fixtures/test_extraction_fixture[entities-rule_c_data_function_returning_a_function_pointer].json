@@ -1,0 +1,126 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 61
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Returns a function pointer",
+      "id": "IMPL_R_DATA_C_RET_FNPTR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 38
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "signal",
+      "id": "IMPL_R_DATA_C_SIGNAL",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 4
+      },
+      "end": {
+        "row": 4,
+        "column": 62
+      }
+    },
+    "tagged_scope": "int (*callback)(int);",
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "c",
+      "entity_kind": "variable",
+      "qualified_name": "callback",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "callback"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A function pointer variable",
+      "id": "IMPL_R_DATA_C_FNPTR_VAR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 4
+      },
+      "end": {
+        "row": 6,
+        "column": 66
+      }
+    },
+    "tagged_scope": "int (*handlers[4])(int);",
+    "scope": {
+      "kind": "declaration",
+      "start": 8,
+      "end": 8,
+      "language": "c",
+      "entity_kind": "variable",
+      "qualified_name": "handlers",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "handlers"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "An array of function pointers",
+      "id": "IMPL_R_DATA_C_FNPTR_ARRAY",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]
