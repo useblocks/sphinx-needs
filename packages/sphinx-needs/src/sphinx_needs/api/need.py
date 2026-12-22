@@ -2077,7 +2077,8 @@ def _create_need_node(
     # replaced before any writer sees it, so the attribute reaches no output.
     node_need["docname"] = data["docname"]
 
-    # a hidden need's templates are not rendered, whichever way it is read
+    # the output of a hidden need's pre and post templates is not drawn, whichever way
+    # the need is read (needs.json holds it)
     hidden = bool(data["hide"])
     page_route: ContentRoute = "rst" if isinstance(state, RSTState) else "myst"
 

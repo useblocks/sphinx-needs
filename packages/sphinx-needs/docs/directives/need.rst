@@ -448,7 +448,8 @@ A project that sets the value can newly see:
   no table inside a table); and a ``latex`` build that ends where a :ref:`needextract` draws a hidden need holding
   a ``toctree``, as it ends for a visible one.
 
-Left as they are, whatever the value: a hidden need's ``pre_template`` and ``post_template`` are not rendered;
+Left as they are, whatever the value: the output of a hidden need's ``pre_template`` and ``post_template`` is not
+drawn (it is in ``needs.json``: :ref:`need_templates_portability`);
 ``hide`` stays the need's data, so a filter or a table column that reads it finds it set; and
 :ref:`delete <need_delete>` still makes a need not exist at all.
 
@@ -774,9 +775,8 @@ How need templates are rendered
 .. versionchanged:: 9.3.0
 
    A template that cannot be rendered keeps its need; undefined names and unresolved fields are reported;
-   template files are dependencies of their documents; a hidden need's pre and post templates are not
-   rendered; a heading in pre/post output on a MyST page opens its section in place; ``needimport`` no longer
-   applies a record's template names.
+   template files are dependencies of their documents; a heading in pre/post output on a MyST page opens its
+   section in place; ``needimport`` no longer applies a record's ``template`` or ``jinja_content``.
 
 :ref:`need_template`, :ref:`need_pre_template`, :ref:`need_post_template` and
 :ref:`jinja_content` share these rules, whether a template is named on the need, on a :ref:`needimport`, by a
@@ -825,8 +825,9 @@ inside ``{eval-rst}``, or in the reStructuredText output of a sphinx-ub-directiv
 Content output is the need's content; pre and post output are placed before and after the need, and a heading
 in them opens a section there.
 
-**A hidden need** (:ref:`need_hide`) shows no template output: its pre and post templates are not rendered at
-all, while its content template is, for ``needs.json``.
+**A hidden need** (:ref:`need_hide`) has its templates rendered as any need has: ``needs.json`` holds their output,
+and what they lack is reported. The output of its pre and post templates is not drawn, and no need written in it is
+created, whatever :ref:`needs_hidden_needs` says; its content is read and drawn as :ref:`needs_hidden_needs` says.
 
 **A template that cannot be rendered** -- a file the template folder does not hold, a syntax error, an error
 while rendering -- never costs the need: it is created with that template's output empty, and one warning is

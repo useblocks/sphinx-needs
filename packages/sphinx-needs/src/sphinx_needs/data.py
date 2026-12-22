@@ -373,18 +373,18 @@ unchanged, so without the bump an upgraded build would keep, on the pages whose 
 not change, the calls and variants it stored for such values. The first build after
 upgrading reads every document again.
 
-Version 48 records the need-template inputs the documents were read with
+Version 48 changes both the shape and what the stored values mean. It records the
+need-template inputs the documents were read with
 (``_needs_template_inputs_read_with``: the template folder and the comparable render
-context), which a change re-reads the templated documents by, and the templates a
+context), a change of which re-reads the templated documents, and the templates a
 ``needimport`` looked for and did not find (``_needs_template_probes``), which re-read
-its document once they exist; and it changes what the
-stored needs mean: a need whose template cannot be rendered is stored (it was not), an
-undefined name and an unresolved field in a template are reported when it is read, a
-hidden need's pre and post output is no longer stored, an imported record's template
-names are not applied, and a need inside ``{eval-rst}`` on a MyST page is stored with
-the doctype ``.rst``. Every such need is created when its document is read, so without
-the bump an upgraded build would keep the old needs of the documents that did not
-change.
+its document once they exist. A need whose template cannot be rendered is stored (it was
+not), an undefined name and an unresolved field in a template are reported when the
+document is read, an imported record's ``template`` and ``jinja_content`` are not
+applied, and a need inside ``{eval-rst}`` on a MyST page is stored with the doctype
+``.rst``. Every such need is created when its document is read, so without the bump an
+upgraded build would keep the old needs of the documents that did not change. The first
+build after upgrading reads every document again.
 """
 
 

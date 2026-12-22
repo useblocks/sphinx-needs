@@ -88,19 +88,15 @@ Improvements
   ``:pre_template:``, ``:post_template:``, ``:jinja_content:``) naming what nothing defines -- a typo, a field another
   need type declares -- rendered empty with no word of it. It still renders empty, and is now one
   ``needs.template_undefined`` warning at the need, naming the template and the expression: each template is rendered
-  strictly first and, when that fails, leniently again, as before. A render-context function returning a plain value
-  is called once per call, as with one render; any other call runs again in the second render. A template naming a
-  field that holds a dynamic function, a variant or a derived value is one ``needs.template_unresolved`` warning
-  naming the field: such a value is resolved only after every document is read, so it renders as its unset value, as
-  before. A ``-W`` build that has such a template now fails where it passed, typically on a template shared across
-  need types that reads one type's own field. Guard the name in the template (``{{ x | default('') }}``,
-  ``{% if x is defined %}``: neither is reported), take the unresolved field out of the template, or add
-  ``"needs.template_undefined"`` or ``"needs.template_unresolved"`` to ``suppress_warnings``. See
-  :ref:`need_templates_portability`. (:pr:`2474`)
-
-- 👌 **A hidden need's pre and post templates are not rendered**: no output of them was ever shown, and the need's
-  ``pre_content`` and ``post_content`` in ``needs.json`` are now null. Its content template is still rendered.
-  (:pr:`2474`) **(changed output)**
+  strictly first and, when that fails, leniently again, as before. A hidden need's pre and post templates, whose output
+  is in ``needs.json`` alone, are reported too. A render-context function returning a plain value is called once per
+  call, as with one render; any other call runs again in the second render. A template naming a field that holds a
+  dynamic function, a variant or a derived value is one ``needs.template_unresolved`` warning naming the field: such a
+  value is resolved only after every document is read, so it renders as its unset value, as before. A ``-W`` build that
+  has such a template now fails where it passed, typically on a template shared across need types that reads one type's
+  own field. Guard the name in the template (``{{ x | default('') }}``, ``{% if x is defined %}``: neither is
+  reported), take the unresolved field out of the template, or add ``"needs.template_undefined"`` or
+  ``"needs.template_unresolved"`` to ``suppress_warnings``. See :ref:`need_templates_portability`. (:pr:`2474`)
 
 Deprecations
 ............

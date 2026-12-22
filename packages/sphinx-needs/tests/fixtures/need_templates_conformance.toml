@@ -44,9 +44,9 @@
 #    6. the output is written in the PAGE's markup, and `doctype` is that markup
 #    7. (sphinx-needs only) a heading in pre/post output opens a real section, in place;
 #       ubCode refuses one (`template_heading`, a `ubcode_only` code)
-#    8. a hidden need shows no template output, and its pre/post templates are not
-#       rendered (`pre_content` / `post_content` null); its `content` is still the
-#       rendered text
+#    8. a hidden need's templates are rendered as any need's: `content`, `pre_content`
+#       and `post_content` are the rendered text, and their findings are reported. Its
+#       pre/post output is not drawn, and creates no need
 #    9. an undefined name renders EMPTY and is reported (`template_undefined`, once per
 #       rendered template, at the need): each tool renders strictly first and, on an
 #       undefined error, renders again leniently; `{% if x is defined %}` reports nothing.
@@ -1120,9 +1120,9 @@ content = "None None -"
 # --- hidden needs (rule 8) -----------------------------------------------------------
 
 [[case]]
-name = "hidden-need-renders-its-content-only"
-why = "a hidden need's content template is rendered (needs.json content), its pre and post templates are not rendered at all (null; nothing reported for a missing one, or for one using an undefined name); the names stay as provenance"
-rules = [8, 16, 14]
+name = "hidden-need-renders-every-template"
+why = "a hidden need's content, pre and post templates are all rendered for needs.json, a typo and a missing file in them reported as any need's; the pre output is not drawn, so the need written in it is not created"
+rules = [8, 16, 14, 9]
 config = '''
 [needs]
 '''
@@ -1140,17 +1140,26 @@ files."needs_templates/wrap.need" = '''
 WRAP {{ content }}
 '''
 files."needs_templates/pre.need" = '''
-PRE {{ id }} {{ typo }}
+PRE {{ id }}{{ typo }}
+
+.. spec:: In the pre output
+   :id: PRE_{{ id }}
 '''
 [case.expect]
-findings = []
+missing = ["PRE_REQ_1"]
+[[case.expect.findings]]
+code = "template_undefined"
+need = "REQ_1"
+[[case.expect.findings]]
+code = "template_missing"
+need = "REQ_1"
 [case.expect.needs.REQ_1]
 content = "WRAP Authored body."
+pre_content = "PRE REQ_1\n\n.. spec:: In the pre output\n   :id: PRE_REQ_1"
+post_content = ""
 template = "wrap"
 pre_template = "pre"
 post_template = "missing"
-[case.expect.nulls]
-REQ_1 = ["pre_content", "post_content"]
 
 # --- headings in pre/post output (rule 7) --------------------------------------------
 
