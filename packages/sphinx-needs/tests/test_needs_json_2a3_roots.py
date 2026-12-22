@@ -26,6 +26,7 @@ import errno
 import json
 import os
 import re
+import shutil
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import replace
@@ -33,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sphinx.cmd.build import main as sphinx_build
 
 from sphinx_needs import _git
 from sphinx_needs._need_source import NeedSourceHop, NeedSourcePhysical
@@ -146,26 +148,23 @@ PLACES: dict[str, tuple[str | None, str, str]] = {
     "P_NOREMOTE": ("../vendor/nr/r.inc", "local", "../vendor/nr/r.inc"),
     "P_ODD": ("../vendor/odd/d.inc", "local", "../vendor/odd/d.inc"),
     "P_PLAIN": ("../../plain/p.inc", "local", "../../plain/p.inc"),
-    # two checkouts of one repository at two commits; a second checkout of the source's
+    # two checkouts of one repository at two commits; two further checkouts of the source
+    # directory's own, one at another commit and one at its commit
     "P_PAIR_A": ("../../pair-a/a.inc", "local", "../../pair-a/a.inc"),
     "P_PAIR_B": ("../../pair-b/b.inc", "local", "../../pair-b/b.inc"),
     "P_AGAIN": ("../../fw2/src/again.inc", "local", "../../fw2/src/again.inc"),
+    "P_TWIN": ("../../fw3/src/twin.inc", "local", "../../fw3/src/twin.inc"),
 }
 
 #: The page each need is placed on, whose hop follows the file's; ``P_SUBPAGE`` is a page
 #: of its own.
 INDEX_HOP = ("srcdir", "index.rst")
 
-SEVERAL = (
-    "WARNING: needs_json_origin: the root 'git:{0}' is not written: several checkouts of "
-    "that repository hold files of the needs, at different commits "
-    "(json_origin_root_ambiguous); the steps there are written as {1!r}; to have the root "
-    "written, check them out at one commit [needs.config]"
-)
-SECOND = (
-    "WARNING: needs_json_origin: the root 'git:{0}' is not written: files of the needs are "
-    "in another checkout of the source directory's repository "
-    "(json_origin_root_ambiguous); the steps there are written as {1!r} [needs.config]"
+AMBIGUOUS = (
+    "WARNING: needs_json_origin: the root 'git:{0}' is not written: that repository is "
+    "found at more than one commit (json_origin_root_ambiguous); the steps there are "
+    "written as {1!r}; to have the root written, check it out at one commit "
+    "[needs.config]"
 )
 
 
@@ -194,6 +193,7 @@ def _make_places(git: Git, base: Path) -> Path:
             "docs/conf.py": _conf("fw"),
             "docs/index.rst": f"P\n=\n\n{_need('P_PAGE')}\n{includes}",
             "src/s.inc": _need("P_SRC"),
+            "src/twin.inc": _need("P_TWIN"),
             ".gitignore": "/third_party/\n/vendor/odd/\n/docs/_build/\n",
         },
         FW,
@@ -237,6 +237,10 @@ def _make_places(git: Git, base: Path) -> Path:
     git(base / "fw2", "add", ".")
     git(base / "fw2", "commit", "-q", "-m", "two")
     _set_remote(git, base / "fw2", FW)
+    # at the source directory's commit, on another branch and shallow
+    git(base, "clone", "-q", "--depth", "1", fw.as_uri(), "fw3")
+    git(base / "fw3", "checkout", "-q", "-b", "twin")
+    _set_remote(git, base / "fw3", FW)
     (base / "plain").mkdir()
     (base / "plain/p.inc").write_text(_need("P_PLAIN"), encoding="utf-8")
     return fw
@@ -299,13 +303,16 @@ def _block(
 # --------------------------------------------------------------------------- the invariant
 
 
-def _check_the_invariant(git: Git, app: Any, document: dict[str, Any]) -> Counter[str]:
+def _check_the_invariant(
+    git: Git, app: Any, document: dict[str, Any], *, copy_of: Path | None = None
+) -> Counter[str]:
     """Every step of the writer's own build that COMPOSES -- its root's entry has a
     ``repo`` and a ``repo_path``, and the path joined to it stays in the repository
     (rule 32) -- names the commit ``git`` gives for the file's directory, and the
     repository its ``origin`` names; below a ``git:`` root the path composed is moreover
     that very file at that commit. The steps that compose, counted by the kind of their
-    root (``srcdir``, ``git``)."""
+    root (``srcdir``, ``git``). A source directory that is a copy, in no work tree, has
+    its files looked for in ``copy_of``, the directory it is a copy of."""
     composed: Counter[str] = Counter()
     entry = document["origins"][document["project"]["name"]]
     needs = SphinxNeedsData(app.env).get_needs_view()
@@ -322,6 +329,8 @@ def _check_the_invariant(git: Git, app: Any, document: dict[str, Any]) -> Counte
                 continue
             where = f"{record['id']}: {physical}"
             file = Path(app.srcdir, held.physical.path).resolve()
+            if copy_of is not None and file.is_relative_to(app.srcdir):
+                file = copy_of / file.relative_to(app.srcdir)
             facts = entry["repositories"][root["repo"]]["git"]
             assert facts["commit"] == _head(git, file.parent), where
             url = git(file.parent, "remote", "get-url", "origin", check=False)
@@ -362,8 +371,9 @@ def test_every_step_that_composes_names_its_file_s_repository(
         composed += _check_the_invariant(
             git, app, json.loads(file.read_text(encoding="utf-8"))
         )
-    # judged by its own steps alone, a file of one of the two pair checkouts names it
-    assert composed == {"srcdir": pages + 2, "git": named + 2}
+    # judged by its own steps alone, a file of one of the two pair checkouts names it,
+    # and so does the one of the source repository's checkout at its commit
+    assert composed == {"srcdir": pages + 2, "git": named + 3}
 
 
 # --------------------------------------------------------------------------- the writer
@@ -415,8 +425,8 @@ def test_each_step_is_written_under_the_root_of_its_file_s_repository(
         }
     )
     assert _warnings(app) == [
-        SECOND.format(FW, "local"),
-        SEVERAL.format(PAIR, "local"),
+        AMBIGUOUS.format(FW, "local"),
+        AMBIGUOUS.format(PAIR, "local"),
     ]
 
 
@@ -426,10 +436,11 @@ def test_needs_build_json_and_the_per_id_files_are_judged_file_by_file(
     """Rule 31, taken over ONE written file: the ``needs.json`` of ``needs_build_json``
     says what the ``needs`` builder's does, and each per-id file is judged by its own
     steps alone -- the two checkouts at two commits are ``local`` in ``needs.json`` and
-    each names its own commit in its per-id file -- while a warning is given ONCE per
-    build and name, though the second checkout of the source repository is met in
-    ``needs.json`` and again in its per-id file. A file's entry names no root its steps do
-    not."""
+    each names its own commit in its per-id file; of the source repository's two further
+    checkouts the one at its commit is named in its per-id file, on the source
+    directory's own git block -- while a warning is given ONCE per build and name, though
+    the one at another commit is met in ``needs.json`` and again in its per-id file. A
+    file's entry names no root its steps do not."""
     fw, git = places
     base = fw.parent
     app = _built(
@@ -442,14 +453,18 @@ def test_needs_build_json_and_the_per_id_files_are_judged_file_by_file(
     )
     assert _steps(_document(app)) == _expected_steps(on=True)
     assert sorted(_warnings(app)) == [
-        SECOND.format(FW, "local"),
-        SEVERAL.format(PAIR, "local"),
+        AMBIGUOUS.format(FW, "local"),
+        AMBIGUOUS.format(PAIR, "local"),
     ]
     alone = {
         **PLACES,
         "P_PAIR_A": (PLACES["P_PAIR_A"][0], f"git:{PAIR}", "a.inc"),
         "P_PAIR_B": (PLACES["P_PAIR_B"][0], f"git:{PAIR}", "b.inc"),
+        "P_TWIN": (PLACES["P_TWIN"][0], f"git:{FW}", "src/twin.inc"),
     }
+    own = _block(git, fw, FW)
+    # the twin is on another branch and shallow, and gives the block neither
+    assert own["git"] != _block(git, base / "fw3", FW, branch="twin")["git"]
     expected = _expected_steps(on=True, places=alone)
     commits = {}
     for need_id, steps in expected.items():
@@ -461,6 +476,7 @@ def test_needs_build_json_and_the_per_id_files_are_judged_file_by_file(
             FW,
             *(root[4:] for root, _ in steps if root.startswith("git:")),
         }
+        assert json.dumps(entry["repositories"][FW]) == json.dumps(own)
         if need_id.startswith("P_PAIR"):
             commits[need_id] = entry["repositories"][PAIR]["git"]["commit"]
         if need_id == "P_SAME_A":
@@ -567,12 +583,24 @@ def test_a_link_leads_to_the_work_tree_of_the_file_it_names(
     assert _check_the_invariant(git, app, document) == {"git": 3, "srcdir": 2}
 
 
+def _exit_code(srcdir: Path) -> int:
+    """What ``sphinx-build -W`` exits with (the beta notice of a draft aside)."""
+    out = srcdir.parent / "strict"
+    beta = "suppress_warnings=needs.beta"
+    return sphinx_build(
+        ["-q", "-E", "-W", "-b", "needs", "-D", beta, str(srcdir), str(out)]
+    )
+
+
+@pytest.mark.parametrize("at_one_commit", [True, False])
 def test_a_linked_work_tree_as_the_source_directory_s(
-    make_app: Any, git: Git, tmp_path: Path
+    make_app: Any, git: Git, tmp_path: Path, at_one_commit: bool
 ) -> None:
     """A project built in a linked work tree that includes a file of the main one: two
-    work trees of one repository, so the main one is a second checkout of the source
-    directory's (rule 31), at whatever commit."""
+    work trees of one repository. At one commit the main one is that repository (rule 31):
+    its step is under the repository's root, on the git block of the source directory's
+    own work tree (its branch), with no warning. At two commits the name stands for both:
+    ``local``, and the warning, which one commit silences."""
     main = _repo(
         git,
         tmp_path / "fw",
@@ -585,19 +613,134 @@ def test_a_linked_work_tree_as_the_source_directory_s(
         },
         FW,
     )
-    git(main, "worktree", "add", "-q", "-b", "feat", str(tmp_path / "fw-linked"))
-    app = _build(make_app, tmp_path / "fw-linked/docs")
+    linked = tmp_path / "fw-linked"
+    git(main, "worktree", "add", "-q", "-b", "feat", str(linked))
+    if not at_one_commit:
+        git(linked, "commit", "-q", "--allow-empty", "-m", "two")
+    app = _build(make_app, linked / "docs")
     document = _document(app)
+    step = (
+        (f"git:{FW}", "src/m.inc") if at_one_commit else ("local", "../../fw/src/m.inc")
+    )
     assert _steps(document) == {
-        "P_MAIN": [("local", "../../fw/src/m.inc"), INDEX_HOP],
+        "P_MAIN": [step, INDEX_HOP],
         "P_OWN": [("srcdir", "../src/own.inc"), INDEX_HOP],
         "P_PAGE": [INDEX_HOP],
     }
-    assert _warnings(app) == [SECOND.format(FW, "local")]
+    assert _warnings(app) == ([] if at_one_commit else [AMBIGUOUS.format(FW, "local")])
     entry = document["origins"]["fw"]
-    assert entry["repositories"] == {FW: _block(git, main, FW, branch="feat")}
-    assert entry["roots"] == {"local": {}, "srcdir": {"repo": FW, "repo_path": "docs"}}
-    assert _check_the_invariant(git, app, document) == {"srcdir": 4}
+    assert entry["repositories"] == {FW: _block(git, linked, FW, branch="feat")}
+    assert entry["roots"] == {
+        **(
+            {step[0]: {"repo": FW, "repo_path": "."}}
+            if at_one_commit
+            else {"local": {}}
+        ),
+        "srcdir": {"repo": FW, "repo_path": "docs"},
+    }
+    composed = _check_the_invariant(git, app, document)
+    assert composed == {"srcdir": 4, **({"git": 1} if at_one_commit else {})}
+    assert (_exit_code(linked / "docs") == 0) is at_one_commit
+
+
+@pytest.mark.parametrize("at_the_told_commit", [True, False])
+def test_a_staged_docs_directory_beside_the_checkout_it_was_copied_from(
+    make_app: Any, git: Git, tmp_path: Path, at_the_told_commit: bool
+) -> None:
+    """The docs copied out of their repository, the facts told, and the code traced from
+    the checkout they describe: that checkout is at the told commit, so the traced file is
+    under the repository's root, the told facts stay as told (a branch and a ``dirty`` the
+    checkout does not give), and a build under ``-W`` passes. Where the checkout is at
+    another commit than the told one the step is ``local``, with the warning."""
+    codelinks = {
+        "extensions": ["sphinx_needs", "sphinx_codelinks"],
+        "src_trace_config_from_toml": "ubproject.toml",
+    }
+    fw = _repo(
+        git,
+        tmp_path / "fw",
+        {
+            "docs/conf.py": _conf("fw", **codelinks),
+            "docs/index.rst": f"P\n=\n\n{_need('P_PAGE')}\n"
+            ".. src-trace::\n   :project: fw\n",
+            "docs/ubproject.toml": "[codelinks.projects.fw.source_discover]\n"
+            'src_dir = "../../fw/src"\ncomment_type = "cpp"\n',
+            "src/x.cpp": "// @ An implementation, P_CODE, impl\nvoid f() {}\n",
+        },
+        FW,
+    )
+    git(fw, "commit", "-q", "--allow-empty", "-m", "two")
+    told = {
+        "git": True,
+        "commit": git(fw, "rev-parse", "HEAD" if at_the_told_commit else "HEAD~1"),
+        "branch": "release",
+        "remote": f"https://{FW}.git",
+        "repo_path": "docs",
+        "dirty": True,
+    }
+    docs = tmp_path / "staged/docs"
+    shutil.copytree(fw / "docs", docs)
+    (docs / "conf.py").write_text(
+        _conf("fw", origin=told, **codelinks), encoding="utf-8"
+    )
+    app = _build(make_app, docs)
+    document = _document(app)
+    step = (
+        (f"git:{FW}", "src/x.cpp")
+        if at_the_told_commit
+        else ("local", "../../fw/src/x.cpp")
+    )
+    assert _steps(document) == {"P_CODE": [step, INDEX_HOP], "P_PAGE": [INDEX_HOP]}
+    assert _warnings(app) == (
+        [] if at_the_told_commit else [AMBIGUOUS.format(FW, "local")]
+    )
+    host, _, path = FW.partition("/")
+    assert json.dumps(document["origins"]["fw"]["repositories"]) == json.dumps(
+        {
+            FW: {
+                "git": {
+                    "commit": told["commit"],
+                    "branch": "release",
+                    "remote": {"host": host, "path": path},
+                    "dirty": True,
+                }
+            }
+        }
+    )
+    if at_the_told_commit:
+        composed = _check_the_invariant(git, app, document, copy_of=fw / "docs")
+        assert composed == {"srcdir": 2, "git": 1}
+    assert (_exit_code(docs) == 0) is at_the_told_commit
+
+
+def test_a_told_commit_is_the_one_a_second_checkout_is_compared_with(
+    make_app: Any, git: Git, tmp_path: Path
+) -> None:
+    """Rule 31 takes the source directory's commit as the entry holds it: told, the
+    told one, though the source directory's own work tree is at another. A checkout at the
+    told commit has the root, one at the commit that work tree is at does not."""
+    fw = _repo(
+        git,
+        tmp_path / "fw",
+        {"docs/index.rst": f"P\n=\n\n{_need('P_PAGE')}", "src/s.inc": "s\n"},
+        FW,
+    )
+    git(tmp_path, "clone", "-q", fw.as_posix(), "old")
+    (fw / "docs/conf.py").write_text(
+        _conf("fw", origin={**GIT, "commit": _head(git, fw)}), encoding="utf-8"
+    )
+    git(fw, "add", ".")
+    git(fw, "commit", "-q", "-m", "two")
+    git(tmp_path, "clone", "-q", fw.as_posix(), "new")
+    for name in ("old", "new"):
+        _set_remote(git, tmp_path / name, FW)
+    app = _build(make_app, fw / "docs")
+    steps, entry = _written(app, _hop("../../old/src/s.inc"))
+    assert steps == [(f"git:{FW}", "src/s.inc")]
+    told = _head(git, tmp_path / "old")
+    assert entry["repositories"][FW]["git"]["commit"] == told != _head(git, fw)
+    path = "../../new/src/s.inc"
+    assert _written(app, _hop(path))[0] == [("local", path)]
 
 
 #: A project in no repository that includes a file below it, one beside it and one of a
@@ -761,15 +904,14 @@ def test_an_ambiguous_name_where_the_source_directory_has_no_repository(
         "P_TWO": [("srcdir", "../b/b.inc"), INDEX_HOP],
     }
     assert document["origins"]["fw"]["roots"] == {"srcdir": {}}
-    assert _warnings(app) == [SEVERAL.format(PAIR, "srcdir")]
+    assert _warnings(app) == [AMBIGUOUS.format(PAIR, "srcdir")]
 
 
-def test_the_warning_names_no_path(places: tuple[Path, Git]) -> None:
-    """What the two texts above say: the root and the reason, never a directory."""
-    for text in (SEVERAL.format(PAIR, "local"), SECOND.format(FW, "local")):
-        assert re.findall(r"(?:^|\s)\S*/\S*", text.replace("'git:", " 'git:")) == [
-            f" 'git:{PAIR if PAIR in text else FW}'"
-        ]
+def test_the_warning_names_no_path() -> None:
+    """What the text above says: the root, the reason and the way out, never a
+    directory."""
+    text = AMBIGUOUS.format(PAIR, "local")
+    assert re.findall(r"\S*/\S*", text) == [f"'git:{PAIR}'"]
 
 
 # --------------------------------------------------------------------------- what stays
