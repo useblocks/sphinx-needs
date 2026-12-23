@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797954947094,
+  "lastUpdate": 1798045252116,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34650,6 +34650,48 @@ window.BENCHMARK_DATA = {
             "value": 206.192198,
             "unit": "MB",
             "extra": "Commit: 7f881ba1513c048a3c9aad5a62ae1f6b685a8f4b\nBranch: master\nTime: 2026-12-22T15:54:20Z\nCPU: AMD EPYC 9V45 96-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "57704bf4045061651cfa62c4001b3248201da28a",
+          "message": "🧪 The draft needs.json \"2a3\": a step names the repository its file is in (#2737)\n\n**The problem.** A project's needs often come from more than one\nrepository: a page in a submodule, an included file of a second\ncheckout, a traced source file of a nested clone. With git facts on, the\nunreleased draft `\"2a3\"` of the needs.json format names one repository,\nthe source directory's, and writes every step of a need's source as a\npath relative to the source directory. So `../vendor/lib/docs/l.rst`\nreads as a file of the project's own repository, where no commit holds\nit.\n\n**The idea.** When the file is written, the writer looks up which work\ntree each file is really in. A step in the source directory's own work\ntree is written as before. One in another repository with a known\nremote, or in a second checkout of the project's own at the same commit,\nis written under a root that names it\n(`git:github.com/example-org/example-lib`, `docs/l.rst`), and the file's\nown entry gives that repository's commit. Any other step is written as\n`local`, a path that holds on the writing machine only, or as before\nwhere the source directory's own repository is not known. A step names\nthe repository its file is in or says that it cannot, never another one\n(facts the configuration tells are taken at their word).\n\n**What it does not do.** Nothing changes for any user: no value of\n`needs_json_format_version` writes `\"2a3\"`. Format 1 and `\"2a2\"` write\nwhat they wrote, and so does `\"2a3\"` without `needs_json_origin.git =\ntrue` (compared byte for byte with master). Nothing the build holds\nchanges, so no filter or page does. No mount and no code-links project\nis named, nothing can be told about another work tree, and no reader\ncomposes a link from a root yet.\n\n## How it works\n\n- **Which work tree a file is in** (`sphinx_needs/_git.py`, rule 29 of\nthe draft's contract): the file is resolved, links followed, and the\nwalk that already finds the source directory's work tree finds the\nfile's. Files only, never a `git` process; each work tree is read once\nand each directory listed once per writer.\n- **What each step is written as**\n(`ub_needs_exchange/_origins.py::root_hops`, rules 27, 28, 30, 31): one\npure function from what was found, pinned by a new layer of the draft's\nconformance corpus, `root` (56 cases), which ubCode is to vendor.\n- **Two checkouts of one repository** share one name. At one commit both\nare written under it. At two commits neither is: their steps are\n`local`, and the build gives one `needs.config` warning per repository\n(`json_origin_root_ambiguous`), which says what to do. The project's own\nrepository counts like any other: a linked work tree, or the checkout\nthat code is traced from while the docs were copied to a staging\ndirectory, is that repository where it is at the project's commit, read\nor told, and its own remote says so.\n- An empty project name (`project = \"\"`) wrote an entry under the key\n`\"\"` in the draft; it is no name now.\n- The contract (`packages/ub-needs-exchange/design/v2a3-draft.md`) gains\nrules 27 to 32, the known gaps, and what was considered and not done.\n\nA known limit: a file in a submodule that `actions/checkout` v6 or v7\nfetches with its default credentials is written as `local`, because that\naction writes an include into the submodule's git configuration. So is\none in the checkout a staged docs directory was copied from.\n`persist-credentials: false` on the step keeps the remote.\n\n## Tests\n\nThe writer runs on real repositories (submodules three deep, a nested\nclone, a linked work tree, links both ways, a mounted page and a traced\nfile in a submodule, a staged docs directory with its facts told), and\none check over all of them holds every step that composes to the commit\nand remote `git` itself gives for that file. No version bump is owed.",
+          "timestamp": "2026-12-23T16:59:01Z",
+          "tree_id": "dcd65bc2cf453be234b8efe184f4aadf70be7681",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/57704bf4045061651cfa62c4001b3248201da28a"
+        },
+        "date": 1798045251469,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07205458399999998,
+            "unit": "s",
+            "extra": "Commit: 57704bf4045061651cfa62c4001b3248201da28a\nBranch: master\nTime: 2026-12-23T16:59:01Z\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 14.850781716,
+            "unit": "s",
+            "extra": "Commit: 57704bf4045061651cfa62c4001b3248201da28a\nBranch: master\nTime: 2026-12-23T16:59:01Z\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 206.348027,
+            "unit": "MB",
+            "extra": "Commit: 57704bf4045061651cfa62c4001b3248201da28a\nBranch: master\nTime: 2026-12-23T16:59:01Z\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
