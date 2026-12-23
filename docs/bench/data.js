@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798045252116,
+  "lastUpdate": 1798047245247,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34692,6 +34692,48 @@ window.BENCHMARK_DATA = {
             "value": 206.348027,
             "unit": "MB",
             "extra": "Commit: 57704bf4045061651cfa62c4001b3248201da28a\nBranch: master\nTime: 2026-12-23T16:59:01Z\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "22bba7d65ff16d93463358ae93d879ca7c19b3c4",
+          "message": "✨ sphinx-codelinks: `comment_type = \"csharp\"` is read as `cs` (#2738)\n\n## What\n\n`packages/sphinx-codelinks`: `comment_type = \"csharp\"` is accepted for\nC# and is read exactly as `\"cs\"`, in `ubproject.toml` (or any\n`src_trace_config_from_toml` file), in `conf.py`, by `codelinks analyse`\nand by `codelinks discover --comment-type`.\n\nThe alias is resolved where a configuration object is made\n(`SourceDiscoverConfig`, `SourceAnalyseConfig`), so no per-language\ntable is keyed by a second name. A value assigned to one of those\nobjects later is resolved where discovery and the analysis read it. No\nrecord holds a second name for C#; the configuration section keeps what\nwas written, so switching spelling costs one re-read. Any other spelling\n(`c#`, `CS`, `CSharp`, `c_sharp`) is still refused, and the list of\naccepted values in the message now holds `csharp`.\n\n`env_version` stays: `csharp` stopped the build before, so no\nenvironment holds records made under it.\n\n## Why\n\nubCode reads the same `[codelinks]` table and spells C# `csharp`. A C#\nproject in a `ubproject.toml` written for it stopped a Sphinx build and\n`codelinks analyse`; now one file with a C# project serves both tools.\nTypeScript is written `ts`, which both tools accept.\n\n## Tests\n\n- `tests/test_comment_type_alias.py` runs each reader under both\nspellings and compares the results: the two configuration objects,\n`codelinks analyse` (the same bytes in `marked_content.json`, the same\noutput), `codelinks discover` (with and without `-e`), an alias assigned\nafter construction, and a Sphinx build configured in `ubproject.toml`\nand in `conf.py` (needs, page, warnings; switching the spelling reads\nthe documents once more, and the build after that reads nothing). It\nalso pins the refused spellings and their message.\n- `tests/test_extraction_fixtures.py`: every C# case of the shared\ncorpus gives the same records and warnings under both spellings. The\ncorpus itself is unchanged.\n- The two tests that pin the list of accepted values name `csharp`.\n\n## Checklist\n\n- [ ] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n- [x] Documentation is updated where behaviour or options change.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-23T17:32:30Z",
+          "tree_id": "95290699467607309e8914d1589977b8065d4972",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/22bba7d65ff16d93463358ae93d879ca7c19b3c4"
+        },
+        "date": 1798047244318,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.055291926999998964,
+            "unit": "s",
+            "extra": "Commit: 22bba7d65ff16d93463358ae93d879ca7c19b3c4\nBranch: master\nTime: 2026-12-23T17:32:30Z\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 12.060716972999998,
+            "unit": "s",
+            "extra": "Commit: 22bba7d65ff16d93463358ae93d879ca7c19b3c4\nBranch: master\nTime: 2026-12-23T17:32:30Z\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 206.206003,
+            "unit": "MB",
+            "extra": "Commit: 22bba7d65ff16d93463358ae93d879ca7c19b3c4\nBranch: master\nTime: 2026-12-23T17:32:30Z\nCPU: AMD EPYC 9V74 80-Core Processor"
           }
         ]
       }
