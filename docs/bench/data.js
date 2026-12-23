@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798047245247,
+  "lastUpdate": 1798048072869,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34734,6 +34734,48 @@ window.BENCHMARK_DATA = {
             "value": 206.206003,
             "unit": "MB",
             "extra": "Commit: 22bba7d65ff16d93463358ae93d879ca7c19b3c4\nBranch: master\nTime: 2026-12-23T17:32:30Z\nCPU: AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0fb0b24ee6a2e53970ca2a036463b2394604c1a3",
+          "message": "✨ sphinx-codelinks: a comment above an #if documents what it wraps (#2739)\n\n**Is this breaking for you?**\nOnly if you trace C or C++ and have a marker directly above an `#if`,\n`#ifdef` or `#ifndef` that wraps one declaration.\nSuch a marker was attached to nothing, with a\n`codelinks.marker_above_conditional` warning; it is now attached to that\ndeclaration, and the warning is gone (above one data member or\nenumerator, it is on the class, struct, union or enum around it).\nIts need keeps its ID, title, type, links and URLs; what changes is the\nentity it records (`scope`, `tagged_scope`, the code location's name).\nTo keep a comment off the declaration, leave a blank line between it and\nthe `#if`, as before.\nThe first build after the upgrade reads every document again\n(`env_version` 26).\n\n## What\n\n`packages/sphinx-codelinks`: in C and C++, outside a function's body, a\ncomment directly above an `#if`, `#ifdef` or `#ifndef` is placed on the\nitem of the conditional's first arm, as if the directive line were not\nthere, for one-line needs, multi-line needs and `@need-ids:` references\nalike.\n\n- It is placed when the first arm holds exactly one item besides\ncomments, that item is a declaration, definition, macro, typedef or\nmember and holds no parse error, every other arm holds only comments or\nitems that declare the same name, the conditional is not an include\nguard, and its condition does not name `__cplusplus`.\n- Everything refused keeps today's attachment: nothing, with the\nwarning. That includes a flag's default written as an include guard\n(`#ifndef X`, `#define X`, `#endif`); a default with a value (`#define X\n0`) is placed.\n- A data member, a member alias or an enumerator leaves the marker on\nthe class, struct, union or enum around it, as with no `#if`.\n- `analyse/entity.py`: `cpp_wrapped_item` finds the item;\n`cpp_data_entity` is split out of `cpp_data_target`. `analyse/utils.py`:\nrule 7 of `associate` gains the exception.\n- The libclang engine attaches no marker to any entity, as before, and\nis not touched.\n- The rule, with the choices made, is written out in\n`design/above-a-conditional.md`; docs (`components/analyse.rst`, rule 7)\nand changelog updated; `env_version` 26 (if another branch bumping it\nmerges first, this one renumbers).\n\n**Known limits.** A prototype with a macro after its parameters (`void\nf(int a) EXPORT;`) is refused, because the grammar reads a parse error\nin it. FreeRTOS writes its API so: 28 of its documentation comments stay\non nothing for this alone.\nSo is a comment above a condition the grammar cannot read, as\n`__has_include(<x.h>)` is.\n\n## Why\n\n`#if FEATURE` around one function is how C code makes a function\noptional, and the comment is usually written above the `#if`. It\ndocumented nothing, and warned.\n\nOn four open-source code bases (FreeRTOS, lwIP, part of mbed OS,\nnlohmann/json), 842 Doxygen comments stand directly above a\nconditional's line; the rule places 674 of them (FreeRTOS 20, lwIP 626,\nmbed OS 28, json 0), 653 on macros.\n\n## Tests\n\n- `tests/data/extraction/entities.yaml` (shared with ubCode, appended):\n17 cases, C and C++, each marker with its truth, the names measured with\nclang.cindex 18.1.1: one item of each kind, other arms (same name, a\nmacro of that name, another name, `#elif`, comments only, empty),\nseveral items, a nested `#if`, an `#include`, defaults and guards,\n`__cplusplus`, positions (blank line, a second comment, code before, a\nfunction's body, above `#else`), items holding a parse error (two shapes\nof a macro after a prototype, each with and without the `#if`), what a\nlater arm may hold (`__cplusplus` in its condition, a parse error, a\nnamespace, a nested type, an enumerator), a class body (method, data\nmember, nested type, friend, member comment, conversion operator), an\nenumerator, a multi-line need, the libclang engine, and the warnings of\nrefused markers.\n- Red first: on master's code, 10 of the first 14 cases fail with 34\nmarkers \"expected an entity, got none\"; the other four pin refusals or\nthe libclang engine. The last three cases (the warnings; edges and later\narms the mutants found) came after.\n- Existing shared cases whose expected record changes (`scope.yaml`,\ncomments edited, sources untouched): `cpp_above_conditional_namespace`,\n`_file_level`, `_two_markers`, `_need_id_refs`, `_multiline_need`: from\nnothing with a warning to the function the `#if` wraps, without one.\n- `test_marker_above_conditional.py`: the warning is given above a\nrefused conditional and not above one that wraps one declaration, for\neach kind of marker. `test_analyse_utils.py`: both sides, for each\ncomment form.\n-\n`test_source_hops.py::test_an_environment_pickled_at_env_version_25_is_read_again`.\n- 36 mutants of the new code, at least one per condition of the rule,\neach red.\n\n## Checklist\n\n- [ ] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n- [x] Documentation is updated where behaviour or options change.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-23T17:46:00Z",
+          "tree_id": "0ebfc8475ff764d27846cdef0a56eb55e895a51c",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/0fb0b24ee6a2e53970ca2a036463b2394604c1a3"
+        },
+        "date": 1798048071904,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07288855699999885,
+            "unit": "s",
+            "extra": "Commit: 0fb0b24ee6a2e53970ca2a036463b2394604c1a3\nBranch: master\nTime: 2026-12-23T17:46:00Z\nCPU: INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 15.548021272,
+            "unit": "s",
+            "extra": "Commit: 0fb0b24ee6a2e53970ca2a036463b2394604c1a3\nBranch: master\nTime: 2026-12-23T17:46:00Z\nCPU: INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 206.206003,
+            "unit": "MB",
+            "extra": "Commit: 0fb0b24ee6a2e53970ca2a036463b2394604c1a3\nBranch: master\nTime: 2026-12-23T17:46:00Z\nCPU: INTEL(R) XEON(R) PLATINUM 8573C"
           }
         ]
       }
