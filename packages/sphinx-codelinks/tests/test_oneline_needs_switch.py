@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sphinx.errors import ExtensionError
 from sphinx.testing.util import SphinxTestApp
 from sphinx.util.console import strip_colors
 from typer.testing import CliRunner
@@ -83,13 +84,14 @@ ON = pytest.mark.parametrize(
 WHERE = pytest.mark.parametrize("where", ["ubproject.toml", "conf.py"])
 
 
-def _toml(analyse: dict[str, Any]) -> str:
+def _toml(analyse: dict[str, Any], comment_type: str = "cpp") -> str:
     keys = "".join(f"{key} = {json.dumps(value)}\n" for key, value in analyse.items())
     return (
         "[codelinks]\n"
         "set_local_url = true\n"
         "[codelinks.projects.p.source_discover]\n"
         'src_dir = "src"\n'
+        f'comment_type = "{comment_type}"\n'
         "[codelinks.projects.p.analyse]\n" + keys
     )
 
@@ -146,13 +148,20 @@ def _kinds(app: SphinxTestApp) -> list[tuple[int, str]]:
     return [(int(match[1]), match[2]) for match in found if match]
 
 
-def _analyse(tmp_path: Path, analyse: dict[str, Any]) -> tuple[int, str, list[Any]]:
+def _analyse(
+    tmp_path: Path,
+    analyse: dict[str, Any],
+    *,
+    source: str = SOURCE,
+    name: str = "a.cpp",
+    comment_type: str = "cpp",
+) -> tuple[int, str, list[Any]]:
     """``codelinks analyse``: exit code, output without whitespace (rich wraps it) and
     the records as ``(type, first line)``."""
     (tmp_path / "src").mkdir()
-    (tmp_path / "src/a.cpp").write_text(SOURCE, encoding="utf-8")
+    (tmp_path / "src" / name).write_text(source, encoding="utf-8")
     toml = tmp_path / "ubproject.toml"
-    toml.write_text(_toml(analyse), encoding="utf-8")
+    toml.write_text(_toml(analyse, comment_type), encoding="utf-8")
     outdir = tmp_path / "out"
     outdir.mkdir()
     result = CliRunner().invoke(cli, ["analyse", str(toml), "--outdir", str(outdir)])
@@ -209,6 +218,62 @@ def test_the_cli_with_every_extractor_off_lists_nothing(tmp_path: Path) -> None:
     assert code == 0, output
     assert records == []
     assert "arning" not in output
+
+
+@pytest.mark.parametrize(
+    ("switch", "expected"),
+    [({}, ["need-id-refs", "need"]), ({"get_oneline_needs": False}, ["need-id-refs"])],
+    ids=["absent", "false"],
+)
+def test_the_switch_counts_in_a_language_other_than_cpp(
+    tmp_path: Path, switch: dict[str, bool], expected: list[str]
+) -> None:
+    code, output, records = _analyse(
+        tmp_path,
+        switch,
+        source="# @need-ids: REQ_1\n# @One line, IMPL_ONE, impl\nx = 1\n",
+        name="a.py",
+        comment_type="python",
+    )
+
+    assert code == 0, output
+    assert [kind for kind, _line in records] == expected
+
+
+#: one comment directly above a conditional: a reference on line 2, a one-line need on 3
+ABOVE_CONDITIONAL = """\
+namespace lib {
+/* @need-ids: REQ_1
+   @Above, IMPL_ABOVE, impl */
+#if FEATURE
+void active();
+#endif
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("analyse", "lines"),
+    [
+        pytest.param({}, ["2", "3"], id="absent"),
+        pytest.param({"get_oneline_needs": False}, ["2"], id="false"),
+        pytest.param(
+            {"get_oneline_needs": False, "get_need_id_refs": False},
+            [],
+            id="false-and-no-reference",
+        ),
+    ],
+)
+def test_a_one_line_marker_above_a_conditional_is_silent_when_switched_off(
+    tmp_path: Path, analyse: dict[str, bool], lines: list[str]
+) -> None:
+    """A marker that is not read is not attached, so not warned about; the reference in
+    the same comment keeps its own warning."""
+    code, output, _ = _analyse(tmp_path, analyse, source=ABOVE_CONDITIONAL)
+
+    assert code == 0, output
+    assert re.findall(r"a\.cpp:(\d+)-marker_above_conditional:", output) == lines
+    assert output.count("Analysewarning") == len(lines)
 
 
 # --- the build --------------------------------------------------------------------------
@@ -291,6 +356,19 @@ def test_a_project_without_an_analyse_section_reads_one_line_needs() -> None:
     assert projects["p"]["analyse_config"].get_oneline_needs is True
 
 
+@pytest.mark.parametrize("order", [("off", "unset"), ("unset", "off")])
+def test_each_project_has_its_own_value(order: tuple[str, str]) -> None:
+    """What one project writes says nothing about the others, whichever comes first."""
+    sections: dict[str, dict[str, bool]] = {
+        "off": {"get_oneline_needs": False},
+        "unset": {},
+    }
+    projects: dict[str, Any] = {name: {"analyse": sections[name]} for name in order}
+    generate_project_configs(projects)
+    assert projects["off"]["analyse_config"].get_oneline_needs is False
+    assert projects["unset"]["analyse_config"].get_oneline_needs is True
+
+
 @ON
 def test_the_one_line_style_is_checked_when_it_is_used(switch: dict[str, bool]) -> None:
     errors = _project_config(
@@ -325,12 +403,41 @@ def test_the_one_line_sequences_are_markers_only_when_used(marker: str) -> None:
     assert off.check_fields_configuration() == []
 
 
-def test_a_value_that_is_no_boolean_is_refused(tmp_path: Path) -> None:
-    """As ``get_need_id_refs`` and ``get_multiline_needs`` are; it was overwritten
-    before anything checked it."""
-    code, output, _ = _analyse(tmp_path, {"get_oneline_needs": "false"})
+def test_a_one_line_start_may_be_the_multi_line_word_when_switched_off(
+    tmp_path: Path,
+) -> None:
+    """One word cannot start both; with one-line needs off, ``@need`` opens a multi-line
+    need alone."""
+    section = {**OTHERS_ON, "oneline_comment_style": {"start_sequence": "@need"}}
+    assert _project_config(section).check_fields_configuration() == [
+        "analyse configuration errors:",
+        "Marker @need is defined multiple times",
+    ]
+    off = _project_config({**section, "get_oneline_needs": False})
+    assert off.check_fields_configuration() == []
+
+
+@pytest.mark.parametrize("value", ["false", "no", 0, 1], ids=repr)
+def test_a_value_that_is_no_boolean_is_refused(tmp_path: Path, value: object) -> None:
+    """Never coerced, as ``get_need_id_refs`` and ``get_multiline_needs`` are not; it was
+    overwritten before anything checked it."""
+    code, output, _ = _analyse(tmp_path, {"get_oneline_needs": value})
     assert code == 2
-    assert "Schemavalidationerrorinfield'get_oneline_needs'" in output
+    assert (
+        f"Schemavalidationerrorinfield'get_oneline_needs':{value!r}isnotoftype'boolean'"
+        in output.replace("│", "")
+    )
+
+
+@WHERE
+def test_a_value_that_is_no_boolean_stops_the_build(
+    tmp_path: Path, make_app: _MakeApp, where: str
+) -> None:
+    srcdir = _write(tmp_path, {"get_oneline_needs": 0}, where)
+    with pytest.raises(
+        ExtensionError, match="'get_oneline_needs': 0 is not of type 'boolean'"
+    ):
+        make_app(srcdir=srcdir)
 
 
 # --- incremental builds, and the upgrade ------------------------------------------------
