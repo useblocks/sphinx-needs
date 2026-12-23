@@ -1,0 +1,88 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 60
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Above an extern C opening",
+      "id": "IMPL_R_COND_CPP_LINKAGE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 4
+      },
+      "end": {
+        "row": 8,
+        "column": 50
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "One prototype",
+      "id": "IMPL_R_COND_CPP_CPLUSPLUS",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 12,
+        "column": 4
+      },
+      "end": {
+        "row": 12,
+        "column": 47
+      }
+    },
+    "tagged_scope": "void native();",
+    "scope": {
+      "kind": "declaration",
+      "start": 15,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "native",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "native"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A longer name",
+      "id": "IMPL_R_COND_CPP_LONGER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]

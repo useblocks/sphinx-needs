@@ -1,0 +1,266 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 42
+      }
+    },
+    "tagged_scope": "void init(int a);",
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "init",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "init"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A prototype",
+      "id": "IMPL_R_COND_C_PROTO",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 4
+      },
+      "end": {
+        "row": 4,
+        "column": 41
+      }
+    },
+    "tagged_scope": "void run(int a) { a = 1; }",
+    "scope": {
+      "kind": "function_definition",
+      "start": 7,
+      "end": 7,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "run",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "run"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A definition",
+      "id": "IMPL_R_COND_C_DEF",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 4
+      },
+      "end": {
+        "row": 8,
+        "column": 42
+      }
+    },
+    "tagged_scope": "typedef unsigned short u16;",
+    "scope": {
+      "kind": "type_definition",
+      "start": 11,
+      "end": 11,
+      "language": "c",
+      "entity_kind": "typedef",
+      "qualified_name": "u16",
+      "semantic": [
+        {
+          "kind": "typedef",
+          "name": "u16"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A typedef",
+      "id": "IMPL_R_COND_C_TYPEDEF",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "type_definition"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 12,
+        "column": 4
+      },
+      "end": {
+        "row": 12,
+        "column": 39
+      }
+    },
+    "tagged_scope": "static int counter = 1;",
+    "scope": {
+      "kind": "declaration",
+      "start": 15,
+      "end": 15,
+      "language": "c",
+      "entity_kind": "variable",
+      "qualified_name": "counter",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "counter"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A variable",
+      "id": "IMPL_R_COND_C_VAR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 16,
+        "column": 4
+      },
+      "end": {
+        "row": 16,
+        "column": 40
+      }
+    },
+    "tagged_scope": "struct point { int x; }",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 19,
+      "end": 19,
+      "language": "c",
+      "entity_kind": "struct",
+      "qualified_name": "point",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "point"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A struct",
+      "id": "IMPL_R_COND_C_STRUCT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 20,
+        "column": 4
+      },
+      "end": {
+        "row": 20,
+        "column": 52
+      }
+    },
+    "tagged_scope": "#define TWICE(x) ((x) * 2)",
+    "scope": {
+      "kind": "preproc_function_def",
+      "start": 23,
+      "end": 23,
+      "language": "c",
+      "entity_kind": "macro",
+      "qualified_name": "TWICE",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "TWICE"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A function-like macro",
+      "id": "IMPL_R_COND_C_MACRO",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "preproc_function_def"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 24,
+        "column": 14
+      },
+      "end": {
+        "row": 24,
+        "column": 30
+      }
+    },
+    "tagged_scope": "void referenced(void);",
+    "scope": {
+      "kind": "declaration",
+      "start": 27,
+      "end": 27,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "referenced",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "referenced"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need_ids": [
+      "REQ_R_COND_C_REF"
+    ],
+    "marker": "@need-ids:",
+    "type": "need-id-refs",
+    "tagged_scope_type": "declaration"
+  }
+]

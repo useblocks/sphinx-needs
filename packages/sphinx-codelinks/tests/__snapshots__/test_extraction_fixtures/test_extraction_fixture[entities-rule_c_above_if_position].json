@@ -1,0 +1,240 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 4
+      },
+      "end": {
+        "row": 1,
+        "column": 49
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A blank line below",
+      "id": "IMPL_R_COND_C_BLANK",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 4
+      },
+      "end": {
+        "row": 6,
+        "column": 53
+      }
+    },
+    "tagged_scope": "void second(void);",
+    "scope": {
+      "kind": "declaration",
+      "start": 10,
+      "end": 10,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "second",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "second"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Another comment below",
+      "id": "IMPL_R_COND_C_SECOND",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 15
+      },
+      "end": {
+        "row": 11,
+        "column": 59
+      }
+    },
+    "tagged_scope": "int x = 1;",
+    "scope": {
+      "kind": "declaration",
+      "start": 12,
+      "end": 12,
+      "language": "c",
+      "entity_kind": "variable",
+      "qualified_name": "x",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "x"
+        }
+      ],
+      "mechanism": "trailing"
+    },
+    "need": {
+      "title": "Code before it",
+      "id": "IMPL_R_COND_C_TRAILING",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 4
+      },
+      "end": {
+        "row": 15,
+        "column": 51
+      }
+    },
+    "tagged_scope": "void inner(void);",
+    "scope": {
+      "kind": "declaration",
+      "start": 21,
+      "end": 21,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "inner",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "inner"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A comment in the arm",
+      "id": "IMPL_R_COND_C_INNER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 23,
+        "column": 8
+      },
+      "end": {
+        "row": 23,
+        "column": 43
+      }
+    },
+    "tagged_scope": "void body(void) {\n    // @In a body, IMPL_R_COND_C_BODY, impl\n#if A\n    int local;\n#endif\n}",
+    "scope": {
+      "kind": "function_definition",
+      "start": 23,
+      "end": 28,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "body",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "body"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "In a body",
+      "id": "IMPL_R_COND_C_BODY",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 28,
+        "column": 4
+      },
+      "end": {
+        "row": 28,
+        "column": 45
+      }
+    },
+    "tagged_scope": "void above(void);",
+    "scope": {
+      "kind": "declaration",
+      "start": 31,
+      "end": 31,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "above",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "above"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Above the else",
+      "id": "IMPL_R_COND_C_ABOVE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 31,
+        "column": 4
+      },
+      "end": {
+        "row": 31,
+        "column": 45
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Below the item",
+      "id": "IMPL_R_COND_C_BELOW",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  }
+]

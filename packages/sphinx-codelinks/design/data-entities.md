@@ -25,7 +25,9 @@ It is **not** read when the placement:
 - attached the comment by any other mechanism (`doc_comment`, `leading`, `trailing`): a marker
   above a function, a class, a namespace, a friend, … stays exactly where it was;
 - placed it on the file by the file-header rule (rule 5);
-- placed it on nothing by the above-a-conditional rule (rule 7), which keeps its warning.
+- placed it on nothing by the above-a-conditional rule (rule 7), which keeps its warning
+  (above a conditional that wraps one declaration, rule 7 places the comment itself, on a data
+  entity too: `design/above-a-conditional.md`).
 
 So the rule never moves a marker away from an entity it was attached to by position; it only
 names a data entity where the comment had none, or had only the entity around it.

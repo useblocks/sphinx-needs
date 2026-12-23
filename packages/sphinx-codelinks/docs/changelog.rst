@@ -9,6 +9,23 @@ Unreleased
 New and Improved
 ................
 
+- ✨ C/C++: a comment directly above an ``#if`` that wraps one declaration documents that declaration
+  (rule 7 of :ref:`attachment`). A one-line need, a multi-line need or a ``@need-ids:`` reference directly above an
+  ``#if``, ``#ifdef`` or ``#ifndef`` whose first arm holds one function, type, ``typedef``, variable or ``#define``,
+  and whose ``#elif`` and ``#else`` arms declare nothing else, is attached to it, as if the ``#`` line were not there.
+  **This changes what existing projects record**: such a marker was attached to no entity, with a
+  ``codelinks.marker_above_conditional`` warning. The warning is gone, and its ``scope``, its ``tagged_scope`` and its
+  need's code location now name the declaration. Above one data member or enumerator, they name the class, struct,
+  union or enum around it, as without the ``#if``. The need's ID, title, type, links and URL fields do not change.
+  To keep a comment off the declaration, leave a blank line between it and the ``#if``: it is then about the namespace
+  or class around it, or about none, as before.
+  Above an include guard (or a flag's default written as one, ``#ifndef X`` then ``#define X`` with no value), a
+  condition that names ``__cplusplus``, several declarations, a nested ``#if`` or ``#include``, or an ``#else`` that
+  declares something else, a marker is still attached to nothing, with the warning. So is one above a prototype with
+  a macro after its parameters (``void f(void) EXPORT;``), which the grammar cannot read. The libclang engine
+  attaches no marker to any entity, as before. An environment of an earlier version is read again once after the
+  upgrade.
+
 - ✨ C/C++: a marker above a macro, a ``typedef`` or ``using`` alias, a variable or a type nested in a class is
   attached to it (rule 9 of :ref:`attachment`). A one-line need, a multi-line need or a ``@need-ids:`` reference
   directly above (or after it on its line) a ``#define``, a ``typedef``, a ``using`` alias,

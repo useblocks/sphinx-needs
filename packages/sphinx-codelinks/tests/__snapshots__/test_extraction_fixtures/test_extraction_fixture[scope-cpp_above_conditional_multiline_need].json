@@ -12,7 +12,7 @@
         "column": 11
       }
     },
-    "tagged_scope": null,
+    "tagged_scope": "void active() {}",
     "need": {
       "type": "impl",
       "title": "Above a conditional",
@@ -38,9 +38,27 @@
       "option_lines": {
         "id": 3
       },
-      "scope": null
+      "scope": {
+        "kind": "function_definition",
+        "start": 6,
+        "end": 6,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "lib::active",
+        "semantic": [
+          {
+            "kind": "namespace",
+            "name": "lib"
+          },
+          {
+            "kind": "function",
+            "name": "active"
+          }
+        ],
+        "mechanism": "leading"
+      }
     },
     "type": "multiline-need",
-    "tagged_scope_type": null
+    "tagged_scope_type": "function_definition"
   }
 ]

@@ -253,9 +253,12 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # 25: a C or C++ marker above (or trailing) a macro, a typedef or `using` alias,
         # a variable outside every function body or a type nested in a class is
         # attached to it (`cpp_data_target`, `analyse/entity.py`), where an environment
-        # at 24 holds the marker on no entity or on the namespace or class around it.
+        # at 24 holds the marker on no entity or on the namespace or class around it;
+        # 26: a C or C++ marker directly above an `#if`, `#ifdef` or `#ifndef` that wraps
+        # one declaration is attached to it (`cpp_wrapped_item`, `analyse/entity.py`),
+        # where an environment at 25 holds the marker on no entity.
         # Whichever branch bumping this merges later renumbers.
-        "env_version": 25,
+        "env_version": 26,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

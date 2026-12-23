@@ -1,0 +1,144 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 4
+      },
+      "end": {
+        "row": 1,
+        "column": 64
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Another name in the last arm",
+      "id": "IMPL_R_COND_CPP_LAST_ARM",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 4
+      },
+      "end": {
+        "row": 9,
+        "column": 63
+      }
+    },
+    "tagged_scope": "void V::f() {}",
+    "scope": {
+      "kind": "function_definition",
+      "start": 12,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "V::f",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "V"
+        },
+        {
+          "kind": "method",
+          "name": "f"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A comment inside a name",
+      "id": "IMPL_R_COND_CPP_NAME_COMMENT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 4
+      },
+      "end": {
+        "row": 15,
+        "column": 64
+      }
+    },
+    "tagged_scope": "#define TRACE",
+    "scope": {
+      "kind": "preproc_def",
+      "start": 18,
+      "end": 18,
+      "language": "cpp",
+      "entity_kind": "macro",
+      "qualified_name": "TRACE",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "TRACE"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "An ifdef around a define",
+      "id": "IMPL_R_COND_CPP_IFDEF_DEFINE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "preproc_def"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 19,
+        "column": 4
+      },
+      "end": {
+        "row": 19,
+        "column": 61
+      }
+    },
+    "tagged_scope": "void noted();",
+    "scope": {
+      "kind": "declaration",
+      "start": 23,
+      "end": 23,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "noted",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "noted"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A comment on the line",
+      "id": "IMPL_R_COND_CPP_LINE_COMMENT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]

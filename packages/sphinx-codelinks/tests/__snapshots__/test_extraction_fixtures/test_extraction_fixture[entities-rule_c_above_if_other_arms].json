@@ -1,0 +1,250 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 60
+      }
+    },
+    "tagged_scope": "void send(int a);",
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "send",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "send"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "The same name in the else",
+      "id": "IMPL_R_COND_C_ELSE_SAME",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 4
+      },
+      "end": {
+        "row": 6,
+        "column": 68
+      }
+    },
+    "tagged_scope": "void trace(int a);",
+    "scope": {
+      "kind": "declaration",
+      "start": 9,
+      "end": 9,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "trace",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "trace"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A macro of that name in the else",
+      "id": "IMPL_R_COND_C_ELSE_MACRO",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 12,
+        "column": 4
+      },
+      "end": {
+        "row": 12,
+        "column": 60
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Another name in the else",
+      "id": "IMPL_R_COND_C_ELSE_OTHER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 18,
+        "column": 4
+      },
+      "end": {
+        "row": 18,
+        "column": 64
+      }
+    },
+    "tagged_scope": "void only(void);",
+    "scope": {
+      "kind": "declaration",
+      "start": 21,
+      "end": 21,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "only",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "only"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Only a comment in the else",
+      "id": "IMPL_R_COND_C_ELSE_COMMENT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 24,
+        "column": 4
+      },
+      "end": {
+        "row": 24,
+        "column": 61
+      }
+    },
+    "tagged_scope": "#define LEVEL 1",
+    "scope": {
+      "kind": "preproc_def",
+      "start": 27,
+      "end": 27,
+      "language": "c",
+      "entity_kind": "macro",
+      "qualified_name": "LEVEL",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "LEVEL"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "The same name in every arm",
+      "id": "IMPL_R_COND_C_ELIF_SAME",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "preproc_def"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 32,
+        "column": 4
+      },
+      "end": {
+        "row": 32,
+        "column": 60
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Another name in the elif",
+      "id": "IMPL_R_COND_C_ELIF_OTHER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 40,
+        "column": 4
+      },
+      "end": {
+        "row": 40,
+        "column": 66
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Another name beside the same one",
+      "id": "IMPL_R_COND_C_ELSE_TWO",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 47,
+        "column": 4
+      },
+      "end": {
+        "row": 47,
+        "column": 55
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Nothing in the first arm",
+      "id": "IMPL_R_COND_C_EMPTY",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  }
+]

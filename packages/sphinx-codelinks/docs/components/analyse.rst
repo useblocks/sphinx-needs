@@ -430,16 +430,47 @@ In this order:
    it would otherwise hold it, and a namespace or class would then trace every function inside, whichever arm is
    compiled.
    clang reads it so: a comment documents no declaration across a ``#`` line.
+
+   **The exception, in C and C++, is an** ``#if`` **that wraps one declaration.**
+   Directly above an ``#if``, ``#ifdef`` or ``#ifndef``, the marker is attached to the declaration the conditional
+   wraps, as if the directive line were not there, with no warning:
+
+   .. code-block:: c
+
+      // @Start the timer, IMPL_TIMER, impl, [REQ_TIMER]
+      #if USE_TIMERS
+      void timer_start(void);
+      #endif
+
+   It does when the first arm holds exactly one item besides comments -- a function, a type, a ``typedef`` or alias, a
+   variable, a ``#define``, a namespace, or a member (whose marker stays with the class, struct, union or enum around
+   it, as rule 9 says) -- and every other arm (``#elif``, ``#else``) holds only comments or items that declare the
+   same name. Which arm is compiled does not count. The marker is still on nothing, with the warning, when:
+
+   - the arm holds several items, or first another directive (a nested ``#if``, an ``#include``);
+   - another arm declares something else;
+   - the conditional is written as an include guard (``#ifndef X``, ``#define X`` with no value, ``#endif``), a flag's
+     default written so included (``#define X 0`` is a value, so that default is documented);
+   - the condition names ``__cplusplus``;
+   - the item holds something the grammar cannot read, as an unknown macro after a prototype's parameters is
+     (``void f(void) EXPORT;``);
+   - the condition is one the grammar cannot read, as ``__has_include(<x.h>)`` is;
+   - the item is no entity (``struct S;``, a friend class, an ``extern "C" { }`` block), or the marker opens as a
+     member's comment (``///<``).
+
+   With a blank line between the marker and the ``#if``, the marker is not about the declaration: rule 8 holds.
+   The rule is written out in the package's ``design/above-a-conditional.md``.
+
    The directive is read as the grammar reads it, so a spelling the grammar does not read as one, such as a digraph
    (``%:if``), is no conditional to this rule, though it is to a compiler.
-   The analyser warns about each marker this rule places, at the marker's line (a multi-line need's open line),
+   The analyser warns about each marker this rule places on no entity, at the marker's line (a multi-line need's open line),
    whatever kind of marker it is:
    ``src/x.cpp:2: WARNING: marker_above_conditional: directly above a preprocessor conditional, so attached to no
    entity: put the marker inside the arm, above the definition [codelinks.marker_above_conditional]``.
    ``suppress_warnings = ["codelinks.marker_above_conditional"]`` silences it; ``codelinks analyse`` prints it with
    the other analyser warnings, and a project that no ``src-trace`` directive traces reports none, as for every
    analyser warning. The libclang engine attaches no marker to any entity, so it never gives this warning.
-   To trace an arm's definition, write the marker inside the arm, directly above the definition (rule 6); to mean the
+   To trace one arm's definition, write the marker inside the arm, directly above the definition (rule 6); to mean the
    namespace or class as a whole, leave a blank line between the marker and the directive (rule 8).
    In a function's body (a lambda's, or a class defined in one, included), rule 8 holds.
    **In Swift**, the rule reads ``#if`` lines alone (not ``#elseif``, ``#else`` or ``#endif``): a marker directly
@@ -473,7 +504,8 @@ Anything else between a leading marker and an entity -- a statement, a variable,
 a preprocessor directive (``#include``, ``#define``, ``#pragma``, ``#if``) -- breaks the attachment:
 the marker belongs to the entity it is inside, or to the file, and always to the file directly above a conditional
 outside a function's body (rule 7) -- except that in C and C++ a variable, a ``#define`` or a typedef right after the
-marker is itself the entity it documents (rule 9). A marker is never attached across code.
+marker is itself the entity it documents (rule 9), and so is the one declaration an ``#if`` right after it wraps
+(rule 7). A marker is never attached across code.
 
 What counts as an entity
 ~~~~~~~~~~~~~~~~~~~~~~~~

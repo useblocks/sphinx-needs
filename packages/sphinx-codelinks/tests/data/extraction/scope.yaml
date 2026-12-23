@@ -13,9 +13,9 @@
 # expression statement, and those that bind only when they hold a function or
 # a class (a ``const``, a class field, an assignment, a default export).
 # C++ exercises a marker directly above a preprocessor conditional's line, which
-# binds to nothing outside a function body and is warned about
-# (``marker_above_conditional``, one warning per marker), and the shapes around it
-# that keep their scope and give no warning.
+# outside a function body binds to the one declaration the conditional wraps, and
+# otherwise to nothing with a warning (``marker_above_conditional``, one per marker),
+# and the shapes around it that keep their scope and give no warning.
 # VHDL takes the rules every language does, with two VHDL shapes: a trailing comment
 # binds the innermost design element ending on its row, and a leading comment the
 # next sibling or the first item of a wrapper its grammar places it beside (a design
@@ -72,9 +72,9 @@ cpp_struct_body:
     };
 
 cpp_above_conditional_namespace:
-  # A marker directly above the line of a preprocessor conditional, outside a
-  # function body, binds to nothing (clang attaches a comment to no declaration
-  # across a ``#`` line): not to the namespace, whose every unit it would trace.
+  # A marker directly above an ``#if`` that wraps one declaration binds to that
+  # declaration, as if the line were not there: not to the namespace, whose every
+  # unit it would trace.
   lang: cpp
   config: default
   source: |
@@ -86,7 +86,8 @@ cpp_above_conditional_namespace:
     }
 
 cpp_above_conditional_class_else:
-  # The same in a class body, above a conditional with an #else arm.
+  # In a class body, above a conditional whose #else declares something else: nothing,
+  # with a warning (clang attaches a comment to no declaration across a ``#`` line).
   lang: cpp
   config: default
   source: |
@@ -126,7 +127,7 @@ cpp_above_conditional_namespace_endif:
     }
 
 cpp_above_conditional_file_level:
-  # At file level the marker binds to nothing, as before.
+  # At file level it binds to the one declaration the ``#if`` wraps too.
   lang: cpp
   config: default
   source: |
@@ -200,8 +201,8 @@ cpp_above_define:
     }
 
 cpp_above_conditional_two_markers:
-  # A comment run holding two markers above a conditional: each is on nothing, and
-  # each gets its own warning, at its own line.
+  # A comment run holding two markers above a conditional that wraps one declaration:
+  # each is on that declaration.
   lang: cpp
   config: default
   source: |
@@ -214,8 +215,8 @@ cpp_above_conditional_two_markers:
     }
 
 cpp_above_conditional_need_id_refs:
-  # A need-ID reference marker above a conditional: on nothing, and warned about
-  # as a reference (type ``need-id-refs``).
+  # A need-ID reference marker above a conditional that wraps one method: on that
+  # method.
   lang: cpp
   config: default
   extract: [need_refs]
@@ -228,8 +229,8 @@ cpp_above_conditional_need_id_refs:
     };
 
 cpp_above_conditional_multiline_need:
-  # A multi-line need whose block stands above a conditional: on nothing, and
-  # warned about at its open line (type ``multiline-need``).
+  # A multi-line need whose block stands above a conditional that wraps one
+  # declaration: on that declaration.
   lang: cpp
   config: default
   extract: [multiline]

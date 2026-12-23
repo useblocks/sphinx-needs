@@ -1,0 +1,136 @@
+# A comment above an `#if` that wraps one declaration, in C and C++
+
+This is the rule, as built, by which a codelinks marker (a one-line need, a multi-line need, a
+need-id reference) directly above a preprocessor conditional is attached to the one declaration
+the conditional wraps. The shared extraction corpus (`tests/data/extraction/entities.yaml`, the
+`rule_c_above_if_*` and `rule_cpp_above_if_*` cases, and the `cpp_above_conditional_*` cases of
+`scope.yaml`) holds its examples, and ubCode, which copies that corpus, holds its own output to
+them; this document is the prose half of the same contract, and the text a second
+implementation is written from.
+
+The rule is the shared attachment's, so every marker follows it the same way, and it is always
+on: no configuration key turns it on or off.
+
+## 1. When the rule is read
+
+`associate` (`analyse/utils.py`) places a comment by its rules 1 to 9. Rule 7 places a C or C++
+comment, outside every function's body, with no code before it on its row, that stands
+**directly above** the line of a preprocessor conditional (only comments, and no blank line,
+between the two) on nothing, with a `marker_above_conditional` warning.
+
+This rule is read only there, and only when the line is the `#if`, `#ifdef` or `#ifndef` that
+opens a conditional. Where it finds the item the conditional wraps (§2), the comment is placed on
+that item (§3) and there is no warning. **Everything it refuses keeps rule 7**: nothing, with
+the warning.
+
+So it is not read, and nothing changes, for:
+
+- a comment above `#elif`, `#elifdef`, `#elifndef`, `#else` or `#endif` (rule 7: nothing);
+- a comment with a blank line between it and the line: rule 8, the entity around it, or none.
+  This is the way out for a comment that is about the namespace, the class or the section, not
+  about the declaration;
+- a comment after code on its row (rule 4), or in a function's body (rule 8);
+- any language but C and C++ (Swift's `#if` keeps rule 7).
+
+A **member comment** (its text opens with `///<`, `//!<`, `/**<` or `/*!<`) alone on its row is
+refused: it is written for a member before it, not for what follows.
+
+## 2. The item a conditional wraps
+
+The conditional is the comment's next named sibling, comments passed over: a `preproc_if` or a
+`preproc_ifdef` node. Its **arms** are the node itself, then each `alternative` in turn
+(`preproc_elif`, `preproc_elifdef`, `preproc_else`).
+
+An arm's **directive line** runs from its keyword to the end of its `condition` or `name`,
+carried over rows by a `\` or by a comment on it. An arm's **items** are its named children that
+end on a row below that line, but comments and the next arm.
+
+The conditional wraps its first arm's item when all of these hold:
+
+1. The first arm has **exactly one item**.
+2. That item holds **no parse error** (no `ERROR` and no missing token anywhere in it).
+3. The first directive line does not name **`__cplusplus`** (as a whole identifier, comments left
+   out).
+4. Every item of every **other arm declares the first item's name** (§4). An arm holding only
+   comments, or nothing, is no obstacle.
+5. The conditional is not written as an **include guard**: `#ifndef X`, whose item is an
+   object-like `#define` of that same `X` with no value (a comment is no value), and no other arm.
+   A flag's default written so is refused too, since nothing tells the two apart.
+   `#define X 0` is a value, so that default is not refused.
+6. The item is something a comment can document (§3): an entity, a data entity or a member. So
+   any directive but `#define` (a nested `#if`, an `#include`, a `#pragma`), a statement, a
+   macro call, a forward declaration (`struct S;`), a friend class and an `extern "C" { … }`
+   block are refused.
+
+Which arm a build compiles, and what a condition evaluates to, are never read.
+
+## 3. The placement
+
+The comment is placed on the item as if the directive line were not there:
+
+- on the **entity** the item is, or wraps (`template <…>`, `extern "C"`, `friend`), as by rule 6;
+- else on the **data entity** the item is (`design/data-entities.md`): a macro, a typedef or
+  alias, a variable, a type nested in a class;
+- else, the item being a **member** (a data member, a member alias, an enumerator), on the
+  entity around the comment (`enclosing`), as a marker directly above a member is.
+
+The mechanism is `doc_comment` for a documentation comment, else `leading`; `enclosing` for a
+member. The record is the one a comment inside the arm would give.
+
+## 4. The name an item declares
+
+Two arms are compared by the names their items write, comments left out and whitespace squeezed,
+whatever the kinds and the signatures: `void f(int);` and `#define f(x)` declare the same name.
+The item is first read through `template <…>`, `extern "C"` and `friend`; then its name is
+
+- the `name` field of a macro, an alias, an enumerator, a namespace, a class, struct, union or
+  enum (a forward declaration's too);
+- a function's: what its function declarator declares, a written qualifier included
+  (`V::f` is not `W::f`), or `operator` and the target type of a conversion operator;
+- a typedef's or a variable's: the declared name of its first declarator
+  (`design/data-entities.md` §4).
+
+An item with no such name (a statement, a directive other than `#define`, a function a macro
+defines, `TEST(Suite, Name) {}`) declares no name, so an arm that holds one refuses, and so
+does a first item with none once another arm holds an item.
+
+## 5. The libclang engine
+
+Under `[preprocessor]` the libclang engine attaches no marker to any entity (its comments have no
+tree-sitter node), so the rule has nothing to do there and no warning is given, as before
+(`rule_cpp_above_if_under_libclang`).
+
+## 6. Known limits: what the grammar cannot read
+
+`void f(int a) EXPORT;`, with a macro the grammar does not know after the parameters, holds a
+parse error. How the grammar recovers depends on the length of the text: an error node after the
+parameters, a missing `;` and a statement, or a declaration of the macro with `f(…)` in an error.
+Condition 2 refuses all of them (condition 1 the second too), so a comment above an `#if` around
+such a prototype stays on nothing, though the same comment directly above the prototype, with no
+`#if`, is attached to `f` in the first two (`rule_c_above_if_parse_error` pins those two). FreeRTOS writes
+its API so (`… PRIVILEGED_FUNCTION;`): 28 of its documentation comments are refused for this alone.
+
+A comment is refused too, whatever the conditional wraps, when the condition is one the grammar
+cannot read, as `__has_include(<x.h>)` is. The line is then no conditional to the grammar. (It recovers
+some conditions that hold one, `__has_include(<x.h>) || defined(A) && F(1, 2)`; those are read as any other.)
+
+## 7. Choices
+
+Where the design this implements (its §3.7, "Across a conditional") left a choice:
+
+| Question | Taken | Alternative |
+|---|---|---|
+| What finds the arms and their items | The syntax tree's conditional nodes, which the attachment already walks. A conditional the grammar cannot read as one (its arms split a declaration) wraps nothing | A lexer of directive lines, needed where the text is read without its tree |
+| A word too many on a directive line (`#ifdef A words`, `#else words`) | The grammar reads it into the declaration on the next row, which is then an item, with a parse error: refused in the first arm, compared by its name in another | Reading the line with a lexer, which drops the words |
+| A conditional with no `#endif` | Read as the grammar recovers it: one item is still one item | Refusing it |
+| An item that is a declaration but no entity (`struct S;`, `friend class C;`) | Refused, with the warning | As with no `#if`: the marker silently on the namespace or class around it |
+| A member | On the class, struct, union or enum around it, with no warning | Refused, with the warning |
+| `#if !defined(X)` around `#define X` with no value | Placed: the clause names `#ifndef` | Refused as a guard |
+| `#ifndef X` around `#define Y`, or around `#define X()` | Placed: neither guards the file | Refused |
+| Whose condition may not name `__cplusplus` | The opening line's | Every arm's |
+| A parse error in another arm | Only the item's own name counts there | Refused |
+| Several declarators (`int a, b;`) | Compared by the first, as the data entity is named | Comparing the whole list |
+| "Declares the same name" | The name as written, qualifier included, across kinds | The kind or the signature too |
+| Is a member comment judged on the run's first comment, or on the comment itself | The comment itself: a marker is placed comment by comment | The first of its run |
+| A stray `;` in the arm | An item where the grammar gives it a node (outside a class), so refused | Passing it over |
+| Blank lines, and comments, inside the arm above the item | Passed over, as rule 6 passes them | Counting them as the escape |

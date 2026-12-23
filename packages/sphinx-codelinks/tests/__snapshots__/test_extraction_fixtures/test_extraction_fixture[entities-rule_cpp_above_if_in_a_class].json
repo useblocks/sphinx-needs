@@ -1,0 +1,276 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 8
+      },
+      "end": {
+        "row": 1,
+        "column": 46
+      }
+    },
+    "tagged_scope": "void open();",
+    "scope": {
+      "kind": "field_declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Widget::open",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Widget"
+        },
+        {
+          "kind": "method",
+          "name": "open"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A method",
+      "id": "IMPL_R_COND_CPP_METHOD",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 8
+      },
+      "end": {
+        "row": 5,
+        "column": 51
+      }
+    },
+    "tagged_scope": "class Widget {\n    // @A method, IMPL_R_COND_CPP_METHOD, impl\n#if A\n    void open();\n#endif\n    // @A data member, IMPL_R_COND_CPP_MEMBER, impl\n#if A\n    int size;\n#endif\n    // @A nested type, IMPL_R_COND_CPP_NESTED, impl\n#if A\n    struct Part { int x; };\n#endif\n    ///< @A member comment, IMPL_R_COND_CPP_MEMBER_DOC, impl\n#if A\n    void close();\n#endif\n    // @A friend function, IMPL_R_COND_CPP_FRIEND, impl\n#if A\n    friend void swap(Widget &);\n#endif\n    // @A friend class, IMPL_R_COND_CPP_FRIEND_CLASS, impl\n#if A\n    friend class Other;\n#endif\n    // @A conversion in both arms, IMPL_R_COND_CPP_CONVERSION, impl\n#if A\n    operator bool() const;\n#else\n    explicit operator bool() const;\n#endif\n    // @Another conversion in the else, IMPL_R_COND_CPP_CONVERSION_OTHER, impl\n#if A\n    operator int() const;\n#else\n    operator long() const;\n#endif\n}",
+    "scope": {
+      "kind": "class_specifier",
+      "start": 1,
+      "end": 38,
+      "language": "cpp",
+      "entity_kind": "class",
+      "qualified_name": "Widget",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Widget"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A data member",
+      "id": "IMPL_R_COND_CPP_MEMBER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "class_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 8
+      },
+      "end": {
+        "row": 9,
+        "column": 51
+      }
+    },
+    "tagged_scope": "struct Part { int x; }",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 12,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "Widget::Part",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Widget"
+        },
+        {
+          "kind": "struct",
+          "name": "Part"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A nested type",
+      "id": "IMPL_R_COND_CPP_NESTED",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 10
+      },
+      "end": {
+        "row": 13,
+        "column": 60
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A member comment",
+      "id": "IMPL_R_COND_CPP_MEMBER_DOC",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 17,
+        "column": 8
+      },
+      "end": {
+        "row": 17,
+        "column": 55
+      }
+    },
+    "tagged_scope": "void swap(Widget &);",
+    "scope": {
+      "kind": "declaration",
+      "start": 20,
+      "end": 20,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "swap",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "swap"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A friend function",
+      "id": "IMPL_R_COND_CPP_FRIEND",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 21,
+        "column": 8
+      },
+      "end": {
+        "row": 21,
+        "column": 58
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A friend class",
+      "id": "IMPL_R_COND_CPP_FRIEND_CLASS",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 25,
+        "column": 8
+      },
+      "end": {
+        "row": 25,
+        "column": 67
+      }
+    },
+    "tagged_scope": "operator bool() const;",
+    "scope": {
+      "kind": "declaration",
+      "start": 28,
+      "end": 28,
+      "language": "cpp",
+      "entity_kind": "operator",
+      "qualified_name": "Widget::operator bool",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Widget"
+        },
+        {
+          "kind": "operator",
+          "name": "operator bool"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A conversion in both arms",
+      "id": "IMPL_R_COND_CPP_CONVERSION",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 31,
+        "column": 8
+      },
+      "end": {
+        "row": 31,
+        "column": 78
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Another conversion in the else",
+      "id": "IMPL_R_COND_CPP_CONVERSION_OTHER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  }
+]
