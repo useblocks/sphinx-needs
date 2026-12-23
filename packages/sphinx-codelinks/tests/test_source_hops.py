@@ -971,3 +971,39 @@ def test_an_entity_s_qualified_name_follows_its_trait(tmp_path: Path) -> None:
     )
     (impl,) = hop.semantic or ()
     assert impl.extras == (("trait", "Shape"), ("qualified_name", "<Widget as Shape>"))
+
+
+#: ``C`` with an ``#if`` between the marker and a prototype with a macro after its
+#: parameters
+C_ABOVE_AN_IF_AND_A_MACRO = C.replace(
+    "int add(int a, int b) { return a + b; }\n",
+    "#if ADD\nint add(int a, int b) EXPORT;\n#endif\n",
+)
+
+
+def test_an_environment_pickled_at_env_version_26_is_read_again(
+    make_app: _MakeApp, tmp_path: Path
+) -> None:
+    """Version 26 attached a C or C++ marker directly above an ``#if`` around one
+    prototype with a macro after its parameters to no entity, because the grammar reads an
+    error there; version 27 attaches it to the prototype. Nothing in the sources or the
+    configuration changed: ``env_version`` 27 is what has the build read the page again
+    here, rather than keep the old attachment."""
+    srcdir = _write(tmp_path, {**FILES, "src/cpp/calc.c": C_ABOVE_AN_IF_AND_A_MACRO})
+    app, _, _ = _build(make_app, srcdir)
+    expected = _hops(app)["IMPL_C_ONE"]
+    assert expected[0].endswith(":: function 'add' qualified_name='add'"), expected
+    pickled = Path(app.doctreedir, "environment.pickle")
+    env = pickle.loads(pickled.read_bytes())
+    assert env.version["sphinx_codelinks"] >= 27
+    env.version["sphinx_codelinks"] = 26
+    # what version 26 recorded: the code hop of a marker attached to no entity
+    need = env._needs_all_needs["IMPL_C_ONE"]
+    code, *rest = need._source.hops
+    hops = (dataclasses.replace(code, semantic=None), *rest)
+    object.__setattr__(need._source, "hops", hops)
+    pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
+
+    app, read, _ = _build(make_app, srcdir, fresh=False)
+    assert read == ["index"]
+    assert _hops(app)["IMPL_C_ONE"] == expected

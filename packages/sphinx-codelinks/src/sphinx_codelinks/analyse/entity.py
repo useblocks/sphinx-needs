@@ -822,7 +822,9 @@ def cpp_wrapped_item(conditional: TreeSitterNode) -> TreeSitterNode | None:
 
     - the condition names ``__cplusplus``;
     - the first arm holds no item, or more than one, comments not counted, or its item
-      holds a parse error;
+      holds a parse error, unless the item is a function prototype whose only unread part
+      is one bare identifier between its parameters and the ``;``
+      (``void f(int a) EXPORT;``), which is one item without error;
     - another arm holds an item that does not declare the first arm's name;
     - it is an include guard: ``#ifndef X`` around ``#define X`` with no value, and no
       other arm.
@@ -839,25 +841,26 @@ def cpp_wrapped_item(conditional: TreeSitterNode) -> TreeSitterNode | None:
     directive, items = _cpp_arm(conditional)
     if len(items) != 1 or _CPP_NAMES_CPLUSPLUS.search(directive):
         return None
-    item = items[0]
-    if item.has_error:
+    item, unread = items[0]
+    if unread:
         return None
     arm = conditional.child_by_field_name("alternative")
     if arm is None:
         return None if _cpp_is_include_guard(conditional, item) else item
     name = _cpp_item_name(item)
     while arm is not None:
-        for other in _cpp_arm(arm)[1]:
+        for other, _ in _cpp_arm(arm)[1]:
             if name is None or _cpp_item_name(other) != name:
                 return None
         arm = arm.child_by_field_name("alternative")
     return item
 
 
-def _cpp_arm(arm: TreeSitterNode) -> tuple[str, list[TreeSitterNode]]:
+def _cpp_arm(arm: TreeSitterNode) -> tuple[str, list[tuple[TreeSitterNode, bool]]]:
     """An arm's directive line, its comments left out, and the arm's items: its named
     children that end below that line (however many rows a ``\\`` or a comment continues
-    it over), but comments and the next arm.
+    it over), but comments and the next arm, each with whether it holds a parse error
+    (:func:`_cpp_items`).
 
     A word too many on the line (``#else B``), which the grammar reads into the
     declaration on the next row, makes that declaration an item with a parse error."""
@@ -874,7 +877,99 @@ def _cpp_arm(arm: TreeSitterNode) -> tuple[str, list[TreeSitterNode]]:
                 directive.append(_cpp_text_without_comments(child, None))
         elif following is None or child.id != following.id:
             items.append(child)
-    return " ".join(directive), items
+    return " ".join(directive), _cpp_items(items)
+
+
+# @A prototype with one macro after its parameters is one item, IMPL_C_5, impl, [FE_C_SUPPORT, FE_CPP]
+def _cpp_items(nodes: list[TreeSitterNode]) -> list[tuple[TreeSitterNode, bool]]:
+    """The items an arm's ``nodes`` make, each with whether it holds a parse error.
+
+    Each node is an item, but for a function prototype whose only unread part is one bare
+    identifier between its parameters and the ``;``, a macro the grammar does not know:
+    it is one item without error, in both of the shapes the grammar gives it by the length
+    of its text: an error node around the identifier, or a missing ``;`` and the
+    identifier as a statement (in a class body, a member) of its own."""
+    items: list[tuple[TreeSitterNode, bool]] = []
+    unfinished = False
+    for node in nodes:
+        if unfinished and _cpp_is_bare_identifier(node):
+            items[-1] = (items[-1][0], False)
+            unfinished = False
+            continue
+        fault = _cpp_prototype_fault(node) if node.has_error else None
+        unfinished = fault is not None and fault.is_missing
+        items.append((node, node.has_error and (fault is None or unfinished)))
+    return items
+
+
+def _cpp_prototype_fault(item: TreeSitterNode) -> TreeSitterNode | None:
+    """The one parse error in ``item``, a prototype of one function read whole otherwise:
+    the missing ``;`` that ends it, or an error node that holds one identifier and nothing
+    else, after the parameters. ``None`` for any other item, and any other error."""
+    node = _cpp_unwrapped(item)
+    if (
+        node is None
+        or node.type not in ("declaration", "field_declaration")
+        or not _cpp_declares_function(node)
+    ):
+        return None
+    faults = _cpp_faults(item)
+    declarator = node.child_by_field_name("declarator")
+    if len(faults) != 1 or declarator is None:
+        return None
+    fault, declared_end = faults[0], declarator.end_byte
+    # what is read after the declarator, a second declarator included
+    tail = [
+        child.text
+        for child in node.children
+        if child.start_byte >= declared_end
+        and child.type not in ("comment", "gnu_asm_expression", "ERROR")
+    ]
+    if fault.is_missing:
+        return fault if fault.type == ";" and tail == [b""] else None
+    # a value but a pure virtual function's ``= 0``, or a bit-field's width, is that of
+    # another member, whose ``;`` before it is forgotten and whose name is in the error
+    if tail not in ([b";"], [b"=", b"0", b";"]):
+        return None
+    if [child.type for child in fault.children] != ["identifier"]:
+        return None
+    parent = fault.parent
+    if parent is None or parent.id == node.id:
+        return fault if fault.start_byte >= declared_end else None
+    # before a ``const``, an ``override`` or an attribute, the error is in the function's
+    # own declarator
+    parameters = parent.child_by_field_name("parameters")
+    if parameters is None or fault.start_byte < parameters.end_byte:
+        return None
+    while parent is not None and parent.id != node.id:
+        if parent.type == "parameter_list":
+            return None
+        parent = parent.parent
+    return fault
+
+
+def _cpp_faults(node: TreeSitterNode) -> list[TreeSitterNode]:
+    """The error nodes and missing tokens in ``node``, what an error node holds left out."""
+    faults: list[TreeSitterNode] = []
+    pending = [node]
+    while pending:
+        current = pending.pop()
+        if current.is_missing or current.type == "ERROR":
+            faults.append(current)
+        elif current.has_error:
+            pending.extend(current.children)
+    return faults
+
+
+def _cpp_is_bare_identifier(item: TreeSitterNode) -> bool:
+    """Whether ``item`` is an identifier and its ``;`` alone: a statement, or, in a class
+    body, a member with a type and no name."""
+    return (
+        item.type in ("expression_statement", "field_declaration")
+        and not item.has_error
+        and [child.type for child in item.children if child.type != "comment"]
+        in (["identifier", ";"], ["type_identifier", ";"])
+    )
 
 
 def _cpp_is_include_guard(conditional: TreeSitterNode, item: TreeSitterNode) -> bool:
@@ -893,12 +988,9 @@ def _cpp_is_include_guard(conditional: TreeSitterNode, item: TreeSitterNode) -> 
     )
 
 
-def _cpp_item_name(item: TreeSitterNode) -> str | None:
-    """The name the C or C++ ``item`` declares, as it writes it (a qualifier included),
-    its comments left out and its whitespace squeezed; its first declarator's when it
-    declares several. ``None`` when it declares none, or none the syntax can read: any
-    directive but ``#define``, a statement, a function a macro defines (``TEST(a, b)
-    {}``)."""
+def _cpp_unwrapped(item: TreeSitterNode) -> TreeSitterNode | None:
+    """What ``item`` declares, read through ``template <...>``, ``extern "C"`` and
+    ``friend``."""
     node: TreeSitterNode | None = item
     for _ in range(4):
         if node is None or node.type not in WRAPPER_TYPES[CommentType.cpp]:
@@ -916,6 +1008,16 @@ def _cpp_item_name(item: TreeSitterNode) -> str | None:
                 None,
             )
         )
+    return node
+
+
+def _cpp_item_name(item: TreeSitterNode) -> str | None:
+    """The name the C or C++ ``item`` declares, as it writes it (a qualifier included),
+    its comments left out and its whitespace squeezed; its first declarator's when it
+    declares several. ``None`` when it declares none, or none the syntax can read: any
+    directive but ``#define``, a statement, a function a macro defines (``TEST(a, b)
+    {}``)."""
+    node = _cpp_unwrapped(item)
     if node is None or _cpp_defined_by_macro(node):
         return None
     if node.type in ("declaration", "field_declaration", "function_definition"):

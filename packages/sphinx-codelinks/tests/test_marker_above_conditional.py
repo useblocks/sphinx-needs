@@ -134,6 +134,18 @@ def test_a_one_line_need_warns_with_every_field(tmp_path: Path) -> None:
             [(4, "need")],
             id="above-else",
         ),
+        pytest.param(
+            "// @Two macros, IMPL_MM, impl, []\n"
+            "#if FEATURE_B\nvoid active(int a) EXPORT WARN;\n#endif\n",
+            [(1, "need")],
+            id="two-macros-after-a-prototype",
+        ),
+        pytest.param(
+            "// @need-ids: REQ_A\n#if FEATURE_B\n"
+            "int active( int a, char b ) PRIVILEGED_FUNCTION( 1 );\n#endif\n",
+            [(1, "need-id-refs")],
+            id="a-macro-with-arguments-after-a-prototype",
+        ),
     ],
 )
 def test_each_marker_rule_7_places_on_nothing_warns(
@@ -197,6 +209,16 @@ def test_each_marker_rule_7_places_on_nothing_warns(
             "class Widget {\n// @On a data member, IMPL_M, impl, []\n"
             "#if FEATURE_B\nint size;\n#endif\n};\n",
             id="wraps-one-data-member",
+        ),
+        pytest.param(
+            "// @A short macro, IMPL_SM, impl, []\n"
+            "#if FEATURE_B\nvoid active(int a) EXPORT;\n#endif\n",
+            id="wraps-one-prototype-with-a-short-macro",
+        ),
+        pytest.param(
+            "// @need-ids: REQ_A\n#if FEATURE_B\n"
+            "int active( int a, char b ) PRIVILEGED_FUNCTION;\n#endif\n",
+            id="wraps-one-prototype-with-a-long-macro",
         ),
     ],
 )
