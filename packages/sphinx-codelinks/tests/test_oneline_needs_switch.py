@@ -156,8 +156,9 @@ def _analyse(
     name: str = "a.cpp",
     comment_type: str = "cpp",
 ) -> tuple[int, str, list[Any]]:
-    """``codelinks analyse``: exit code, output without whitespace (rich wraps it) and
-    the records as ``(type, first line)``."""
+    """``codelinks analyse``: exit code, output without whitespace or colour codes (rich
+    wraps it, and colours it where it takes the output for a terminal, as on a CI runner)
+    and the records as ``(type, first line)``."""
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / name).write_text(source, encoding="utf-8")
     toml = tmp_path / "ubproject.toml"
@@ -165,7 +166,7 @@ def _analyse(
     outdir = tmp_path / "out"
     outdir.mkdir()
     result = CliRunner().invoke(cli, ["analyse", str(toml), "--outdir", str(outdir)])
-    output = re.sub(r"\s+", "", result.output)
+    output = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\s+", "", result.output)
     if result.exit_code:
         return result.exit_code, output, []
     marked = json.loads((outdir / "marked_content.json").read_text(encoding="utf-8"))
