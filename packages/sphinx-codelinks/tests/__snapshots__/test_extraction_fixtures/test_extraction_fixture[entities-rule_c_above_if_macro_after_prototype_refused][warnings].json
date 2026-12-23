@@ -194,5 +194,75 @@
     "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
     "type": "need",
     "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.c",
+    "lineno": 128,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.c",
+    "lineno": 134,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.c",
+    "lineno": 140,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.c",
+    "lineno": 146,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.c",
+    "lineno": 152,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.c",
+    "lineno": 157,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.c",
+    "lineno": 162,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.c",
+    "lineno": 166,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.c",
+    "lineno": 170,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.c",
+    "lineno": 175,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
   }
 ]

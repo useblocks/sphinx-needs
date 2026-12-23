@@ -4585,6 +4585,16 @@ rule_c_above_if_macro_after_prototype:
     #if A
     int attributed(int a) EXPORT __attribute__((pure));
     #endif
+    // @A comment on the row of the parameters, IMPL_R_COND_C_AFTER_NOTED_ROW, impl
+    #if A
+    int noted_row( int a, char b ) // one
+        PRIVILEGED_FUNCTION;
+    #endif
+    // @The same and a short macro, IMPL_R_COND_C_AFTER_NOTED_ROW_SHORT, impl
+    #if A
+    void noted_row_short(int a) // one
+        EXPORT;
+    #endif
   truth:
     - {id: IMPL_R_COND_C_AFTER_ROW_LONG, outcome: exact, entity_kind: "function", qualified_name: "row_long", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL row_long"}
     - {id: IMPL_R_COND_C_AFTER_ROW_LONG_PLAIN, outcome: exact, entity_kind: "function", qualified_name: "row_long_plain", start: 7, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL row_long_plain"}
@@ -4599,13 +4609,17 @@ rule_c_above_if_macro_after_prototype:
     - {id: IMPL_R_COND_C_AFTER_ELSE_ONLY, outcome: exact, entity_kind: "function", qualified_name: "else_only", start: 49, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL else_only"}
     - {id: IMPL_R_COND_C_AFTER_ASM, outcome: exact, entity_kind: "function", qualified_name: "renamed", start: 55, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL renamed"}
     - {id: IMPL_R_COND_C_AFTER_ATTRIBUTE, outcome: exact, entity_kind: "function", qualified_name: "attributed", start: 59, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL attributed"}
+    - {id: IMPL_R_COND_C_AFTER_NOTED_ROW, outcome: exact, entity_kind: "function", qualified_name: "noted_row", start: 63, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL noted_row"}
+    - {id: IMPL_R_COND_C_AFTER_NOTED_ROW_SHORT, outcome: exact, entity_kind: "function", qualified_name: "noted_row_short", start: 68, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL noted_row_short"}
 
 rule_c_above_if_macro_after_prototype_refused:
   # What the one bare identifier does not cover is refused, with the warning: two prototypes,
   # a second declaration, two macros (one before the return type included), a macro called, a
   # variable, a function pointer or a typedef with a macro, a second declarator, a character
   # the grammar skips, a forgotten ``;``, another name in the ``#else``, a macro in a
-  # parameter, a definition.
+  # parameter, a definition, a macro before the parameters, more than one bare identifier, and
+  # a bare identifier after a blank line or with a comment of its own, which stands apart from
+  # the prototype.
   lang: c
   config: default
   extract: [oneline, need_refs]
@@ -4737,6 +4751,57 @@ rule_c_above_if_macro_after_prototype_refused:
     #if A
     int definition_long( int a, char b ) PRIVILEGED_FUNCTION { return a; }
     #endif
+    // @A long macro after a blank line, IMPL_R_COND_C_AFTER_NOT_BLANK_LONG, impl
+    #if A
+    int blank_long( int a, char b )
+
+    PRIVILEGED_FUNCTION;
+    #endif
+    // @A short macro after a blank line, IMPL_R_COND_C_AFTER_NOT_BLANK_SHORT, impl
+    #if A
+    void blank_short(int a)
+
+    EXPORT;
+    #endif
+    // @A long macro with a comment of its own, IMPL_R_COND_C_AFTER_NOT_OWN_LONG, impl
+    #if A
+    int own_long( int a, char b )
+    /** The next one */
+    PRIVILEGED_FUNCTION;
+    #endif
+    // @A short macro with a comment of its own, IMPL_R_COND_C_AFTER_NOT_OWN_SHORT, impl
+    #if A
+    void own_short(int a)
+    // the next one
+    EXPORT;
+    #endif
+    // @A long macro and its comment on one row, IMPL_R_COND_C_AFTER_NOT_OWN_ROW_LONG, impl
+    #if A
+    int own_row_long( int a, char b )
+    /** The next one */ PRIVILEGED_FUNCTION;
+    #endif
+    // @A short macro and its comment on one row, IMPL_R_COND_C_AFTER_NOT_OWN_ROW_SHORT, impl
+    #if A
+    void own_row_short(int a)
+    /* the next one */ EXPORT;
+    #endif
+    // @A macro before the return type only, IMPL_R_COND_C_AFTER_NOT_BEFORE_TYPE, impl
+    #if A
+    EXPORT_IT int before_type(int a, ...);
+    #endif
+    // @A macro before the name only, IMPL_R_COND_C_AFTER_NOT_BEFORE_NAME, impl
+    #if A
+    void EXPORT_IT before_name ( int a );
+    #endif
+    // @A second bare identifier, IMPL_R_COND_C_AFTER_NOT_BARE_TWICE, impl
+    #if A
+    int bare_twice( int a, char b ) PRIVILEGED_FUNCTION;
+    WARN;
+    #endif
+    // @Two functions and a long macro, IMPL_R_COND_C_AFTER_NOT_DECLARATORS_LONG, impl
+    #if A
+    int declarators_long( int a ), declarators_more( int b ) PRIVILEGED_FUNCTION;
+    #endif
   truth:
     - {id: IMPL_R_COND_C_AFTER_NOT_TWO_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two prototypes"}
     - {id: IMPL_R_COND_C_AFTER_NOT_TWO_SHORT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two prototypes"}
@@ -4766,6 +4831,16 @@ rule_c_above_if_macro_after_prototype_refused:
     - {id: IMPL_R_COND_C_AFTER_NOT_PARAMETER, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the error is in a parameter"}
     - {id: IMPL_R_COND_C_AFTER_NOT_DEFINITION, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a definition, not a prototype"}
     - {id: IMPL_R_COND_C_AFTER_NOT_DEFINITION_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a definition, not a prototype"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_BLANK_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a blank line before the identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_BLANK_SHORT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a blank line before the identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_OWN_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a comment of its own before the identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_OWN_SHORT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a comment of its own before the identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_OWN_ROW_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a comment of its own before the identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_OWN_ROW_SHORT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a comment of its own before the identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_BEFORE_TYPE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the macro is before the parameters"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_BEFORE_NAME, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the macro is before the parameters"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_BARE_TWICE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: more than one bare identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_DECLARATORS_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two declarators"}
 
 rule_c_above_if_macro_read_as_the_name_refused:
   # A prototype whose name and parameters take at most ten characters, with a longer macro, is
@@ -4857,8 +4932,9 @@ rule_cpp_above_if_macro_after_prototype_refused:
   # Refused in C++, with the warning: several members, two macros, a macro called, a data
   # member with a macro, a forgotten ``;`` before a member the grammar reads into the error
   # (its value or width is no pure virtual function's ``= 0``), a friend (on the class around
-  # it with no ``#if``), a trailing return type, whose type the grammar then misreads, and a
-  # qualified name.
+  # it with no ``#if``), a qualified name, a macro before a template's function, and a
+  # trailing return type, into which the grammar reads what follows it: two macros, or the
+  # next declaration after a forgotten ``;``, would look like one.
   lang: cpp
   config: default
   extract: [oneline, need_refs]
@@ -4904,6 +4980,11 @@ rule_cpp_above_if_macro_after_prototype_refused:
     #if A
         friend int nine( int a, char b ) PRIVILEGED_FUNCTION;
     #endif
+        // @A trailing return type and a forgotten semicolon, IMPL_R_COND_CPP_AFTER_NOT_TRAILING_MEMBER, impl
+    #if A
+        auto ten(int a) -> int
+        unsigned eleven = 0;
+    #endif
     };
     // @A trailing return type, IMPL_R_COND_CPP_AFTER_NOT_TRAILING, impl
     #if A
@@ -4912,6 +4993,27 @@ rule_cpp_above_if_macro_after_prototype_refused:
     // @A qualified name, IMPL_R_COND_CPP_AFTER_NOT_QUALIFIED, impl
     #if A
     int qualified( int a, char b ) ns::PRIVILEGED_FUNCTION;
+    #endif
+    // @A trailing return type and one letter, IMPL_R_COND_CPP_AFTER_NOT_TRAILING_SHORT, impl
+    #if A
+    auto trailing_short(int a) -> int E;
+    #endif
+    // @A trailing return type and two macros, IMPL_R_COND_CPP_AFTER_NOT_TRAILING_TWO, impl
+    #if A
+    auto trailing_two(int a) -> unsigned EXPORT WARN;
+    #endif
+    // @A trailing return type and two long macros, IMPL_R_COND_CPP_AFTER_NOT_TRAILING_TWO_LONG, impl
+    #if A
+    auto trailing_two_long(int a, char b) -> long PRIVILEGED_FUNCTION WARN_UNUSED_RESULT;
+    #endif
+    // @A trailing return type before a declaration, IMPL_R_COND_CPP_AFTER_NOT_TRAILING_NEXT, impl
+    #if A
+    auto trailing_next(int a) -> size_t
+    unsigned trailing_total;
+    #endif
+    // @A macro before a template's function, IMPL_R_COND_CPP_AFTER_NOT_TEMPLATE_BEFORE, impl
+    #if A
+    template < class T > void EXPORT_IT func ( T a, int b );
     #endif
   truth:
     - {id: IMPL_R_COND_CPP_AFTER_NOT_TWO_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two methods"}
@@ -4923,5 +5025,11 @@ rule_cpp_above_if_macro_after_prototype_refused:
     - {id: IMPL_R_COND_CPP_AFTER_NOT_VALUE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a forgotten ;"}
     - {id: IMPL_R_COND_CPP_AFTER_NOT_FRIEND, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a friend the grammar misreads"}
     - {id: IMPL_R_COND_CPP_AFTER_NOT_FRIEND_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a friend the grammar misreads"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_TRAILING_MEMBER, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a trailing return type, a forgotten ;"}
     - {id: IMPL_R_COND_CPP_AFTER_NOT_TRAILING, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the grammar reads EXPORT as the return type"}
     - {id: IMPL_R_COND_CPP_AFTER_NOT_QUALIFIED, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a qualified name"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_TRAILING_SHORT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a trailing return type"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_TRAILING_TWO, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a trailing return type, two macros"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_TRAILING_TWO_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a trailing return type, two macros"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_TRAILING_NEXT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a trailing return type, a forgotten ;"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_TEMPLATE_BEFORE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the macro is before the parameters"}

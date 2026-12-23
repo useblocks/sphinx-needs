@@ -64,14 +64,56 @@
   },
   {
     "file_path": "case.cpp",
-    "lineno": 43,
+    "lineno": 42,
     "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
     "type": "need",
     "sub_type": "marker_above_conditional"
   },
   {
     "file_path": "case.cpp",
-    "lineno": 47,
+    "lineno": 48,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.cpp",
+    "lineno": 52,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.cpp",
+    "lineno": 56,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.cpp",
+    "lineno": 60,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.cpp",
+    "lineno": 64,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.cpp",
+    "lineno": 68,
+    "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
+    "type": "need",
+    "sub_type": "marker_above_conditional"
+  },
+  {
+    "file_path": "case.cpp",
+    "lineno": 73,
     "msg": "directly above a preprocessor conditional, so attached to no entity: put the marker inside the arm, above the definition",
     "type": "need",
     "sub_type": "marker_above_conditional"

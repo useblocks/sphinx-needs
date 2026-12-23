@@ -23,10 +23,11 @@ New and Improved
   condition that names ``__cplusplus``, several declarations, a nested ``#if`` or ``#include``, or an ``#else`` that
   declares something else, a marker is still attached to nothing, with the warning. So is one above a declaration the
   grammar cannot read, with one exception: a function prototype with one macro the grammar does not know between its
-  parameters and the ``;``, on the same row or a later one (``void f(int a) EXPORT;``, FreeRTOS's
-  ``... PRIVILEGED_FUNCTION;``), is one declaration, and the marker is attached to it. Two such macros, a macro with
-  arguments, or a macro after a variable are still refused. The libclang engine attaches no marker to any entity, as
-  before. An environment of an earlier version is read again once after the upgrade.
+  parameters and the ``;``, on the same row or the next (``void f(int a) EXPORT;``, FreeRTOS's
+  ``... PRIVILEGED_FUNCTION;``), is one declaration, and the marker is attached to it, unless the function's name and
+  parameters take at most ten characters and the macro is longer, or the function has a trailing return type. Two such
+  macros, a macro with arguments, or a macro after a variable are still refused. The libclang engine attaches no
+  marker to any entity, as before. An environment of an earlier version is read again once after the upgrade.
 
 - ✨ C/C++: a marker above a macro, a ``typedef`` or ``using`` alias, a variable or a type nested in a class is
   attached to it (rule 9 of :ref:`attachment`). A one-line need, a multi-line need or a ``@need-ids:`` reference

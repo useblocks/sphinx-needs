@@ -885,32 +885,49 @@ def _cpp_items(nodes: list[TreeSitterNode]) -> list[tuple[TreeSitterNode, bool]]
     """The items an arm's ``nodes`` make, each with whether it holds a parse error.
 
     Each node is an item, but for a function prototype whose only unread part is one bare
-    identifier between its parameters and the ``;``, a macro the grammar does not know:
-    it is one item without error, in both of the shapes the grammar gives it by the length
-    of its text: an error node around the identifier, or a missing ``;`` and the
-    identifier as a statement (in a class body, a member) of its own."""
+    identifier between its parameters and the ``;``, on the prototype's row or the next
+    (:func:`_cpp_on_next_row`), a macro the grammar does not know: it is one item without
+    error, in both of the shapes the grammar gives it by the length of its text: an error
+    node around the identifier, or a missing ``;`` and the identifier as a statement (in a
+    class body, a member) of its own."""
     items: list[tuple[TreeSitterNode, bool]] = []
-    unfinished = False
+    unfinished: TreeSitterNode | None = None
     for node in nodes:
-        if unfinished and _cpp_is_bare_identifier(node):
+        if (
+            unfinished is not None
+            and _cpp_is_bare_identifier(node)
+            and _cpp_on_next_row(unfinished, node)
+        ):
             items[-1] = (items[-1][0], False)
-            unfinished = False
+            unfinished = None
             continue
         fault = _cpp_prototype_fault(node) if node.has_error else None
-        unfinished = fault is not None and fault.is_missing
-        items.append((node, node.has_error and (fault is None or unfinished)))
+        unfinished = fault if fault is not None and fault.is_missing else None
+        read = (
+            fault is not None
+            and not fault.is_missing
+            and _cpp_on_next_row(fault, fault)
+        )
+        items.append((node, node.has_error and not read))
     return items
 
 
 def _cpp_prototype_fault(item: TreeSitterNode) -> TreeSitterNode | None:
     """The one parse error in ``item``, a prototype of one function read whole otherwise:
     the missing ``;`` that ends it, or an error node that holds one identifier and nothing
-    else, after the parameters. ``None`` for any other item, and any other error."""
+    else, after the parameters. ``None`` for any other item, any other error, and a
+    trailing return type: the grammar reads what follows into it (a first macro of two, the
+    next declaration after a forgotten ``;``), so that one identifier may be left of more."""
     node = _cpp_unwrapped(item)
     if (
         node is None
         or node.type not in ("declaration", "field_declaration")
         or not _cpp_declares_function(node)
+    ):
+        return None
+    function = cpp_function_declarator(node)
+    if function is not None and any(
+        child.type == "trailing_return_type" for child in function.children
     ):
         return None
     faults = _cpp_faults(item)
@@ -946,6 +963,29 @@ def _cpp_prototype_fault(item: TreeSitterNode) -> TreeSitterNode | None:
             return None
         parent = parent.parent
     return fault
+
+
+def _cpp_on_next_row(fault: TreeSitterNode, macro: TreeSitterNode) -> bool:
+    """Whether ``macro``, the identifier after a prototype, starts on the row the prototype
+    ends on before the ``fault`` it left there, or on the next row with no comment of its
+    own before it on that row. After a blank line, or a comment on a row of its own, it
+    stands apart: a statement after a forgotten ``;``. The comments between the two are in
+    the prototype's node, before the ``fault``."""
+    if fault.parent is None:
+        return False
+    row = fault.parent.start_point.row
+    comments: list[TreeSitterNode] = []
+    for child in fault.parent.children:
+        if child.id == fault.id:
+            break
+        if child.type == "comment":
+            comments.append(child)
+        else:
+            row = child.end_point.row
+            comments = []
+    return macro.start_point.row <= row + 1 and all(
+        comment.start_point.row <= row for comment in comments
+    )
 
 
 def _cpp_faults(node: TreeSitterNode) -> list[TreeSitterNode]:

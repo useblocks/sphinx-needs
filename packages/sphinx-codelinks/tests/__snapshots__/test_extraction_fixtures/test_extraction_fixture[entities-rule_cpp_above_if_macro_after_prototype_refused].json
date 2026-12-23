@@ -220,11 +220,35 @@
     "remote_url": null,
     "source_map": {
       "start": {
-        "row": 42,
+        "row": 41,
+        "column": 8
+      },
+      "end": {
+        "row": 41,
+        "column": 105
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A trailing return type and a forgotten semicolon",
+      "id": "IMPL_R_COND_CPP_AFTER_NOT_TRAILING_MEMBER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 47,
         "column": 4
       },
       "end": {
-        "row": 42,
+        "row": 47,
         "column": 68
       }
     },
@@ -244,11 +268,11 @@
     "remote_url": null,
     "source_map": {
       "start": {
-        "row": 46,
+        "row": 51,
         "column": 4
       },
       "end": {
-        "row": 46,
+        "row": 51,
         "column": 63
       }
     },
@@ -257,6 +281,126 @@
     "need": {
       "title": "A qualified name",
       "id": "IMPL_R_COND_CPP_AFTER_NOT_QUALIFIED",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 55,
+        "column": 4
+      },
+      "end": {
+        "row": 55,
+        "column": 89
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A trailing return type and one letter",
+      "id": "IMPL_R_COND_CPP_AFTER_NOT_TRAILING_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 59,
+        "column": 4
+      },
+      "end": {
+        "row": 59,
+        "column": 87
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A trailing return type and two macros",
+      "id": "IMPL_R_COND_CPP_AFTER_NOT_TRAILING_TWO",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 63,
+        "column": 4
+      },
+      "end": {
+        "row": 63,
+        "column": 97
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A trailing return type and two long macros",
+      "id": "IMPL_R_COND_CPP_AFTER_NOT_TRAILING_TWO_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 67,
+        "column": 4
+      },
+      "end": {
+        "row": 67,
+        "column": 94
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A trailing return type before a declaration",
+      "id": "IMPL_R_COND_CPP_AFTER_NOT_TRAILING_NEXT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 72,
+        "column": 4
+      },
+      "end": {
+        "row": 72,
+        "column": 89
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A macro before a template's function",
+      "id": "IMPL_R_COND_CPP_AFTER_NOT_TEMPLATE_BEFORE",
       "type": "impl",
       "links": []
     },

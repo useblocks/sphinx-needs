@@ -68,15 +68,15 @@ Which arm a build compiles, and what a condition evaluates to, are never read.
 ### 2.1 A prototype with one macro after its parameters
 
 A **function prototype whose only unread part is one bare identifier between its parameters and
-the `;`** counts as one item without error, in every arm: `void f(int a) EXPORT;`. The
-identifier is a macro the grammar does not know. Its spelling, its length, its row (the one the
-parameters end on, or a later one) and comments around it do not count, while the grammar still
-reads the function (§6).
+the `;`** counts as one item without error, in every arm: `void f(int a) EXPORT;`. The identifier
+is a macro the grammar does not know. It stands on the row the prototype before it ends on, or
+on the next row. Its spelling does not count; its length does only where the grammar then reads
+something else (§6).
 
 It is read on the tree, the item first read through `template <…>`, `extern "C"` and `friend`:
 
 - the node is a `declaration` or a `field_declaration` that declares one function: one
-  declarator, no function pointer, no `typedef`, no body;
+  declarator, no function pointer, no `typedef`, no body, and no trailing return type;
 - it holds exactly one fault, an `ERROR` node or a missing token, which is one of
   - the missing `;` that ends it, where the arm's **next item** is a bare identifier and its `;`: an
     `expression_statement` of one `identifier`, or, in a class body, a `field_declaration` of one
@@ -86,15 +86,24 @@ It is read on the tree, the item first read through `template <…>`, `extern "C
     attribute;
 - nothing follows the declarator but that fault, an `asm` name, a pure virtual function's `= 0`
   (only with the `ERROR` node) and the `;`. Any other value, or a bit-field's width, belongs to
-  another member, whose name the grammar put in the error.
+  another member, whose name the grammar put in the error;
+- the identifier starts on the row of the last thing before it but comments (the parameters, or
+  a `const`, an attribute or an `asm` name after them), or on the next row, and every comment
+  between the two starts on that first row. After a blank line, or with a comment of its own, a
+  bare `OTHER;` is a statement after a forgotten `;`.
 
 So these stay refused: two such prototypes, or a second declaration after one (condition 1); two
-macros, one of them before the return type (`STATIC void f(void) EXPORT;`) included; a macro
-with arguments (`f(int a) ATTR(1);`), and a call on the next row after a forgotten `;`; a
+macros or more, one of them before the return type (`STATIC void f(void) EXPORT;`) included; a
+macro with arguments (`f(int a) ATTR(1);`), and a call on the next row after a forgotten `;`; a
 variable, a function pointer or a `typedef` with a macro; a definition with one; a macro in a
-parameter; a forgotten `;` before another declaration; and, by condition 4, another name in
-another arm. A friend's prototype counts as one item, but is no entity where it holds an error
-(condition 6).
+parameter; a macro before the parameters; a forgotten `;` before another declaration; a bare
+identifier after a blank line or with a comment of its own; any macro beside a trailing return
+type (`auto f(int a) -> int EXPORT;`, `auto f(int a) EXPORT -> int;`); and, by condition 4,
+another name in another arm. A friend's prototype counts as one item, but is no entity where it
+holds an error (condition 6).
+
+After `-> unsigned` or `-> long` the grammar can read one macro as a part of the type, with no error
+(`auto f(int a) -> unsigned EXPORT;`): that is an item as any other, and none of this section's.
 
 The exception is read only here. A comment above such a prototype with no conditional between
 them is placed as it was.
@@ -152,6 +161,24 @@ same comment directly above the prototype, with no `#if`, is on nothing too
 function's name and parameters (`f( void )`) take at most ten characters and the macro's name is
 longer than they are.
 
+The length of the macro's name counts too where a word follows it. Up to nine characters,
+`void f(int a, int b) EXPORT override;` is read; with a longer name the grammar reads a second
+declaration (`WARN_UNUSED override;`), so it is refused. The same holds for `final` and
+`noexcept`, and in a class body for `const` (up to ten). At file level `const` is read after a
+name of any length.
+
+Refused as well, though the same comment is attached to the function with no `#if`:
+
+- in a class body, a macro before or after an `__attribute__((…))`, whatever its length; at file
+  level both are read;
+- a macro after a pure virtual function's `= 0` (`virtual void f(int a) = 0 EXPORT;`), and one on
+  a pure virtual destructor (`virtual ~K() EXPORT = 0;`). `virtual void f(int a) EXPORT = 0;` is read;
+  with a longer macro the grammar can read a member of the macro's name, refused here, and the
+  comment is on the class with no `#if`.
+
+`T *f() EXPORT;` (a type name, a `*`, no parameters) is on nothing with and without the `#if`,
+whatever the lengths.
+
 FreeRTOS writes its API so (`… PRIVILEGED_FUNCTION;`): §2.1 places 28 of its documentation
 comments, all of shape a.
 
@@ -173,10 +200,14 @@ Where the design this implements (its §3.7, "Across a conditional") left a choi
 | `#if !defined(X)` around `#define X` with no value | Placed: the clause names `#ifndef` | Refused as a guard |
 | `#ifndef X` around `#define Y`, or around `#define X()` | Placed: neither guards the file | Refused |
 | Whose condition may not name `__cplusplus` | The opening line's | Every arm's |
-| What the bare identifier of §2.1 must be | The tree's shape: one identifier, and nothing else unread | Its spelling (capitals), its length or its row, which a user cannot predict |
+| What the bare identifier of §2.1 must be | The tree's shape: one identifier, and nothing else unread | Its spelling (capitals) or its length |
 | `… )` with its `;` forgotten, then a bare `OTHER;` on the next row | Placed on the prototype: the two cannot be told from a macro on its own row | Asking the identifier to start on the row the parameters end on |
+| The same after a blank line, or with a comment of its own | Refused: it stands apart from the prototype | Reading it as the macro, wherever it stands |
+| The row the identifier is held to | The one of the last thing before it: `const` may be on a row between | The one the parameters end on |
+| `… )` with its `;` forgotten, then `const x;` or `volatile x;` (an implicit `int`), or in a class `count = 0;`, on the next row | Placed: the grammar's tree is that of `EXPORT const` and `EXPORT = 0` | Refusing `const` and `= 0` after a macro |
+| A macro and a trailing return type | Refused: the grammar reads what follows into the type (the first of two macros, the next declaration after a forgotten `;`), and one identifier is left of more | Placed where one identifier is left |
 | A macro with arguments after the parameters | Refused: `REGISTER(1);` after a forgotten `;` reads the same | Counting a call as the identifier |
-| A macro before `= 0`, `const`, `override` or an attribute | Placed where the grammar still reads the function: it is between the parameters and the `;` | Only directly before the `;` |
+| A macro before `= 0`, `const`, `override` or an attribute | Placed where the grammar still reads the function (§6 has where it does not): it is between the parameters and the `;` | Only directly before the `;` |
 | A definition with a macro before its body | Refused: the exception is a prototype's | Counting it too |
 | A function pointer or a `typedef` with a macro in another arm, the first arm's without | Refused where the grammar gives two nodes: the exception is a prototype's | Counting them as one item there |
 | Several declarators, the last with a macro (`void f(int a), g(int b) EXPORT;`) | Refused: not one prototype | Placed on the first, as without the macro |
