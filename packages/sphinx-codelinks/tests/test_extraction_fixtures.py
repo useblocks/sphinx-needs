@@ -308,6 +308,22 @@ def test_extraction_fixture(case: dict, tmp_path: Path, snapshot_extraction) -> 
     assert snapshot_extraction(name="warnings") == warnings
 
 
+def _csharp_cases() -> list:
+    return [param for param in _load_cases() if param.values[0]["lang"] == "csharp"]
+
+
+@pytest.mark.parametrize("case", _csharp_cases())
+def test_the_csharp_alias_extracts_the_same_records(
+    case: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``comment_type = "csharp"`` is ``cs``: every C# case gives the same records and
+    warnings under both, so the snapshots above hold for either spelling."""
+    expected = _extract(case, tmp_path, case["source"])
+    assert any(expected)
+    monkeypatch.setitem(LANG_MAP, "csharp", ("csharp", "cs"))
+    assert _extract(case, tmp_path, case["source"]) == expected
+
+
 def _swift_cases() -> list:
     return [param for param in _load_cases() if param.values[0]["lang"] == "swift"]
 
