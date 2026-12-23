@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798048072869,
+  "lastUpdate": 1798052682860,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34776,6 +34776,48 @@ window.BENCHMARK_DATA = {
             "value": 206.206003,
             "unit": "MB",
             "extra": "Commit: 0fb0b24ee6a2e53970ca2a036463b2394604c1a3\nBranch: master\nTime: 2026-12-23T17:46:00Z\nCPU: INTEL(R) XEON(R) PLATINUM 8573C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f09a39c6522b9f50082f7bc2640c90113c898f92",
+          "message": "🐛 sphinx-codelinks: `get_oneline_needs = false` is honoured (#2740)\n\n**Is this breaking for you?** Only if a project writes\n`get_oneline_needs` with a value other than `true`. The value was\nignored, and it now counts. A project that does not set the key, or sets\n`true`, sees no change.\n\n- **`false`, and the project still relied on its one-line needs:** those\nneeds are gone. Remove the key, or set it to `true`, to keep them.\n- **`false` for both `get_need_id_refs` and `get_oneline_needs`:** the\nproject had its one-line needs traced all the same, and now traces\nnothing (unless `get_multiline_needs` is on), without a warning.\n- **A value that is not a boolean (`\"false\"`, `0`, `1`):** it now stops\nthe build and `codelinks analyse` (exit code 2) with a configuration\nerror, as `get_need_id_refs` and `get_multiline_needs` already do:\n`Schema validation error in field 'get_oneline_needs': 0 is not of type\n'boolean'`. Write `true` or `false`.\n\n## What\n\n`sphinx-codelinks`: `get_oneline_needs = false` is honoured, in\n`ubproject.toml` and in `conf.py`, by `codelinks analyse`, by a build's\n`src-trace` directives and by the scan of a project no directive traces.\nNo one-line need is read and none of the one-line parser's warnings\n(`codelinks.oneline`) is given, nor any other warning about a one-line\nmarker (`codelinks.duplicate_need`,\n`codelinks.marker_above_conditional`); multi-line needs and `@need-ids:`\nreferences are read as before.\n\nWith it off, the rules of `oneline_comment_style` are not checked (an\nunknown key in it, or a value the style cannot be built from, is still\nan error), and its start and end sequences are no markers of the\nproject, as the multi-line words are none when multi-line needs are off.\n\n`env_version` stays 25. The resolved configuration is part of what\nSphinx compares, so the first build after the upgrade reads the\ndocuments of a project that wrote `false` again by itself. Measured with\nthe previous code building first and this branch building over the same\ndoctrees.\n\nA project that reads none of the three marker kinds traces nothing and\nis not warned about, as a project whose files hold no marker is not. The\nalternative is one `codelinks.config` warning per project.\n\n## Why\n\n`generate_project_configs()` overwrote the value with `True`, so no\nproject could switch one-line needs off. A project that traces its\nDoxygen comments by reference markers alone needs to, since a line such\nas `@param a, b` can otherwise become a need or a warning.\n\nFixes #1889\n\n## Tests\n\n`tests/test_oneline_needs_switch.py`, 39 cases: the CLI, the build\n(configured in either file) and the project without a directive, each\nwith the key absent, `true` or `false` as it applies; every extractor\noff; two projects with different values; a Python project; a one-line\nmarker directly above an `#if`; the configuration's checks, values that\nare not booleans included; switching the value between builds; and an\nenvironment read while the value was forced on. Those for `false` and\nfor a value that is not a boolean fail without the change; the others\npin that the default is unchanged.\n\nThe shared extraction corpus gives the same records and warnings before\nand after with the key absent and with `true`, and the nine Sphinx\nprojects of the tests give the same needs.json and warnings. No corpus\ncase is added: the corpus selects extractors directly and cannot express\nthe project's switch.\n\n## Checklist\n\n- [ ] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n- [x] Documentation is updated where behaviour or options change.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-23T19:02:57Z",
+          "tree_id": "f9079becda4b6a2d8e39d286e63902a1224a5be6",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/f09a39c6522b9f50082f7bc2640c90113c898f92"
+        },
+        "date": 1798052682028,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.06473410200000274,
+            "unit": "s",
+            "extra": "Commit: f09a39c6522b9f50082f7bc2640c90113c898f92\nBranch: master\nTime: 2026-12-23T19:02:57Z\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 13.527051192000016,
+            "unit": "s",
+            "extra": "Commit: f09a39c6522b9f50082f7bc2640c90113c898f92\nBranch: master\nTime: 2026-12-23T19:02:57Z\nCPU: AMD EPYC 9V74 80-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 206.206003,
+            "unit": "MB",
+            "extra": "Commit: f09a39c6522b9f50082f7bc2640c90113c898f92\nBranch: master\nTime: 2026-12-23T19:02:57Z\nCPU: AMD EPYC 9V74 80-Core Processor"
           }
         ]
       }
