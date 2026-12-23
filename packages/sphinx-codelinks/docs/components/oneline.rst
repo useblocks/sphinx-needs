@@ -8,6 +8,7 @@ Therefore, ``CodeLinks`` provides a customizable one-line comment style pattern 
 to simplify the effort required to create a need in source code.
 
 :ref:`Here <oneline_comment_style>` is the default one-line comment style.
+A project reads one-line needs unless it sets :ref:`get_oneline_needs = false <get_oneline_needs>`.
 
 **Additional examples and use cases:**
 
@@ -355,7 +356,9 @@ to the git root (else the source directory), as a ``codelinks.oneline`` warning:
    src/x.cpp:3: WARNING: too_few_fields: 1 given fields, minimum is 2 [codelinks.oneline]
 
 The build goes on, without that need; with ``-W`` it fails. One entry,
-``suppress_warnings = ["codelinks.oneline"]``, silences them all. A project that no
+``suppress_warnings = ["codelinks.oneline"]``, silences them all, and a project that writes no
+one-line needs can switch them off with :ref:`get_oneline_needs = false <get_oneline_needs>`:
+then none is reported by a build or by ``codelinks analyse``. A project that no
 ``src-trace`` directive traces creates no needs, and reports none. A file that two
 directives' scopes share is analysed by each, and each reports its markers. ``codelinks
 analyse`` prints the parser's kinds to the console; it creates no needs, so a need

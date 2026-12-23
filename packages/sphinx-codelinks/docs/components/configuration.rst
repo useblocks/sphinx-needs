@@ -626,20 +626,32 @@ get_need_id_refs
 Enables the extraction of need IDs from source code comments. When enabled, **SourceAnalyse** will parse comments for specific markers that indicate need IDs, allowing them to be extracted for further usages.
 
 **Type:** ``bool``
-**Default:** ``False``
+**Default:** ``True``
 
 .. code-block:: toml
 
    [codelinks.projects.my_project.analyse]
    get_need_id_refs = true
 
+.. _`get_oneline_needs`:
+
 get_oneline_needs
 ^^^^^^^^^^^^^^^^^
 
 Enables the extraction of one-line needs directly from source code comments. When enabled, **SourceAnalyse** will parse comments for simplified :ref:`one-line patterns <oneline>` that represent needs, allowing them to be processed without requiring full RST syntax.
 
+One-line needs are read unless the project sets ``get_oneline_needs = false``. That value, in :file:`ubproject.toml` or in :file:`conf.py`, counts everywhere the project is read: ``codelinks analyse``, a build's ``src-trace`` directives, and the scan of a project no directive traces. With it
+
+- no one-line need is read, and none of the :ref:`one-line parser's warnings <oneline_invalid>` is given;
+- multi-line needs and ``@need-ids:`` references are read as before;
+- the values of :ref:`oneline_comment_style` are not checked, and its start and end sequences are no markers of the project, so a reference marker may be the same text.
+
+Set it in a project that traces its documentation comments by reference markers alone: with the default start sequence ``@``, a line such as ``@param a, b`` can otherwise be read as a one-line need, or warned about.
+
+A project with ``get_need_id_refs``, ``get_oneline_needs`` and ``get_multiline_needs`` all ``false`` traces nothing, without a warning: the project's line of the build counts ``0 markers``.
+
 **Type:** ``bool``
-**Default:** ``False``
+**Default:** ``True``
 
 .. code-block:: toml
 
