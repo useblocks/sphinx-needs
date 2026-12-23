@@ -241,13 +241,15 @@ def test_the_switch_counts_in_a_language_other_than_cpp(
     assert [kind for kind, _line in records] == expected
 
 
-#: one comment directly above a conditional: a reference on line 2, a one-line need on 3
+#: one comment directly above a conditional: a reference on line 2, a one-line need on 3.
+#: The conditional wraps two declarations, so the comment is about neither of them
 ABOVE_CONDITIONAL = """\
 namespace lib {
 /* @need-ids: REQ_1
    @Above, IMPL_ABOVE, impl */
 #if FEATURE
 void active();
+void other();
 #endif
 }
 """
