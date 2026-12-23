@@ -4518,9 +4518,9 @@ rule_cpp_above_if_later_arms:
 
 rule_c_above_if_macro_after_prototype:
   # A prototype whose only unread part is one bare identifier between its parameters and the
-  # ``;`` is one item without error, however long the macro's name is and whether it is on the
-  # parameters' row or a later one: an error node around it, or a missing ``;`` and a
-  # statement. Every arm is read so.
+  # ``;`` is one item without error, whether the identifier is on the row the parameters end
+  # on, however many rows they run over, or on the next: an error node around it, or a missing
+  # ``;`` and a statement. Every arm is read so.
   lang: c
   config: default
   extract: [oneline, need_refs]
@@ -4595,6 +4595,24 @@ rule_c_above_if_macro_after_prototype:
     void noted_row_short(int a) // one
         EXPORT;
     #endif
+    // @Parameters over three rows and a long macro, IMPL_R_COND_C_AFTER_ROWS_LONG, impl
+    #if A
+    int rows_long( int a,
+                   char b,
+                   int c ) PRIVILEGED_FUNCTION;
+    #endif
+    // @Parameters over three rows and a short macro on the next, IMPL_R_COND_C_AFTER_ROWS_SHORT, impl
+    #if A
+    void rows_short(int a,
+                    char b,
+                    int c)
+        EXPORT;
+    #endif
+    // @A comment from the parameters' row to the macro's, IMPL_R_COND_C_AFTER_NOTED_ROWS, impl
+    #if A
+    int noted_rows( int a, char b ) /* one
+        two */ PRIVILEGED_FUNCTION;
+    #endif
   truth:
     - {id: IMPL_R_COND_C_AFTER_ROW_LONG, outcome: exact, entity_kind: "function", qualified_name: "row_long", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL row_long"}
     - {id: IMPL_R_COND_C_AFTER_ROW_LONG_PLAIN, outcome: exact, entity_kind: "function", qualified_name: "row_long_plain", start: 7, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL row_long_plain"}
@@ -4611,6 +4629,9 @@ rule_c_above_if_macro_after_prototype:
     - {id: IMPL_R_COND_C_AFTER_ATTRIBUTE, outcome: exact, entity_kind: "function", qualified_name: "attributed", start: 59, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL attributed"}
     - {id: IMPL_R_COND_C_AFTER_NOTED_ROW, outcome: exact, entity_kind: "function", qualified_name: "noted_row", start: 63, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL noted_row"}
     - {id: IMPL_R_COND_C_AFTER_NOTED_ROW_SHORT, outcome: exact, entity_kind: "function", qualified_name: "noted_row_short", start: 68, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL noted_row_short"}
+    - {id: IMPL_R_COND_C_AFTER_ROWS_LONG, outcome: exact, entity_kind: "function", qualified_name: "rows_long", start: 73, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL rows_long"}
+    - {id: IMPL_R_COND_C_AFTER_ROWS_SHORT, outcome: exact, entity_kind: "function", qualified_name: "rows_short", start: 79, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL rows_short"}
+    - {id: IMPL_R_COND_C_AFTER_NOTED_ROWS, outcome: exact, entity_kind: "function", qualified_name: "noted_rows", start: 86, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL noted_rows"}
 
 rule_c_above_if_macro_after_prototype_refused:
   # What the one bare identifier does not cover is refused, with the warning: two prototypes,
@@ -4914,6 +4935,12 @@ rule_cpp_above_if_macro_after_prototype:
     #if A
         operator bool() const EXPORT;
     #endif
+        // @A method over three rows, IMPL_R_COND_CPP_AFTER_METHOD_ROWS, impl
+    #if A
+        int spread( int a,
+                    char b,
+                    int c ) PRIVILEGED_FUNCTION;
+    #endif
     };
   truth:
     - {id: IMPL_R_COND_CPP_AFTER_LINKAGE, outcome: exact, entity_kind: "function", qualified_name: "linkage", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL linkage"}
@@ -4927,6 +4954,7 @@ rule_cpp_above_if_macro_after_prototype:
     - {id: IMPL_R_COND_CPP_AFTER_PURE, outcome: exact, entity_kind: "method", qualified_name: "Port::pure", start: 37, mechanism: leading, compiler: "clang.cindex 18.1.1: CXX_METHOD Port::pure"}
     - {id: IMPL_R_COND_CPP_AFTER_CONSTRUCTOR, outcome: exact, entity_kind: "constructor", qualified_name: "Port::Port", start: 41, mechanism: leading, compiler: "clang.cindex 18.1.1: CONSTRUCTOR Port::Port"}
     - {id: IMPL_R_COND_CPP_AFTER_CONVERSION, outcome: exact, entity_kind: "operator", qualified_name: "Port::operator bool", start: 45, mechanism: leading, compiler: "clang.cindex 18.1.1: CONVERSION_FUNCTION Port::operator bool"}
+    - {id: IMPL_R_COND_CPP_AFTER_METHOD_ROWS, outcome: exact, entity_kind: "method", qualified_name: "Port::spread", start: 49, mechanism: leading, compiler: "clang.cindex 18.1.1: CXX_METHOD Port::spread"}
 
 rule_cpp_above_if_macro_after_prototype_refused:
   # Refused in C++, with the warning: several members, two macros, a macro called, a data

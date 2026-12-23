@@ -568,5 +568,119 @@
     },
     "type": "need",
     "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 70,
+        "column": 4
+      },
+      "end": {
+        "row": 70,
+        "column": 84
+      }
+    },
+    "tagged_scope": "int rows_long( int a,\n               char b,\n               int c )",
+    "scope": {
+      "kind": "declaration",
+      "start": 73,
+      "end": 75,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "rows_long",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "rows_long"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Parameters over three rows and a long macro",
+      "id": "IMPL_R_COND_C_AFTER_ROWS_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 76,
+        "column": 4
+      },
+      "end": {
+        "row": 76,
+        "column": 98
+      }
+    },
+    "tagged_scope": "void rows_short(int a,\n                char b,\n                int c)\n    EXPORT;",
+    "scope": {
+      "kind": "declaration",
+      "start": 79,
+      "end": 82,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "rows_short",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "rows_short"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Parameters over three rows and a short macro on the next",
+      "id": "IMPL_R_COND_C_AFTER_ROWS_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 83,
+        "column": 4
+      },
+      "end": {
+        "row": 83,
+        "column": 91
+      }
+    },
+    "tagged_scope": "int noted_rows( int a, char b ) /* one\n    two */",
+    "scope": {
+      "kind": "declaration",
+      "start": 86,
+      "end": 87,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "noted_rows",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "noted_rows"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A comment from the parameters' row to the macro's",
+      "id": "IMPL_R_COND_C_AFTER_NOTED_ROWS",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
   }
 ]

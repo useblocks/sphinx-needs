@@ -448,5 +448,47 @@
     },
     "type": "need",
     "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 46,
+        "column": 8
+      },
+      "end": {
+        "row": 46,
+        "column": 73
+      }
+    },
+    "tagged_scope": "int spread( int a,\n                char b,\n                int c )",
+    "scope": {
+      "kind": "field_declaration",
+      "start": 49,
+      "end": 51,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Port::spread",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Port"
+        },
+        {
+          "kind": "method",
+          "name": "spread"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A method over three rows",
+      "id": "IMPL_R_COND_CPP_AFTER_METHOD_ROWS",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "field_declaration"
   }
 ]

@@ -102,8 +102,11 @@ type (`auto f(int a) -> int EXPORT;`, `auto f(int a) EXPORT -> int;`); and, by c
 another name in another arm. A friend's prototype counts as one item, but is no entity where it
 holds an error (condition 6).
 
-After `-> unsigned` or `-> long` the grammar can read one macro as a part of the type, with no error
-(`auto f(int a) -> unsigned EXPORT;`): that is an item as any other, and none of this section's.
+All of this is about an item that holds a parse error. After a type such as `unsigned`, `long`,
+`short` or `signed`, the grammar can read one macro, or the next declaration after a forgotten
+`;`, as a part of the type, with no error: `auto f(int a) -> unsigned EXPORT;`,
+`-> unsigned EXPORT override;`, or `-> unsigned` with `unsigned total;` on the next row. Such an
+item meets condition 2 by itself, so it is placed, as it is without this exception.
 
 The exception is read only here. A comment above such a prototype with no conditional between
 them is placed as it was.
@@ -169,15 +172,18 @@ name of any length.
 
 Refused as well, though the same comment is attached to the function with no `#if`:
 
-- in a class body, a macro before or after an `__attribute__((…))`, whatever its length; at file
-  level both are read;
-- a macro after a pure virtual function's `= 0` (`virtual void f(int a) = 0 EXPORT;`), and one on
-  a pure virtual destructor (`virtual ~K() EXPORT = 0;`). `virtual void f(int a) EXPORT = 0;` is read;
-  with a longer macro the grammar can read a member of the macro's name, refused here, and the
-  comment is on the class with no `#if`.
+- in a class body, a macro before or after an `__attribute__((…))` or an `asm` name, whatever
+  its length. At file level they are read, but for a macro of more than ten characters before an
+  `asm` name;
+- a macro of more than one character after a pure virtual function's `= 0`
+  (`virtual void f(int a) = 0 EXPORT;`), and any on a pure virtual destructor
+  (`virtual ~K() EXPORT = 0;`, `virtual ~K() = 0 EXPORT;`). `virtual void f(int a) EXPORT = 0;`
+  is read; with a longer macro the grammar can read a member of the macro's name, refused here,
+  and the comment is on the class with no `#if`.
 
-`T *f() EXPORT;` (a type name, a `*`, no parameters) is on nothing with and without the `#if`,
-whatever the lengths.
+At file level, `T *f() EXPORT;` (a type name, a `*`, `**` or `&`, no parameters) is on nothing
+with and without the `#if`, whatever the lengths. In a class body it is read within the
+ten-character limit above.
 
 FreeRTOS writes its API so (`… PRIVILEGED_FUNCTION;`): §2.1 places 28 of its documentation
 comments, all of shape a.
@@ -204,7 +210,7 @@ Where the design this implements (its §3.7, "Across a conditional") left a choi
 | `… )` with its `;` forgotten, then a bare `OTHER;` on the next row | Placed on the prototype: the two cannot be told from a macro on its own row | Asking the identifier to start on the row the parameters end on |
 | The same after a blank line, or with a comment of its own | Refused: it stands apart from the prototype | Reading it as the macro, wherever it stands |
 | The row the identifier is held to | The one of the last thing before it: `const` may be on a row between | The one the parameters end on |
-| `… )` with its `;` forgotten, then `const x;` or `volatile x;` (an implicit `int`), or in a class `count = 0;`, on the next row | Placed: the grammar's tree is that of `EXPORT const` and `EXPORT = 0` | Refusing `const` and `= 0` after a macro |
+| `… )` with its `;` forgotten, then `const x;` or `volatile x;` (an implicit `int`), or in a class `count = 0;`, on the next row | Placed: the grammar's tree is that of `EXPORT const` and `EXPORT = 0`. As the row is counted from `const`, `const x;` is placed on a later row too, after a blank line or a comment of its own | Refusing `const` and `= 0` after a macro |
 | A macro and a trailing return type | Refused: the grammar reads what follows into the type (the first of two macros, the next declaration after a forgotten `;`), and one identifier is left of more | Placed where one identifier is left |
 | A macro with arguments after the parameters | Refused: `REGISTER(1);` after a forgotten `;` reads the same | Counting a call as the identifier |
 | A macro before `= 0`, `const`, `override` or an attribute | Placed where the grammar still reads the function (§6 has where it does not): it is between the parameters and the `;` | Only directly before the `;` |
