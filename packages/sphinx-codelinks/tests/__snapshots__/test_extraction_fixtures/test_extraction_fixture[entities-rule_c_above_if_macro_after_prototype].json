@@ -1,0 +1,686 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 68
+      }
+    },
+    "tagged_scope": "int row_long( int a, char b )",
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "row_long",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "row_long"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A long macro on the next row",
+      "id": "IMPL_R_COND_C_AFTER_ROW_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 4
+      },
+      "end": {
+        "row": 5,
+        "column": 65
+      }
+    },
+    "tagged_scope": "int row_long_plain( int a, char b )",
+    "scope": {
+      "kind": "declaration",
+      "start": 7,
+      "end": 7,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "row_long_plain",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "row_long_plain"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "The same with no if",
+      "id": "IMPL_R_COND_C_AFTER_ROW_LONG_PLAIN",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 4
+      },
+      "end": {
+        "row": 8,
+        "column": 70
+      }
+    },
+    "tagged_scope": "void row_short(int a)\n    EXPORT;",
+    "scope": {
+      "kind": "declaration",
+      "start": 11,
+      "end": 12,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "row_short",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "row_short"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A short macro on the next row",
+      "id": "IMPL_R_COND_C_AFTER_ROW_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 4
+      },
+      "end": {
+        "row": 13,
+        "column": 66
+      }
+    },
+    "tagged_scope": "void row_short_plain(int a)\n    EXPORT;",
+    "scope": {
+      "kind": "declaration",
+      "start": 15,
+      "end": 16,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "row_short_plain",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "row_short_plain"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "The same with no if",
+      "id": "IMPL_R_COND_C_AFTER_ROW_SHORT_PLAIN",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 16,
+        "column": 4
+      },
+      "end": {
+        "row": 16,
+        "column": 70
+      }
+    },
+    "tagged_scope": "int noted_long( int a, char b ) /* one */",
+    "scope": {
+      "kind": "declaration",
+      "start": 19,
+      "end": 19,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "noted_long",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "noted_long"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Comments around a long macro",
+      "id": "IMPL_R_COND_C_AFTER_NOTED_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 20,
+        "column": 4
+      },
+      "end": {
+        "row": 20,
+        "column": 72
+      }
+    },
+    "tagged_scope": "void noted_short(int a) /* one */ EXPORT /* two */;",
+    "scope": {
+      "kind": "declaration",
+      "start": 23,
+      "end": 23,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "noted_short",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "noted_short"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Comments around a short macro",
+      "id": "IMPL_R_COND_C_AFTER_NOTED_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 24,
+        "column": 4
+      },
+      "end": {
+        "row": 24,
+        "column": 57
+      }
+    },
+    "tagged_scope": "extern const char *pointer(int a) EXPORT;",
+    "scope": {
+      "kind": "declaration",
+      "start": 27,
+      "end": 27,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "pointer",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "pointer"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A pointer returned",
+      "id": "IMPL_R_COND_C_AFTER_POINTER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 28,
+        "column": 4
+      },
+      "end": {
+        "row": 28,
+        "column": 66
+      }
+    },
+    "tagged_scope": "int else_long( int a, char b )",
+    "scope": {
+      "kind": "declaration",
+      "start": 31,
+      "end": 31,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "else_long",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "else_long"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "The same name in the else",
+      "id": "IMPL_R_COND_C_AFTER_ELSE_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 34,
+        "column": 4
+      },
+      "end": {
+        "row": 34,
+        "column": 85
+      }
+    },
+    "tagged_scope": "void else_short(int a) EXPORT;",
+    "scope": {
+      "kind": "declaration",
+      "start": 37,
+      "end": 37,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "else_short",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "else_short"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "The same name in the else and a short macro",
+      "id": "IMPL_R_COND_C_AFTER_ELSE_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 40,
+        "column": 4
+      },
+      "end": {
+        "row": 40,
+        "column": 73
+      }
+    },
+    "tagged_scope": "int else_macro( int a, char b )",
+    "scope": {
+      "kind": "declaration",
+      "start": 43,
+      "end": 43,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "else_macro",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "else_macro"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A macro of the name in the else",
+      "id": "IMPL_R_COND_C_AFTER_ELSE_MACRO",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 46,
+        "column": 4
+      },
+      "end": {
+        "row": 46,
+        "column": 75
+      }
+    },
+    "tagged_scope": "int else_only( int a, char b );",
+    "scope": {
+      "kind": "declaration",
+      "start": 49,
+      "end": 49,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "else_only",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "else_only"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "The unknown macro only in the else",
+      "id": "IMPL_R_COND_C_AFTER_ELSE_ONLY",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 52,
+        "column": 4
+      },
+      "end": {
+        "row": 52,
+        "column": 63
+      }
+    },
+    "tagged_scope": "int renamed(int a) __asm__(\"other\")",
+    "scope": {
+      "kind": "declaration",
+      "start": 55,
+      "end": 55,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "renamed",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "renamed"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "An asm name before the macro",
+      "id": "IMPL_R_COND_C_AFTER_ASM",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 56,
+        "column": 4
+      },
+      "end": {
+        "row": 56,
+        "column": 69
+      }
+    },
+    "tagged_scope": "int attributed(int a) EXPORT __attribute__((pure));",
+    "scope": {
+      "kind": "declaration",
+      "start": 59,
+      "end": 59,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "attributed",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "attributed"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "An attribute after the macro",
+      "id": "IMPL_R_COND_C_AFTER_ATTRIBUTE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 60,
+        "column": 4
+      },
+      "end": {
+        "row": 60,
+        "column": 79
+      }
+    },
+    "tagged_scope": "int noted_row( int a, char b ) // one",
+    "scope": {
+      "kind": "declaration",
+      "start": 63,
+      "end": 63,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "noted_row",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "noted_row"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A comment on the row of the parameters",
+      "id": "IMPL_R_COND_C_AFTER_NOTED_ROW",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 65,
+        "column": 4
+      },
+      "end": {
+        "row": 65,
+        "column": 73
+      }
+    },
+    "tagged_scope": "void noted_row_short(int a) // one\n    EXPORT;",
+    "scope": {
+      "kind": "declaration",
+      "start": 68,
+      "end": 69,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "noted_row_short",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "noted_row_short"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "The same and a short macro",
+      "id": "IMPL_R_COND_C_AFTER_NOTED_ROW_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 70,
+        "column": 4
+      },
+      "end": {
+        "row": 70,
+        "column": 84
+      }
+    },
+    "tagged_scope": "int rows_long( int a,\n               char b,\n               int c )",
+    "scope": {
+      "kind": "declaration",
+      "start": 73,
+      "end": 75,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "rows_long",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "rows_long"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Parameters over three rows and a long macro",
+      "id": "IMPL_R_COND_C_AFTER_ROWS_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 76,
+        "column": 4
+      },
+      "end": {
+        "row": 76,
+        "column": 98
+      }
+    },
+    "tagged_scope": "void rows_short(int a,\n                char b,\n                int c)\n    EXPORT;",
+    "scope": {
+      "kind": "declaration",
+      "start": 79,
+      "end": 82,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "rows_short",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "rows_short"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Parameters over three rows and a short macro on the next",
+      "id": "IMPL_R_COND_C_AFTER_ROWS_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 83,
+        "column": 4
+      },
+      "end": {
+        "row": 83,
+        "column": 91
+      }
+    },
+    "tagged_scope": "int noted_rows( int a, char b ) /* one\n    two */",
+    "scope": {
+      "kind": "declaration",
+      "start": 86,
+      "end": 87,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "noted_rows",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "noted_rows"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A comment from the parameters' row to the macro's",
+      "id": "IMPL_R_COND_C_AFTER_NOTED_ROWS",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]

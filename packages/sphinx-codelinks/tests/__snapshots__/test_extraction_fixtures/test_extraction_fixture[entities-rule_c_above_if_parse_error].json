@@ -12,8 +12,22 @@
         "column": 64
       }
     },
-    "tagged_scope": null,
-    "scope": null,
+    "tagged_scope": "void exported(int a) EXPORT;",
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "exported",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "exported"
+        }
+      ],
+      "mechanism": "leading"
+    },
     "need": {
       "title": "A macro after the prototype",
       "id": "IMPL_R_COND_C_ERROR_MACRO",
@@ -21,7 +35,7 @@
       "links": []
     },
     "type": "need",
-    "tagged_scope_type": null
+    "tagged_scope_type": "declaration"
   },
   {
     "filepath": "case.c",
@@ -74,8 +88,22 @@
         "column": 64
       }
     },
-    "tagged_scope": null,
-    "scope": null,
+    "tagged_scope": "BaseType_t xEventGroupClear( EventGroupHandle_t xEventGroup, int uxBits )",
+    "scope": {
+      "kind": "declaration",
+      "start": 9,
+      "end": 9,
+      "language": "c",
+      "entity_kind": "function",
+      "qualified_name": "xEventGroupClear",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "xEventGroupClear"
+        }
+      ],
+      "mechanism": "leading"
+    },
     "need": {
       "title": "A longer prototype and macro",
       "id": "IMPL_R_COND_C_ERROR_LONG",
@@ -83,7 +111,7 @@
       "links": []
     },
     "type": "need",
-    "tagged_scope_type": null
+    "tagged_scope_type": "declaration"
   },
   {
     "filepath": "case.c",

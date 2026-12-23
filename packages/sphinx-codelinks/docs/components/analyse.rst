@@ -452,8 +452,14 @@ In this order:
    - the conditional is written as an include guard (``#ifndef X``, ``#define X`` with no value, ``#endif``), a flag's
      default written so included (``#define X 0`` is a value, so that default is documented);
    - the condition names ``__cplusplus``;
-   - the item holds something the grammar cannot read, as an unknown macro after a prototype's parameters is
-     (``void f(void) EXPORT;``);
+   - the item holds something the grammar cannot read, as two unknown macros after a prototype's parameters, or one
+     with arguments, are (``void f(int a) EXPORT WARN;``, ``void f(int a) ATTR(1);``). One bare macro there, on the
+     same row or the next, is read in most cases: ``void f(int a) EXPORT;`` is one declaration, and the marker is
+     attached to it. The main case that is not is a function whose name and parameters take at most ten characters,
+     with a longer macro (``void f(void) PRIVILEGED_FUNCTION;``): a marker above it is on nothing, with or without the
+     ``#if``. A macro beside a trailing return type (``auto f(int a) -> int EXPORT;``), and one after a blank line or
+     with a comment of its own, are refused. Section 6 of the package's ``design/above-a-conditional.md`` lists the
+     others;
    - the condition is one the grammar cannot read, as ``__has_include(<x.h>)`` is;
    - the item is no entity (``struct S;``, a friend class, an ``extern "C" { }`` block), or the marker opens as a
      member's comment (``///<``).

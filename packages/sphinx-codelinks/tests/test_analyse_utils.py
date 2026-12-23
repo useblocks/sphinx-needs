@@ -572,6 +572,12 @@ WRAPPING_ARMS = {
         "#else\nvoid active() { slow(); }\n#endif\n"
     ),
     "declaration-only": "#if FEATURE_B\nvoid declared();\n#endif\n",
+    "short-macro-after-the-parameters": (
+        "#if FEATURE_B\nvoid declared(int a) EXPORT;\n#endif\n"
+    ),
+    "long-macro-after-the-parameters": (
+        "#if FEATURE_B\nvoid declared(int a, char b)\n    PRIVILEGED_FUNCTION;\n#endif\n"
+    ),
 }
 
 #: ... and those that do not, above which a marker is on nothing
@@ -591,6 +597,13 @@ CONDITIONAL_ARMS = {
         "#if FEATURE_B\nvoid active() {}\n#else OTHER\nvoid fallback();\n#endif\n"
     ),
     "cplusplus": "#ifdef __cplusplus\nvoid active() {}\n#endif\n",
+    "macro-of-another-prototype-too": (
+        "#if FEATURE_B\nvoid a(int a, char b) PRIVILEGED_FUNCTION;\n"
+        "void b(int a, char b) PRIVILEGED_FUNCTION;\n#endif\n"
+    ),
+    "macro-with-arguments": (
+        "#if FEATURE_B\nvoid a(int a, char b)\nREGISTER_IT_WITH_THIS(1);\n#endif\n"
+    ),
 }
 
 #: The marker as the last line of an arm, directly above the next directive of the
@@ -3666,3 +3679,29 @@ def test_a_git_file_this_user_may_not_read_is_warned_once(
     assert (root, remote_url, commit) == (work_tree, None, None)
     _cannot_be_read(named_path, subtype, seen)
     assert "Permission denied" in seen[0][0]
+
+
+@pytest.mark.parametrize("container", ["", "class Widget {\n"], ids=["file", "class"])
+@pytest.mark.parametrize("separator", [" ", "\n"], ids=["same-row", "next-row"])
+@pytest.mark.parametrize("length", [1, 6, 10, 11, 20, 40])
+def test_the_length_of_a_macro_after_the_parameters_changes_nothing(
+    length: int,
+    separator: str,
+    container: str,
+    init_cpp_tree_sitter: tuple[Parser, Query],
+) -> None:
+    """The grammar recovers from a macro after a prototype's parameters in one of two
+    shapes, by the length of its name; the marker above the ``#if`` is on the prototype in
+    both, and above two such macros on nothing in both."""
+    head, tail = container, "};\n" if container else ""
+    prototype = "void declared(int a, char b)" + separator + "M" * length
+
+    def attached(rest: str) -> tuple[str, str, str] | utils.Unattached | None:
+        arms = f"// marker\n#if FEATURE_B\n{prototype}{rest};\n#endif\n"
+        return _attached_to(head + arms + tail, *init_cpp_tree_sitter)
+
+    documented = attached("")
+    assert isinstance(documented, tuple)
+    assert documented[1].startswith("void declared(int a, char b)")
+    assert documented[2] == "leading"
+    assert attached(" N") is ABOVE_CONDITIONAL

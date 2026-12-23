@@ -256,9 +256,12 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # at 24 holds the marker on no entity or on the namespace or class around it;
         # 26: a C or C++ marker directly above an `#if`, `#ifdef` or `#ifndef` that wraps
         # one declaration is attached to it (`cpp_wrapped_item`, `analyse/entity.py`),
-        # where an environment at 25 holds the marker on no entity.
+        # where an environment at 25 holds the marker on no entity;
+        # 27: so is one above an `#if` around a prototype with one macro after its
+        # parameters (`void f(int a) EXPORT;`: `_cpp_items`, `analyse/entity.py`), where
+        # an environment at 26 holds the marker on no entity.
         # Whichever branch bumping this merges later renumbers.
-        "env_version": 26,
+        "env_version": 27,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }
