@@ -35,7 +35,7 @@ Extract references to **Sphinx-Needs** items directly from source code comments,
 One-line Needs
 ~~~~~~~~~~~~~~
 
-Use simplified comment patterns to define **Sphinx-Needs** items without complex RST syntax. See :ref:`OneLineCommentStyle <oneline>` for detailed information.
+Use simplified comment patterns to define **Sphinx-Needs** items without complex RST syntax. See :ref:`OneLineCommentStyle <oneline>` for detailed information, and :ref:`get_oneline_needs` to switch them off.
 
 Multi-line Needs
 ~~~~~~~~~~~~~~~~
@@ -845,7 +845,8 @@ requirement collects both kinds of reference:
 - **Why** ``start_sequence = "@@"``. The default one-line start sequence is ``@``, so a Doxygen line such as
   ``@param a, b`` -- it holds the field separator -- is a ``doxygen_tag`` warning in a ``/**``, ``/*!``, ``///`` or
   ``//!`` comment and a one-line need in any other C or C++ comment (see
-  :ref:`the note on documentation tags <oneline_doc_tags>`). Any start sequence Doxygen does not use avoids both.
+  :ref:`the note on documentation tags <oneline_doc_tags>`). Any start sequence Doxygen does not use avoids both;
+  a project that writes no one-line needs sets :ref:`get_oneline_needs = false <get_oneline_needs>` instead.
 - **Lists, descriptions and aliases.** Everything after a marker, up to the next marker on the line, is read as
   :ref:`need_id_refs_ids` says: a list in brackets (``\satisfies [REQ_1, REQ_2]``) gives its ids, Doxygen's optional
   ``(short description)`` after an id (``\satisfies REQ_2 (stops it, safely)``) is no id, and an alias's arguments

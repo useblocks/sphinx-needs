@@ -665,7 +665,13 @@ class SourceAnalyseConfig:
     get_oneline_needs: bool = field(
         default=False, metadata={"schema": {"type": "boolean"}}
     )
-    """Whether to extract oneline needs from comments"""
+    """Whether to extract oneline needs from comments.
+
+    ``False`` is the default of this class, for a caller that builds it itself. A
+    configured project that does not set the key reads one-line needs:
+    :func:`generate_project_configs` switches them on, and a value the project wrote,
+    ``false`` included, is the one every reader of the configuration gets.
+    """
 
     get_multiline_needs: bool = field(
         default=False, metadata={"schema": {"type": "boolean"}}
@@ -741,8 +747,11 @@ class SourceAnalyseConfig:
     def check_markers_mutually_exclusive(self) -> list[str]:
         errors = set()
         markers = set()
-        markers.add(self.oneline_comment_style.start_sequence)
-        markers.add(self.oneline_comment_style.end_sequence)
+        # off, the one-line sequences are no markers of the project, as the multi-line
+        # words below are none
+        if self.get_oneline_needs:
+            markers.add(self.oneline_comment_style.start_sequence)
+            markers.add(self.oneline_comment_style.end_sequence)
         # equality only: the default one-line start ``@`` is a PREFIX of ``@need``, and
         # what keeps the two apart is that a block's lines are hidden from the one-line
         # parser, not this check. The two words are checked only when the feature is
@@ -1874,7 +1883,11 @@ def generate_project_configs(
             AnalyseSectionConfigType, project_config.get("analyse")
         )
         analyse_config = convert_analyse_config(analyse_section_config)
-        analyse_config.get_oneline_needs = True  # force to get oneline_need
+        if not analyse_section_config or (
+            "get_oneline_needs" not in analyse_section_config
+        ):
+            # a project that does not say reads one-line needs; a written value counts
+            analyse_config.get_oneline_needs = True
         # Copy comment_type from source_discover_config to analyse_config
         try:
             analyse_config.comment_type = CommentType(

@@ -338,7 +338,7 @@ def test_convert_analyse_config_reads_the_multiline_needs_table() -> None:
 
 
 def test_multiline_needs_are_not_forced_on() -> None:
-    """Unlike ``get_oneline_needs`` (#1889), nothing switches the extraction on."""
+    """Unlike one-line needs, they are off in a project that does not set the key."""
     projects: dict = {"p": {"source_discover": {"src_dir": "."}, "analyse": {}}}
 
     generate_project_configs(projects)

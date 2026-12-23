@@ -133,6 +133,25 @@ New and Improved
 Fixes
 .....
 
+- 🐛 ``get_oneline_needs = false`` is honoured (:ref:`get_oneline_needs`). **A project that wrote** ``false`` **and still
+  relied on its one-line needs loses them**: the value was overwritten with ``true`` on every path, so its needs were
+  created all the same; remove the key, or set ``true``, to keep them. A project that does not set the key, or sets
+  ``true``, sees no change: one-line needs are read, as they were (the documentation gave ``False`` as the default).
+  With ``false``, in ``ubproject.toml`` or in ``conf.py``, ``codelinks analyse`` and a build read no one-line need and
+  give none of the one-line parser's warnings (``codelinks.oneline``), nor any other warning about a one-line marker
+  (``codelinks.duplicate_need``, ``codelinks.marker_above_conditional``), while multi-line needs and ``@need-ids:``
+  references are read as before. The rules of ``oneline_comment_style`` are then not checked, and its start and end
+  sequences are no markers of the project. The first build after the upgrade reads the documents of a project that
+  wrote ``false`` again, by itself (#1889).
+
+  **A value that is no boolean** (``"false"``, ``0``, ``1``), which was overwritten unread, **now stops the build and**
+  ``codelinks analyse`` (exit code 2) with a configuration error, as for ``get_need_id_refs`` and
+  ``get_multiline_needs``: ``Schema validation error in field 'get_oneline_needs': 0 is not of type 'boolean'``.
+  Write ``true`` or ``false``.
+
+  **A project that wrote** ``false`` **for both** ``get_need_id_refs`` **and** ``get_oneline_needs`` had its one-line
+  needs traced all the same, and now traces nothing (unless ``get_multiline_needs`` is on), without a warning.
+
 - 🐛 A ``src-trace`` whose ``:directory:`` names no directory below ``src_dir``, or whose project's ``src_dir``
   does not exist, now warns once at the directive, where it traced nothing and said nothing, so every need of that
   scope was lost without a finding (:ref:`directive`): ``codelinks.missing_directory`` ("src-trace: :directory:

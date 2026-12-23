@@ -629,20 +629,35 @@ get_need_id_refs
 Enables the extraction of need IDs from source code comments. When enabled, **SourceAnalyse** will parse comments for specific markers that indicate need IDs, allowing them to be extracted for further usages.
 
 **Type:** ``bool``
-**Default:** ``False``
+**Default:** ``True``
 
 .. code-block:: toml
 
    [codelinks.projects.my_project.analyse]
    get_need_id_refs = true
 
+.. _`get_oneline_needs`:
+
 get_oneline_needs
 ^^^^^^^^^^^^^^^^^
 
 Enables the extraction of one-line needs directly from source code comments. When enabled, **SourceAnalyse** will parse comments for simplified :ref:`one-line patterns <oneline>` that represent needs, allowing them to be processed without requiring full RST syntax.
 
+One-line needs are read unless the project sets ``get_oneline_needs = false``. That value, in :file:`ubproject.toml` or in :file:`conf.py`, counts everywhere the project is read: ``codelinks analyse``, a build's ``src-trace`` directives, and the scan of a project no directive traces. With it
+
+- no one-line need is read, and none of the :ref:`one-line parser's warnings <oneline_invalid>` (``codelinks.oneline``) is given, nor any other warning about a one-line marker (``codelinks.duplicate_need``, ``codelinks.marker_above_conditional``);
+- multi-line needs and ``@need-ids:`` references are read as before;
+- the rules of :ref:`oneline_comment_style` are not checked (the required fields, a field named twice, the order of defaults, the type of a value), while an unknown key in that table, or a value the style cannot be built from (``needs_fields = "x"``), is still an error;
+- its start and end sequences are no markers of the project, so a reference marker or a multi-line word may be the same text.
+
+Set it in a project that traces its documentation comments by reference markers alone: with the default start sequence ``@``, a line such as ``@param a, b`` can otherwise be read as a one-line need, or warned about.
+
+A project that reads none of the three (``get_need_id_refs`` and ``get_oneline_needs`` ``false``, ``get_multiline_needs`` not set) traces nothing, without a warning: ``codelinks analyse``, and a build with a ``src-trace`` directive for it, count ``0 markers``.
+
+In the Python API, a ``SourceAnalyseConfig()`` built directly has one-line needs off unless ``get_oneline_needs=True`` is passed, and its ``check_fields_configuration()`` then reports no clash with a one-line sequence.
+
 **Type:** ``bool``
-**Default:** ``False``
+**Default:** ``True``
 
 .. code-block:: toml
 
@@ -826,7 +841,7 @@ Configuration for :ref:`multi-line need <multiline_needs>` extraction.
 - ``default_markup`` (``str``) - The markup of a block whose open line names none (``@need req: …`` rather than ``@need[md] req: …``); it must be a key of ``markups``
 - ``markups`` (``dict[str, str]``) - Markup tag → the ``doctype`` suffix the need's body is parsed with. A table given here replaces the default one, so list ``rst`` and ``md`` too when you add a tag (``myst = ".md"``, say). A suffix must not be empty; beyond that the suffixes are not checked here: whether a parser exists for one is decided when the need is rendered
 
-When ``get_multiline_needs`` is on, both words take part in the check that no two markers of a project are the same (as the one-line style's and the ``@need-ids:`` markers do); with it off they are no markers of the project, and a ``@need`` reference marker, say, stays valid. The check is for equality: the default one-line start ``@`` is a prefix of ``@need``, and what keeps the two apart is that :ref:`a block's lines are never read as one-line needs <multiline_needs>`.
+When ``get_multiline_needs`` is on, both words take part in the check that no two markers of a project are the same (as the ``@need-ids:`` markers do, and the one-line style's sequences while one-line needs are on); with it off they are no markers of the project, and a ``@need`` reference marker, say, stays valid. The check is for equality: the default one-line start ``@`` is a prefix of ``@need``, and what keeps the two apart is that :ref:`a block's lines are never read as one-line needs <multiline_needs>`.
 
 .. _`preprocessor_config`:
 
