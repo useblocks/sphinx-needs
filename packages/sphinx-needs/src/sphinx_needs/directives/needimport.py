@@ -539,7 +539,7 @@ def _keep_record_parents(env: BuildEnvironment, need_nodes: list[nodes.Node]) ->
     needs = SphinxNeedsData(env).get_needs_mutable()
     for need_id, node in created.items():
         parents = [
-            link.id
+            link
             for link in needs[need_id].get_links("parent_needs", as_str=False)
             if link.part is None and link.id in created
         ]

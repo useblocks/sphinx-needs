@@ -835,3 +835,51 @@ def test_a_needimport_in_an_api_need_is_refused_as_before(test_app: SphinxTestAp
             "needs_import_restrict_content is on",
         )
     ]
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        pytest.param(
+            project(
+                needimport("index.rst"),
+                text=inline_file(
+                    {
+                        "PP": {"status": "closed"},
+                        "CH_FAIL": {"parent_needs": ['PP[status=="open"]']},
+                        "CH_PASS": {"parent_needs": ['PP[status=="closed"]']},
+                        "CH_BOTH": {
+                            "parent_needs": [
+                                'PP[status=="closed"]',
+                                'PP[status=="open"]',
+                            ]
+                        },
+                    }
+                ),
+            ),
+            id="rst-page",
+        )
+    ],
+    indirect=True,
+)
+def test_a_record_parent_keeps_its_condition(test_app: SphinxTestApp):
+    """A condition on a record's parent is kept and checked (#2698). One parent named
+    twice, under two conditions, is one parent: the first is kept, with no warning."""
+    test_app.build()
+    needs = SphinxNeedsData(test_app.env).get_needs_view()
+    stored = {
+        key: [
+            link.to_link_string()
+            for link in needs[key].get_links("parent_needs", as_str=False)
+        ]
+        for key in ("CH_FAIL", "CH_PASS", "CH_BOTH")
+    }
+    assert stored == {
+        "CH_FAIL": ['PP[status=="open"]'],
+        "CH_PASS": ['PP[status=="closed"]'],
+        "CH_BOTH": ['PP[status=="closed"]'],
+    }
+    warnings = build_warnings(test_app)
+    assert len(warnings) == 1
+    assert "Need 'CH_FAIL' link 'PP' in field 'parent_needs'" in warnings[0]
+    assert "[needs.link_condition_failed]" in warnings[0]
