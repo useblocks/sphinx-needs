@@ -710,6 +710,43 @@ def test_marker_above_a_stray_directive_is_not_above_the_next_if(
     assert _attached_to(source, *init_cpp_tree_sitter) is ABOVE_CONDITIONAL
 
 
+#: Unfinished code whose error node holds the marker and the ``#if`` below it: the text
+#: before the marker
+UNFINISHED = {
+    "file-level": "#ifdef B\n",
+    "class": "class Widget {\n[[x]]\n",
+    "struct": "struct Widget {\n[[x]]\n",
+}
+
+
+@pytest.mark.parametrize("place", list(UNFINISHED))
+@pytest.mark.parametrize(
+    "between",
+    [
+        pytest.param("", id="nothing"),
+        pytest.param("// and more\n", id="comment"),
+    ],
+)
+def test_marker_in_an_error_directly_above_an_if_documents_what_it_wraps(
+    place: str, between: str, init_cpp_tree_sitter: tuple[Parser, Query]
+) -> None:
+    """The control of the test above: an error node around the marker is no reason to
+    refuse. With nothing but a comment between the marker and its ``#if``, the marker is
+    attached to the declaration the ``#if`` wraps."""
+    wraps_one = "# if A\nvoid f(int a) {}\n#endif A\n"
+    source = f"{UNFINISHED[place]}// marker\n{between}{wraps_one}"
+
+    comments = utils.extract_comments(source.encode(), *init_cpp_tree_sitter) or []
+    parent = comments[0].parent
+    assert parent is not None
+    assert parent.type == "ERROR", "the premise: the marker is in an error node"
+    assert _attached_to(source, *init_cpp_tree_sitter) == (
+        "function_definition",
+        "void f(int a) {}",
+        "leading",
+    )
+
+
 @pytest.mark.parametrize(
     "unfinished",
     [

@@ -25,7 +25,8 @@ the warning.
 
 So it is not read, and nothing changes, for:
 
-- a comment above `#elif`, `#elifdef`, `#elifndef`, `#else` or `#endif` (rule 7: nothing);
+- a comment above `#elif`, `#elifdef`, `#elifndef`, `#else` or `#endif` (rule 7: nothing;
+  §6 has the `#endif` and `#else` lines the grammar reads as none);
 - a comment with a blank line between it and the line: rule 8, the entity around it, or none.
   This is the way out for a comment that is about the namespace, the class or the section, not
   about the declaration;
@@ -37,12 +38,13 @@ refused: it is written for a member before it, not for what follows.
 
 ## 2. The item a conditional wraps
 
-The conditional is the very next thing after the comment and the comments directly joined to it:
-a `preproc_if` or a `preproc_ifdef` node, and a sibling of the comment. Nothing is stepped over to
+The conditional is the very next thing after the comment and the comments directly joined to it: a
+`preproc_if` or a `preproc_ifdef` node, and a sibling of the comment. Nothing is stepped over to
 reach it, a token the tree gives no name included: a stray `#endif` or `#else`, which the grammar
 can leave as a bare token in an `ERROR` node, is the next thing, so the comment is above no `#if`
-(rule 7: nothing, with the warning), whatever conditional comes after that line. Its **arms** are the node itself, then each `alternative` in turn
-(`preproc_elif`, `preproc_elifdef`, `preproc_else`).
+(rule 7: nothing, with the warning), whatever conditional comes after that line. Its **arms** are
+the node itself, then each `alternative` in turn (`preproc_elif`, `preproc_elifdef`,
+`preproc_else`).
 
 An arm's **directive line** runs from its keyword to the end of its `condition` or `name`,
 carried over rows by a `\` or by a comment on it. An arm's **items** are its named children that
@@ -194,6 +196,19 @@ comments, all of shape a.
 A comment is refused too, whatever the conditional wraps, when the condition is one the grammar
 cannot read, as `__has_include(<x.h>)` is. The line is then no conditional to the grammar. (It recovers
 some conditions that hold one, `__has_include(<x.h>) || defined(A) && F(1, 2)`; those are read as any other.)
+
+A comment above an `#endif` or `#else` (or an `#elif`) that closes no conditional in the tree is not
+always above a conditional's line. Where the grammar reads that line as a directive of its own (a
+`preproc_call`), rule 7 is not read: rule 8 holds, with **no warning**, and the comment is on the
+entity around it, or on nothing at file level. Two examples, the second in valid source, where a
+conditional splits a block:
+
+- `class K {`, the comment, `#endif`, `# if A`, `void f(int a) {}`, `#endif A`, `};`: on `K`;
+- `#ifdef __cplusplus`, `extern "C" {`, the comment, `#endif`: on nothing.
+
+Where the grammar leaves the line as a bare token instead (§2), rule 7 holds, with the warning,
+unless rule 6 finds an entity right after that token. Rule 6 is read first and steps over the token,
+as in `}`, the comment, `#endif`, `enum E {`, `}` (its `;` forgotten): on `E`, with no warning.
 
 ## 7. Choices
 

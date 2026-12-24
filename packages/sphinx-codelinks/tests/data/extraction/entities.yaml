@@ -5118,7 +5118,7 @@ rule_cpp_above_if_nested_templates:
   extract: [oneline]
   source: |
     // @Nested templates in both arms, IMPL_R_COND_CPP_NESTED_TEMPLATES, impl
-    #if A
+    #if FEATURE
     template <class A> template <class B> void K<A>::f(B) {}
     #else
     template <class A> template <class B> void K<A>::f(B) {}

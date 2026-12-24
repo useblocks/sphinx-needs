@@ -511,7 +511,8 @@ a preprocessor directive (``#include``, ``#define``, ``#pragma``, ``#if``) -- br
 the marker belongs to the entity it is inside, or to the file, and always to the file directly above a conditional
 outside a function's body (rule 7) -- except that in C and C++ a variable, a ``#define`` or a typedef right after the
 marker is itself the entity it documents (rule 9), and so is the one declaration an ``#if`` right after it wraps
-(rule 7). A marker is never attached across code.
+(rule 7). A marker is never attached across code, except across a lone ``;`` in a class body and, in unfinished
+source, across a stray token such as an ``#endif`` or a ``}``.
 
 What counts as an entity
 ~~~~~~~~~~~~~~~~~~~~~~~~
