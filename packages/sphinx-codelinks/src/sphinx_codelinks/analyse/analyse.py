@@ -2230,9 +2230,7 @@ class SourceAnalyse:
             return nested
         return utils.GitState(self.git_root, self.git_remote_url, self.git_commit_rev)
 
-    def fill_pattern(
-        self, pattern: str, filepath: Path, line: int | str
-    ) -> str | None:
+    def fill_pattern(self, pattern: str, filepath: Path, line: int | str) -> str | None:
         """``pattern``, the project's, filled in for one line of ``filepath``: the ONE
         place that is done, for a build's links and ``codelinks analyse``'s.
 
@@ -2252,7 +2250,9 @@ class SourceAnalyse:
                 return None
             if not self._git_states.same_repository(repository.root, self.git_root):
                 self._git_states.report(
-                    self.name, repository.root, utils.another_repository(repository.root)
+                    self.name,
+                    repository.root,
+                    utils.another_repository(repository.root),
                 )
                 return None
         if repository.commit is None:

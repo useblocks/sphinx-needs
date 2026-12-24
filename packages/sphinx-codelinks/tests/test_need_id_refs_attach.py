@@ -152,3 +152,36 @@ def test_reference_remote_url_path_is_posix_for_windows_paths() -> None:
         3,
     )
     assert url == f"https://github.com/o/r/blob/{SHA}/src/deeper/refs.cpp#L3"
+
+
+def test_one_file_under_two_roots_counts_once() -> None:
+    """A repository nested in another project's: the file is ``path`` joined to the
+    project's root, so two projects trace one file under two roots (#2735). The first
+    by name keeps it, of those that give it a remote URL, else of those that give it
+    any; a file with the same relative path elsewhere is another."""
+    roots = {"all": "/fw", "lib": "/fw/vendor/lib", "other": "/fw/vendor/other"}
+    deep = {"path": "vendor/lib/src/a.c", "project": "all"}
+    own = {"path": "src/a.c", "project": "lib"}
+
+    def attached(*refs: NeedIdRef) -> list[str]:
+        needs: dict[str, Any] = {"REQ_1": {"docname": "index", "code_url": None}}
+        fields = dict.fromkeys(roots, CODE_URL)
+        attach_need_id_refs(refs, needs, fields=fields, roots=roots)
+        return needs["REQ_1"]["code_url"]
+
+    assert attached(
+        _ref("REQ_1", 3, remote_url="https://all", **deep),
+        _ref("REQ_1", 3, remote_url="https://lib", **own),
+    ) == ["https://all"]
+    assert attached(
+        _ref("REQ_1", 3, remote_url=None, local_url="local", **deep),
+        _ref("REQ_1", 3, remote_url="https://lib", **own),
+    ) == ["https://lib"]
+    assert attached(
+        _ref("REQ_1", 3, remote_url=None, **deep),
+        _ref("REQ_1", 3, remote_url=None, local_url="local", **own),
+    ) == ["local"]
+    assert attached(
+        _ref("REQ_1", 3, remote_url="https://lib", **own),
+        _ref("REQ_1", 3, remote_url="https://o", path="src/a.c", project="other"),
+    ) == ["https://lib", "https://o"]

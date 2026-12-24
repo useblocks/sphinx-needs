@@ -11,6 +11,7 @@ directive's project and of a project no directive traces, and the three kinds of
 
 import json
 import os
+import pickle
 import re
 import subprocess
 from collections.abc import Callable
@@ -23,6 +24,7 @@ from sphinx.testing.util import SphinxTestApp
 from typer.testing import CliRunner
 
 from sphinx_codelinks import cmd
+from sphinx_codelinks.analyse import utils
 from sphinx_codelinks.logger import _CliBackend
 from sphinx_needs_testkit import build_warnings
 
@@ -159,9 +161,7 @@ def _projects(
         "analyse": "",
     }
     toml = _TOML.format(remote=str(remote).lower(), local=str(local).lower())
-    toml += "".join(
-        _PROJECT.format_map({**default, **project}) for project in projects
-    )
+    toml += "".join(_PROJECT.format_map({**default, **project}) for project in projects)
     (docs / "ubproject.toml").write_text(toml, encoding="utf-8")
     (docs / "conf.py").write_text(
         "project = 'probe'\nextensions = ['sphinx_needs', 'sphinx_codelinks']\n"
@@ -556,3 +556,564 @@ def test_analyse_links_each_file_to_its_own_repository(
         expected.derived_warnings if derived else expected.pattern_warnings,
         "code",
     )
+
+
+# --------------------------------------------------------------------------- #
+# The project's own repository: found as ever, and what a configured one means
+# --------------------------------------------------------------------------- #
+
+
+def _records(content: list[dict[str, Any]]) -> dict[str, str | None]:
+    """The link of each file's one-line need, by the file's name."""
+    return {
+        Path(record["filepath"]).stem: record["remote_url"]
+        for record in content
+        if record["type"] == "need"
+    }
+
+
+@pytest.mark.parametrize("own", ["unborn", "none"])
+def test_a_project_without_a_commit_of_its_own_above_a_nested_repository(
+    own: str, tmp_path: Path, make_app: _MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The project's own repository has no commit, or there is none: its files get no
+    link and its one message, as ever. A pattern names that repository, so it gives a
+    nested one's files none either, which is said only where the project has a repository;
+    a link derived from a remote needs the nested repository alone."""
+    fw = tmp_path / "fw"
+    docs = _projects(fw, {"name": "code"})
+    _write_source(fw, "top")
+    if own == "unborn":
+        _git(fw, "init", "--quiet")
+        _git(fw, "remote", "add", "origin", OUTER_REMOTE)
+    nested = fw / "vendor" / "lib"
+    commit = _clone(nested, "lib")
+    if own == "unborn":
+        ref = fw.resolve() / ".git" / "refs" / "heads" / "main"
+        own_message = re.escape(f"WARNING: {ref} does not exist [codelinks.git_ref]")
+    else:
+        own_message = "git root is not found in the parent of "
+    nested_messages = [_another(nested)] if own == "unborn" else []
+
+    app = _build(make_app, docs)
+
+    needs = _needs(app)
+    assert needs["IMPL_TOP"]["remote_url"] is None
+    assert needs["IMPL_LIB"]["remote_url"] is None
+    assert needs["REQ_LIB"]["code_url"] is None
+    _assert_warnings(build_warnings(app), [own_message, *nested_messages], "code")
+
+    content, warnings = _analyse(docs, tmp_path / "out", monkeypatch, derived=True)
+    link = f"https://github.com/acme/lib/blob/{commit}/src/lib.c#L{ONE_LINE}"
+    assert _records(content["code"]) == {"top": None, "lib": link}
+    assert len(warnings) == 1, warnings
+    assert "nested_repository" not in warnings[0]
+
+
+@pytest.mark.parametrize("git_root", ["", 'git_root = ".."'], ids=["unset", "outer"])
+def test_a_configured_git_root_is_the_projects_own_repository(
+    git_root: str, tmp_path: Path, make_app: _MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``git_root`` says which repository ``src_dir`` is in, and nothing about one
+    nested below it: naming the outer root gives what leaving it unset does."""
+    fw = tmp_path / "fw"
+    docs = _projects(
+        fw, {"name": "code", "analyse": git_root}, names=("top", "lib", "other")
+    )
+    expected = _with_linked_work_tree(fw)
+    links = {file.name: _line(file.pattern, ONE_LINE) for file in expected.files}
+    other = fw / "vendor" / "other"
+    commit = _clone(other, "other")
+    links["other"] = None
+
+    app = _build(make_app, docs)
+
+    needs = _needs(app)
+    assert {
+        name: needs[f"IMPL_{name.upper()}"]["remote_url"] for name in links
+    } == links
+    _assert_warnings(build_warnings(app), [_another(other)], "code")
+
+    content, warnings = _analyse(docs, tmp_path / "out", monkeypatch, derived=True)
+    links["other"] = f"https://github.com/acme/other/blob/{commit}/src/other.c#L1"
+    assert _records(content["code"]) == links
+    assert warnings == []
+
+
+def test_a_git_root_above_a_src_dir_inside_the_nested_repository_wins(
+    tmp_path: Path, make_app: _MakeApp
+) -> None:
+    """At and above ``src_dir`` nothing changed: a ``git_root`` naming the outer root
+    still overrides the nearer work tree a ``src_dir`` inside the nested one is in."""
+    fw = tmp_path / "fw"
+    project = {"name": "code", "src_dir": "../vendor/lib/src"}
+    docs = _projects(fw, {**project, "analyse": 'git_root = ".."'})
+    outer = _with_clone(fw).files[0].source[2]
+
+    app = _build(make_app, docs)
+
+    assert build_warnings(app) == []
+    assert _needs(app)["IMPL_LIB"]["remote_url"] == PATTERN.format(
+        commit=outer, path="vendor/lib/src/lib.c", line=ONE_LINE
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Links in the file system
+# --------------------------------------------------------------------------- #
+
+
+def _symlink(link: Path, target: Path) -> None:
+    try:
+        link.symlink_to(target)
+    except OSError as error:  # Windows without the privilege
+        pytest.skip(f"no symbolic links here: {error}")
+
+
+def test_a_file_link_into_the_nested_repository_is_where_it_points(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A link in the outer repository to a file of the nested one is that file: traced
+    once, and linked to the nested repository."""
+    fw = tmp_path / "fw"
+    docs = _projects(fw)
+    lib = _with_clone(fw).files[1]
+    _symlink(fw / "src" / "alias.c", Path("..", "vendor", "lib", "src", "lib.c"))
+
+    content, warnings = _analyse(docs, tmp_path / "out", monkeypatch, derived=True)
+
+    links = [r["remote_url"] for r in content["code"] if r["type"] == "need"]
+    assert links.count(_line(lib.derived, ONE_LINE)) == 1
+    assert len(links) == 2
+    assert warnings == []
+
+
+def test_a_link_to_a_repository_outside_the_source_directory_is_not_traced(
+    tmp_path: Path, make_app: _MakeApp
+) -> None:
+    """As before: a file that resolves outside ``src_dir`` is not traced, whatever
+    repository it is in, and its warning is discovery's."""
+    fw = tmp_path / "fw"
+    docs = _projects(fw, {"name": "code"})
+    _write_source(fw, "top")
+    _commit(fw, OUTER_REMOTE)
+    _clone(tmp_path / "library", "lib")
+    _symlink(fw / "src" / "alias.c", tmp_path / "library" / "src" / "lib.c")
+
+    app = _build(make_app, docs)
+
+    assert "IMPL_LIB" not in _needs(app)
+    warnings = build_warnings(app)
+    assert len(warnings) == 1, warnings
+    assert "codelinks.outside_src_dir" in warnings[0]
+
+
+# --------------------------------------------------------------------------- #
+# Two projects over one tree
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("outer", ["aaa", "zzz"])
+@pytest.mark.parametrize("local", [False, True], ids=["remote-only", "with-local"])
+def test_two_projects_over_one_tree_attach_one_link(
+    outer: str, local: bool, tmp_path: Path, make_app: _MakeApp
+) -> None:
+    """A second project on the nested repository, not excluded from the first: they
+    trace one file under two roots, and its reference counts once, with the link of the
+    project whose pattern names its repository, whichever name sorts first. It used to
+    be two entries, one of them dead."""
+    fw = tmp_path / "fw"
+    pattern = "https://github.com/acme/lib/blob/{commit}/{path}#L{line}"
+    docs = _projects(
+        fw,
+        {"name": outer},
+        {"name": "lib", "src_dir": "../vendor/lib", "pattern": pattern},
+        local=local,
+        directives=f".. src-trace::\n   :project: {outer}\n",
+    )
+    lib = _with_clone(fw).files[1]
+
+    app = _build(make_app, docs)
+
+    assert _needs(app)["REQ_LIB"]["code_url"] == [_line(lib.derived, REFERENCE)]
+    _assert_warnings(build_warnings(app), [_another(fw / "vendor" / "lib")], outer)
+
+
+def test_the_documented_cure(
+    tmp_path: Path, make_app: _MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The recipe of the documentation (``nested_repositories``), taken from its page:
+    a second project on the nested repository, excluded from the first. Every link is
+    right, and nothing is warned about."""
+    page = Path(__file__).parents[1] / "docs" / "components" / "configuration.rst"
+    section = page.read_text(encoding="utf-8").split(".. _`nested_repositories`:")[1]
+    recipe = section.split(".. code-block:: toml\n\n")[1]
+    toml = re.split(r"\n(?=\S)", recipe, maxsplit=1)[0]
+    toml = "\n".join(line.removeprefix("   ") for line in toml.splitlines())
+    fw = tmp_path / "fw"
+    docs = _projects(
+        fw,
+        directives=".. src-trace::\n   :project: firmware\n\n"
+        ".. src-trace::\n   :project: lib\n",
+    )
+    config = docs / "ubproject.toml"
+    needs_tables = config.read_text(encoding="utf-8").split("[codelinks]")[0]
+    config.write_text(needs_tables + toml, encoding="utf-8")
+    top, lib = _with_submodule(fw).files
+
+    app = _build(make_app, docs)
+
+    assert build_warnings(app) == []
+    needs = _needs(app)
+    found = [needs["IMPL_TOP"]["remote-url"], needs["IMPL_LIB"]["remote-url"]]
+    assert found == [_line(top.derived, ONE_LINE), _line(lib.derived, ONE_LINE)]
+    assert needs["REQ_LIB"]["code_url"] == [_line(lib.derived, REFERENCE)]
+
+    content, warnings = _analyse(
+        docs, tmp_path / "out", monkeypatch, projects=("firmware", "lib")
+    )
+    assert _records(content["firmware"]) == {"top": _line(top.derived, ONE_LINE)}
+    assert _records(content["lib"]) == {"lib": _line(lib.derived, ONE_LINE)}
+    assert warnings == []
+
+
+# --------------------------------------------------------------------------- #
+# What is left out, and what is said
+# --------------------------------------------------------------------------- #
+
+
+def test_a_nested_file_without_a_link_falls_back_to_its_local_url(
+    tmp_path: Path, make_app: _MakeApp
+) -> None:
+    """With local URLs on, a reference in a nested file, which has no remote link, gets
+    the local one, and the page it names is written; a file of the project's own
+    repository keeps its remote link and has no page for its reference alone."""
+    fw = tmp_path / "fw"
+    docs = _projects(fw, {"name": "code"}, local=True, directives="text\n")
+    top = _with_clone(fw).files[0]
+
+    app = _build(make_app, docs)
+
+    needs = _needs(app)
+    assert needs["REQ_TOP"]["code_url"] == [_line(top.pattern, REFERENCE)]
+    assert needs["REQ_LIB"]["code_url"] == [f"fw/vendor/lib/src/lib.c#L{REFERENCE}"]
+    assert Path(app.outdir, "fw", "vendor", "lib", "src", "lib.html").is_file()
+    assert not Path(app.outdir, "fw", "src", "top.html").exists()
+
+
+def _many(fw: Path) -> tuple[Path, Path]:
+    """Two nested clones of two files each, beside the outer repository's own file."""
+    _write_source(fw, "top")
+    _commit(fw, OUTER_REMOTE)
+    first, second = fw / "one", fw / "vendor" / "two"
+    for root, names in ((first, ("a", "b")), (second, ("c", "d"))):
+        for name in names:
+            _write_source(root, name)
+        _commit(root, f"https://github.com/acme/{root.name}.git")
+    return first, second
+
+
+_MANY = ("top", "a", "b", "c", "d")
+_MANY_DIRECTIVES = "".join(
+    f".. src-trace::\n   :project: code\n   :file: {path}\n\n"
+    for path in (
+        "src/top.c",
+        "one/src/a.c",
+        "vendor/two/src/c.c",
+        "one/src/b.c",
+        "vendor/two/src/d.c",
+    )
+)
+
+
+def test_each_nested_repository_is_one_warning_per_project(
+    tmp_path: Path, make_app: _MakeApp
+) -> None:
+    """Two nested repositories of two files, one directive per file, and a project no
+    directive traces: two warnings for each project, not one per file or directive."""
+    fw = tmp_path / "fw"
+    docs = _projects(fw, names=_MANY, directives=_MANY_DIRECTIVES)
+    first, second = _many(fw)
+
+    app = _build(make_app, docs)
+
+    _assert_warnings(
+        build_warnings(app), [_another(first), _another(second)], "code", "scan"
+    )
+
+
+def test_each_directory_and_repository_is_looked_at_once_per_build(
+    tmp_path: Path, make_app: _MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cost, in counts: one look per directory below ``src_dir`` and one reading per
+    repository, over six analyses (five directives and a scan) of two projects."""
+    fw = tmp_path / "fw"
+    docs = _projects(fw, names=_MANY, directives=_MANY_DIRECTIVES)
+    first, second = _many(fw)
+    calls: dict[str, list[Path]] = {}
+
+    def counted(name: str) -> None:
+        original = getattr(utils, name)
+
+        def wrapper(path: Path) -> Any:
+            calls.setdefault(name, []).append(path)
+            return original(path)
+
+        monkeypatch.setattr(utils, name, wrapper)
+
+    for name in (
+        "_holds_git_entry",
+        "_read_nested_repository",
+        "_read_current_rev",
+        "_read_common_dir",
+    ):
+        counted(name)
+    _build(make_app, docs)
+
+    root = fw.resolve()
+    nested = [root / "one", root / "vendor" / "two"]
+    assert [first.resolve(), second.resolve()] == nested
+    assert sorted(calls["_holds_git_entry"]) == sorted(
+        [root / "src", *(path / "src" for path in nested), *nested]
+    )
+    assert sorted(calls["_read_nested_repository"]) == nested
+    # each project reads its own repository, as ever
+    assert sorted(calls["_read_current_rev"]) == sorted([root, root, *nested])
+    assert sorted(calls["_read_common_dir"]) == sorted([root, *nested])
+
+
+def test_an_unsupported_host_warns_once_however_the_files_interleave(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two nested repositories on two hosts no link is derived for, a third on the first
+    one's: one ``codelinks.git_host`` warning per host, though the analysis goes from
+    one repository's files to the other's for every kind of marker."""
+    fw = tmp_path / "fw"
+    docs = _projects(fw)
+    _write_source(fw, "top")
+    _commit(fw, OUTER_REMOTE)
+    for name, host in (("a", "one"), ("b", "two"), ("c", "one")):
+        _write_source(fw / name, name)
+        _commit(fw / name, f"https://{host}.example.org/acme/{name}.git")
+
+    content, warnings = _analyse(docs, tmp_path / "out", monkeypatch, derived=True)
+
+    links = _records(content["code"])
+    assert links.pop("top") is not None
+    assert links == {"a": None, "b": None, "c": None}
+    assert len(warnings) == 2, warnings
+    assert all("codelinks.git_host" in warning for warning in warnings)
+    assert "Unsupported Git host: one.example.org;" in warnings[0]
+    assert "Unsupported Git host: two.example.org;" in warnings[1]
+
+
+@pytest.mark.parametrize(
+    "case", ["remote-urls-off", "pattern-unfilled", "no-marker", "suppressed"]
+)
+def test_nothing_is_said_where_no_link_was_left_out(
+    case: str, tmp_path: Path, make_app: _MakeApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No warning about a nested repository with remote URLs off, for a pattern that
+    cannot be filled (whose own one warning it is) or for one without a marker, though
+    each multi-line record still reads its commit; and one code silences them."""
+    fw = tmp_path / "fw"
+    pattern = "https://h/{rev}/{path}" if case == "pattern-unfilled" else PATTERN
+    docs = _projects(
+        fw,
+        {"name": "code", "pattern": pattern},
+        remote=case != "remote-urls-off",
+        conf_extra='suppress_warnings = ["codelinks.nested_repository"]\n'
+        if case == "suppressed"
+        else "",
+    )
+    tree = _with_clone(fw)
+    if case == "no-marker":
+        (fw / "vendor" / "lib" / "src" / "lib.c").write_text(
+            "void lib();\n", encoding="utf-8"
+        )
+
+    app = _build(make_app, docs)
+
+    expected = ["remote_url_pattern uses the unknown placeholder {rev}"]
+    expected = expected if case == "pattern-unfilled" else []
+    warnings = build_warnings(app)
+    assert len(warnings) == len(expected), warnings
+    assert all(text in w for text, w in zip(expected, warnings, strict=True))
+
+    if case == "pattern-unfilled":
+        content, warnings = _analyse(docs, tmp_path / "out", monkeypatch)
+        assert len(warnings) == 1, warnings
+        assert "codelinks.remote_url_pattern" in warnings[0]
+        assert [
+            record["source"]["commit"]
+            for record in content["code"]
+            if record["type"] == "multiline-need"
+        ] == [file.source[2] for file in tree.files]
+
+
+@pytest.mark.parametrize(
+    ("damage", "subtype", "says"),
+    [
+        ("commondir", "git_head", ".git cannot be read ("),
+        ("config", "git_config", ".git cannot be read (File contains no section"),
+        ("no-config", "git_config", "config does not exist"),
+    ],
+)
+def test_a_damaged_nested_repository_stops_nothing(
+    damage: str,
+    subtype: str,
+    says: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A nested git directory whose files hold no text, or no configuration: a file of
+    a tree git itself refuses is no reason to stop the analysis of the project."""
+    fw = tmp_path / "fw"
+    docs = _projects(fw)
+    top, _lib = _with_clone(fw).files
+    git_dir = fw / "vendor" / "lib" / ".git"
+    if damage == "commondir":
+        (git_dir / "commondir").write_bytes(b"\xff\xfe")
+    elif damage == "config":
+        (git_dir / "config").write_text("token=secret\n", encoding="utf-8")
+    else:
+        (git_dir / "config").unlink()
+
+    content, warnings = _analyse(docs, tmp_path / "out", monkeypatch, derived=True)
+
+    links = {"top": _line(top.derived, ONE_LINE), "lib": None}
+    assert _records(content["code"]) == links
+    assert len(warnings) == 1, warnings
+    assert says in warnings[0]
+    assert warnings[0].endswith(f"[codelinks.{subtype}]")
+    assert "secret" not in warnings[0]
+
+
+# --------------------------------------------------------------------------- #
+# What keeps the project's root
+# --------------------------------------------------------------------------- #
+
+
+def test_messages_and_the_order_of_references_keep_the_projects_root(
+    tmp_path: Path, make_app: _MakeApp
+) -> None:
+    """The repository says what a link holds and nothing else: an unknown id in a nested
+    file is still located by its path from the project's root, and the references of one
+    need are still in that order (``a/z.c`` before ``src/top.c``, where the nested
+    path, ``src/z.c``, would come after)."""
+    fw = tmp_path / "fw"
+    docs = _projects(
+        fw, {"name": "code"}, names=("top",), local=True, directives="text\n"
+    )
+    _write_source(fw, "top")
+    _write_source(fw / "a", "z")
+    (fw / "a" / "src" / "z.c").write_text(
+        "// @need-ids: REQ_TOP, NOWHERE\nvoid z();\n", encoding="utf-8"
+    )
+    outer = _commit_outer_only(fw)
+    _commit(fw / "a", "https://github.com/acme/a.git")
+
+    app = _build(make_app, docs)
+
+    assert _needs(app)["REQ_TOP"]["code_url"] == [
+        "fw/a/src/z.c#L1",
+        PATTERN.format(commit=outer, path="src/top.c", line=REFERENCE),
+    ]
+    unknown = [w for w in build_warnings(app) if "NOWHERE" in w]
+    assert len(unknown) == 1
+    assert unknown[0].replace("\\", "/").startswith("a/src/z.c:1: WARNING: @need-ids")
+
+
+def test_an_environment_pickled_at_env_version_27_is_read_again(
+    tmp_path: Path, make_app: _MakeApp
+) -> None:
+    """An environment of ``env_version`` 27 holds links of the enclosing repository's
+    commit for the files of a nested one. Nothing in the sources or the configuration
+    changed, so ``env_version`` 28 is what has the build read every document again."""
+    fw = tmp_path / "fw"
+    docs = _projects(fw)
+    _with_clone(fw)
+    app = _build(make_app, docs)
+    pickled = Path(app.doctreedir, "environment.pickle")
+    env = pickle.loads(pickled.read_bytes())
+    assert env.version["sphinx_codelinks"] >= 28
+    env.version["sphinx_codelinks"] = 27
+    stale = "https://github.com/acme/fw/blob/stale/vendor/lib/src/lib.c#L1"
+    env._needs_all_needs["IMPL_LIB"]["remote_url"] = stale
+    pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
+
+    app = _build(make_app, docs, freshenv=False)
+
+    assert "build environment version not current" in app._status.getvalue()
+    assert _needs(app)["IMPL_LIB"]["remote_url"] is None
+
+
+# --------------------------------------------------------------------------- #
+# The parts
+# --------------------------------------------------------------------------- #
+
+
+def test_nested_work_tree_stops_at_any_git_entry_below_the_source_directory(
+    tmp_path: Path,
+) -> None:
+    """The look-up itself: the nearest directory with a ``.git`` directory or file,
+    strictly below ``src_dir``; never ``src_dir`` or above, and never for a directory
+    outside it."""
+    src_dir = tmp_path / "work" / "src"
+    for name in ("plain/deep", "clone/deep/sub", "file/deep", "outside"):
+        (src_dir / name).mkdir(parents=True)
+    for root in (tmp_path / "work", src_dir, src_dir / "clone"):
+        (root / ".git").mkdir()
+    (src_dir / "clone" / "deep" / ".git").write_text("no gitfile", encoding="utf-8")
+    (src_dir / "file" / ".git").write_text("gitdir: nowhere", encoding="utf-8")
+
+    memo: dict[Path, Path | None] = {}
+    asked = {
+        src_dir: None,
+        src_dir / "plain" / "deep": None,
+        src_dir / "clone": src_dir / "clone",
+        src_dir / "clone" / "deep" / "sub": src_dir / "clone" / "deep",
+        src_dir / "file" / "deep": src_dir / "file",
+        tmp_path / "work" / "other": None,
+    }
+    for _again in range(2):
+        found = {
+            directory: utils.nested_work_tree(directory, src_dir, memo)
+            for directory in asked
+        }
+        assert found == asked
+
+
+def test_a_linked_git_entry_counts_by_what_it_points_at(tmp_path: Path) -> None:
+    """``.git`` may be a link: to a git directory, the root of a work tree; to nothing,
+    no entry, as git reads it."""
+    (tmp_path / "gitdir").mkdir()
+    for name in ("linked", "nothing"):
+        (tmp_path / name).mkdir()
+    _symlink(tmp_path / "linked" / ".git", tmp_path / "gitdir")
+    _symlink(tmp_path / "nothing" / ".git", tmp_path / "gone")
+
+    def root(name: str) -> Path | None:
+        return utils.nested_work_tree(tmp_path / name, tmp_path, {})
+
+    assert root("linked") == tmp_path / "linked"
+    assert root("nothing") is None
+
+
+def test_the_repository_of_a_file_is_decided_in_one_place() -> None:
+    """No code but ``SourceAnalyse`` and the git readers pairs a commit with a path: a
+    second place would link a nested file to the project's repository again (#2735)."""
+    package = Path(utils.__file__).parents[1]
+    readers = {"analyse/analyse.py", "analyse/utils.py"}
+    sources = {
+        path.relative_to(package).as_posix(): path.read_text(encoding="utf-8")
+        for path in package.rglob("*.py")
+    }
+    assert readers < set(sources)
+    for word in ("git_commit_rev", "fill_remote_url(", "form_https_url("):
+        users = {name for name, text in sources.items() if word in text}
+        assert users <= readers, word
+    analyse = sources["analyse/analyse.py"]
+    assert analyse.count("fill_remote_url(") == analyse.count("form_https_url(") == 1
+    # where it is set, and where it becomes the project's own repository's
+    assert analyse.count("git_commit_rev") == 2

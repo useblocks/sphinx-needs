@@ -18,7 +18,6 @@ from pathlib import Path
 
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
 from sphinx_codelinks.analyse.references import NeedIdRef, need_id_ref_records
-
 from sphinx_codelinks.config import (
     CodeLinksConfig,
     CodeLinksProjectConfigType,
