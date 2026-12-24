@@ -275,9 +275,11 @@ Each record ``codelinks analyse`` writes to ``marked_content.json`` has a ``remo
 
   Without a commit, or outside a git repository, ``remote_url`` is ``null``.
 
-To link any of those, turn :ref:`set_remote_url` on and write the project a ``remote_url_pattern`` for its host: the
+To link any of those, where it is the project's own repository, turn :ref:`set_remote_url` on and write the project a ``remote_url_pattern`` for its host: the
 web address of one line of one file at one commit, with ``{commit}``, ``{path}`` (the file's path from the repository
-root, POSIX) and ``{line}`` where the commit, the path and the line number go.
+root, POSIX) and ``{line}`` where the commit, the path and the line number go. For a repository nested below ``src_dir``
+the warning is one per repository and names its directory, and that pattern belongs to a project of its own
+(:ref:`nested_repositories`): this project's pattern gives its files no link.
 
 .. _`ref_url_field`:
 
@@ -751,15 +753,16 @@ repository of its own, with its own commit. The remote link of a traced file nam
 - **A link derived from the remote** (:ref:`remote_url_in_analyse`). It is formed from the nested repository's own
   ``origin``, its commit, and the file's path from its root.
 - **A nested repository without a commit**, or whose commit cannot be read (a ``.git`` file that names no directory, a
-  missing or unreadable ``HEAD``), gives its files no remote link of either kind, never the enclosing repository's.
+  missing or unreadable ``HEAD``, a text that is no commit), gives its files no remote link of either kind, never the enclosing repository's.
   The project's other files keep theirs.
 
 Each nested repository whose files lose a link is one warning for the project, however many files and directives there
 are (under ``-j N``, once per reading process that analyses it). The warning names the repository's directory and says
-why: ``codelinks.nested_repository`` for one the pattern does not name; ``codelinks.git_head`` or ``codelinks.git_ref``
-for one that gives no commit; and in ``codelinks analyse`` ``codelinks.git_remote`` or ``codelinks.git_config`` for one
-without a remote URL to derive a link from. Nothing is said about a nested repository no marker is found in, or while
-remote links are off.
+why: ``codelinks.git_head`` or ``codelinks.git_ref`` for one that gives no commit, else ``codelinks.nested_repository``
+for one the pattern does not name. Where ``codelinks analyse`` derives the link from the remote, it is
+``codelinks.git_remote`` or ``codelinks.git_config`` for one without a remote URL, and ``codelinks.git_host`` for one
+whose remote is of a host, or a form, no link is derived for. Nothing is said about a nested repository no marker is
+found in, and a build says nothing while remote links are off.
 
 **To link the files of a nested repository**, trace it as a project of its own, with its own ``remote_url_pattern``, and
 exclude it from the project around it. For a submodule at ``vendor/lib``, with this file in ``docs/``:
@@ -784,6 +787,11 @@ exclude it from the project around it. For a submodule at ``vendor/lib``, with t
    src_dir = "../vendor/lib"
    comment_type = "cpp"
 
+The patterns of ``exclude`` are relative to the project's own ``src_dir``, while ``src_dir`` is relative to the
+configuration file; the absolute path the warning prints excludes nothing. Excluding the directory also keeps its source
+files out of the output: with local URLs on, a file two projects trace is still copied and paged for the project that
+has no remote link for it.
+
 One-line and multi-line needs are created by a directive, so the new project needs a ``src-trace`` of its own
 (``:project: lib``); references are attached without one.
 
@@ -792,6 +800,8 @@ One-line and multi-line needs are created by a directive, so the new project nee
 .. code-block:: python
 
    suppress_warnings = ["codelinks.nested_repository"]
+
+A nested repository that gives no commit still warns, with its own code.
 
 .. _`oneline_comment_style`:
 

@@ -135,27 +135,33 @@ Fixes
 
 - 🐛 A traced file's remote link names the repository the file is in (:ref:`nested_repositories`). A file of a
   submodule, a nested clone or a linked work tree below ``src_dir`` was linked with the enclosing repository's commit
-  and a path below it (``vendor/lib/src/lib.c``), which that commit does not hold: every such link was dead, and
-  nothing said so. **Is this breaking for you?** Only if a project traces such files with remote links on:
+  and a path below it (``vendor/lib/src/lib.c``), which that commit does not hold, so the link was dead, and nothing
+  said so. **Is this breaking for you?** Only if a project traces such files with remote links on, or two projects
+  trace one file:
 
   - ``remote_url_pattern`` names the project's own repository, so the files of another repository nested below
     ``src_dir`` now get no remote link from it, and the project one ``codelinks.nested_repository`` warning per nested
     repository, which fails a ``-W`` build. Trace the nested repository as a project of its own, with its own pattern,
     and ``exclude`` it from the first, or add the code to ``suppress_warnings``. With local URLs on, the references in
-    these files fall back to the local link.
+    these files fall back to the local link. Where the enclosing repository itself tracks the files (a ``.git`` made
+    over them later), their old link worked, and it is gone too.
   - The files of a linked work tree of the project's own repository are linked with that work tree's commit and their
     path in it.
-  - ``codelinks analyse`` without a pattern derives the link from the nested repository's own ``origin``, commit and
-    root; and the ``source`` of a multi-line record (``path``, ``root``, ``commit``) describes that repository, with or
-    without a link.
+  - Where ``codelinks analyse`` derives the link from the remote, it is the nested repository's own ``origin``, commit
+    and root; one without an ``origin``, or on a host no link is derived for, is one warning naming it
+    (``codelinks.git_remote``, ``codelinks.git_config``, ``codelinks.git_host``). The ``source`` of a multi-line record
+    (``path``, ``root``, ``commit``) describes that repository, with or without a link.
   - A nested repository without a commit, or whose git files cannot be read, gives its files no remote link, with one
-    warning naming it and the reason (``codelinks.git_head``, ``codelinks.git_ref``).
+    warning naming it and the reason (``codelinks.git_head``, ``codelinks.git_ref``), which suppressing
+    ``codelinks.nested_repository`` does not silence.
   - A configured :ref:`git_root` still says which repository ``src_dir`` is in, and no longer covers one nested below.
-  - Two projects that trace one file, one of them from the nested repository's root, attach its reference once, with
-    the link of the first project by name that gives it a remote one; it was attached twice.
+  - Two projects that trace one file attach its reference once, whatever their roots, with the first remote link by
+    project name, else the first local one, a nested repository or not. Two roots gave two entries, and under one root
+    the first project's entry counted even where it held no remote link. A ``git_root`` set to an enclosing repository
+    gives its project a link that can come first and hide the other project's: remove it.
 
-  A project with no repository nested below its ``src_dir`` sees no change. ``env_version`` is 28, so the first build
-  after the upgrade reads every document again.
+  A project with no repository nested below its ``src_dir``, whose files no second project traces, sees no change.
+  ``env_version`` is 28, so the first build after the upgrade reads every document again.
   (`#2735 <https://github.com/useblocks/sphinx-needs/issues/2735>`__)
 
 - 🐛 ``get_oneline_needs = false`` is honoured (:ref:`get_oneline_needs`). **A project that wrote** ``false`` **and still

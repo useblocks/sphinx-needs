@@ -1573,22 +1573,22 @@ def nested_work_tree(
         at once, however many files it holds.
     """
     if directory in memo:
+        # not needed for the answer: every marker asks, and this spares it the next test
         return memo[directory]
+    if src_dir not in directory.parents:
+        return None
     asked: list[Path] = []
     found: Path | None = None
-    if src_dir in directory.parents:
-        current = directory
-        while current != src_dir:
-            if current in memo:
-                found = memo[current]
-                break
-            asked.append(current)
-            if _holds_git_entry(current):
-                found = current
-                break
-            current = current.parent
-    else:
-        asked.append(directory)
+    current = directory
+    while current != src_dir:
+        if current in memo:
+            found = memo[current]
+            break
+        asked.append(current)
+        if _holds_git_entry(current):
+            found = current
+            break
+        current = current.parent
     memo.update(dict.fromkeys(asked, found))
     return found
 
@@ -1618,9 +1618,13 @@ def _nested_problem(root: Path, error: Exception, subtype: str) -> GitProblem:
     if isinstance(error, GitUnreadable):
         return GitProblem(_unreadable_reason(error), error.subtype)
     if isinstance(error, GitMissing):
-        return GitProblem(str(error), error.subtype)
+        return GitProblem(_display(str(error)), error.subtype)
     why = (str(error).splitlines() or [type(error).__name__])[0]
     return GitProblem(f"{_display(root / '.git')} cannot be read ({why})", subtype)
+
+
+#: a commit as git writes one, SHA-1 or SHA-256
+_COMMIT = re.compile(r"[0-9a-fA-F]{40}|[0-9a-fA-F]{64}")
 
 
 def _read_nested_repository(root: Path) -> NestedRepository:
@@ -1628,15 +1632,42 @@ def _read_nested_repository(root: Path) -> NestedRepository:
     try:
         if _git_dir(root) is None:
             missing = "names no git directory"
-        elif commit := _read_current_rev(root):
+        elif _COMMIT.fullmatch(commit := _read_current_rev(root)):
             return NestedRepository(root, commit)
         else:
-            # an empty ``HEAD`` or ref, as a crash leaves one
+            # an empty ``HEAD`` or ref, as a crash leaves one, or text that is no
+            # commit: somebody else's files, and ``HEAD`` may name any file, so the
+            # text goes into no link and no message
             missing = "names no commit"
-    except (GitMissing, GitUnreadable, OSError, ValueError) as error:
+    except (GitMissing, GitUnreadable, OSError, ValueError, RuntimeError) as error:
         return NestedRepository(root, None, _nested_problem(root, error, "git_head"))
     reason = f"{_display(root / '.git')} {missing}"
     return NestedRepository(root, None, GitProblem(reason, "git_head"))
+
+
+def _read_nested_remote_url(root: Path) -> str | GitProblem:
+    """The remote URL of the nested work tree ``root``, without a warning, or why no
+    link is derived from it."""
+    try:
+        git_url = _read_remote_url(root)
+    except (
+        GitMissing,
+        GitUnreadable,
+        OSError,
+        ValueError,
+        RuntimeError,
+        configparser.Error,
+    ) as error:
+        return _nested_problem(root, error, "git_config")
+    if not git_url:
+        # a `url` key without a value
+        return GitProblem(
+            f"remote-url is not found in {_display(root / '.git')}", "git_remote"
+        )
+    host = git_host(git_url)
+    if host.template is None:
+        return GitProblem(_refused_host(host), "git_host")
+    return git_url
 
 
 def _read_common_dir(root: Path) -> Path | None:
@@ -1647,7 +1678,8 @@ def _read_common_dir(root: Path) -> Path | None:
         if git_dir is None:
             return None
         common_dir = _git_common_dir(git_dir).resolve()
-    except (GitUnreadable, OSError, ValueError):
+    # below Python 3.13 ``resolve`` raises ``RuntimeError`` for a loop of links
+    except (GitUnreadable, OSError, ValueError, RuntimeError):
         return None
     return common_dir if os.path.isdir(common_dir) else None
 
@@ -1670,7 +1702,8 @@ class GitStates:
     nested: dict[Path, NestedRepository] = field(default_factory=dict)
     """The repository of each nested work tree, by its root."""
     nested_remotes: dict[Path, str | GitProblem] = field(default_factory=dict)
-    """Its remote URL, or why it has none; read for a derived link only."""
+    """Its remote URL, or why no link is derived from it; read for a derived link
+    only."""
     common_dirs: dict[Path, Path | None] = field(default_factory=dict)
     """The common git directory of each work tree compared, by its root."""
     reported: set[tuple[str, Path]] = field(default_factory=set)
@@ -1692,24 +1725,11 @@ class GitStates:
         return repository
 
     def nested_remote_url(self, root: Path) -> str | GitProblem:
-        """The remote URL of the nested work tree ``root``, or why there is none."""
+        """The remote URL of the nested work tree ``root``, one a link is derived from
+        (:func:`git_host`), or why there is none."""
         found = self.nested_remotes.get(root)
         if found is None:
-            try:
-                # a `url` key without a value is none
-                found = _read_remote_url(root) or GitProblem(
-                    f"remote-url is not found in {_display(root / '.git')}",
-                    "git_remote",
-                )
-            except (
-                GitMissing,
-                GitUnreadable,
-                OSError,
-                ValueError,
-                configparser.Error,
-            ) as error:
-                found = _nested_problem(root, error, "git_config")
-            self.nested_remotes[root] = found
+            found = self.nested_remotes[root] = _read_nested_remote_url(root)
         return found
 
     def _common_dir(self, root: Path) -> Path | None:
@@ -1743,8 +1763,16 @@ def _left_out(root: Path) -> str:
 
 def nested_failure(root: Path, problem: GitProblem) -> GitProblem:
     """``problem`` as the warning for the nested work tree ``root``, which gives no
-    commit, or no remote URL to derive a link from."""
-    return GitProblem(f"{problem.reason}; {_left_out(root)}", problem.subtype)
+    commit, or no remote URL to derive a link from. For a host no link is derived for,
+    a pattern is the cure, and never the project's own: it does not name this
+    repository, and would take the derived links of the others away."""
+    text = f"{problem.reason}; {_left_out(root)}"
+    if problem.subtype == "git_host":
+        text += (
+            f": trace {_display(root.as_posix())} as a project of its own, with its own "
+            "remote_url_pattern and set_remote_url = true, and exclude it from this one"
+        )
+    return GitProblem(text, problem.subtype)
 
 
 def another_repository(root: Path) -> GitProblem:
@@ -2022,17 +2050,20 @@ _GIT_HOST_CURE = (
 )
 
 
-def unsupported_git_host_message(host: GitHost) -> str:
-    """The ``codelinks.git_host`` warning for a remote no link is derived for."""
+def _refused_host(host: GitHost) -> str:
+    """Why no link is derived for ``host``."""
     if host.refusal == "form":
         named = f" (host {host.host})" if host.host else ""
-        return (
-            f"The remote URL's form is not one a link is derived from{named}; "
-            f"{_GIT_HOST_CURE}"
-        )
+        return f"The remote URL's form is not one a link is derived from{named}"
     if host.refusal == "no-host" or not host.host:
-        return f"The remote URL names no host; {_GIT_HOST_CURE}"
-    return f"Unsupported Git host: {host.host}; {_GIT_HOST_CURE}"
+        return "The remote URL names no host"
+    return f"Unsupported Git host: {host.host}"
+
+
+def unsupported_git_host_message(host: GitHost) -> str:
+    """The ``codelinks.git_host`` warning for a project's own remote no link is derived
+    for (a nested repository's: :func:`nested_failure`)."""
+    return f"{_refused_host(host)}; {_GIT_HOST_CURE}"
 
 
 def form_https_url(

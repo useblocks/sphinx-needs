@@ -414,11 +414,9 @@ class SourceAnalyse:
         self.project_path: Path = self.git_root or self.analyse_config.src_dir
         self.remote_url_pattern = remote_url_pattern
         self.derive_remote_url = derive_remote_url
-        # whether a link is derived from each remote URL, and the texts already warned:
-        # an unsupported host warns once per analysis, not per marker, and once however
-        # many of the files' repositories are on it
-        self._derived_hosts: dict[str, bool] = {}
-        self._host_warnings: set[str] = set()
+        # the remote URL the derivation was decided for, and whether it derives a link:
+        # decided once per analysis, so an unsupported host warns once, not per marker
+        self._derived_host: tuple[str, bool] | None = None
         self.warnings: list[AnalyseWarning] = []
         """The analysis' warnings, one-line and multi-line alike, in extraction order."""
         # Per-run memo of parsed compile_commands.json, keyed by DB path, so the
@@ -2223,6 +2221,8 @@ class SourceAnalyse:
         project's: a warning's location, a reference's ``path`` and what counts as a
         project file are relative to :attr:`git_root`, or ``src_dir``.
         """
+        # absolute for a direct caller, whose paths may be relative: a build and the
+        # CLI resolve both
         nested = self._git_states.nested_repository(
             filepath.absolute().parent, self.analyse_config.src_dir.absolute()
         )
@@ -2268,7 +2268,7 @@ class SourceAnalyse:
 
     def _leave_out(self, root: Path, problem: utils.GitProblem) -> None:
         """Warn, once per project, that the nested repository at ``root`` gives no
-        commit, or no remote URL."""
+        commit, or no remote URL a link is derived from."""
         self._git_states.report(self.name, root, utils.nested_failure(root, problem))
 
     def _link_root(self, repository: utils.GitState | utils.NestedRepository) -> Path:
@@ -2284,10 +2284,10 @@ class SourceAnalyse:
         The project's ``remote_url_pattern`` filled in (:meth:`fill_pattern`), when one
         is given; else, when the derivation is on, a link derived from the remote URL of
         the file's own :meth:`repository` for a host :func:`~.utils.git_host`
-        recognises, and ``None`` for any other host, which is warned about ONCE per
-        analysis (``codelinks.git_host``). Without a commit there is no link either way
-        (``None``); a nested repository that gives no commit or no remote URL is one
-        warning per project.
+        recognises, and ``None`` for any other host. The project's own is then warned
+        about ONCE per analysis (``codelinks.git_host``). Without a commit there is no
+        link either way (``None``); a nested repository that gives no commit, or no
+        remote URL a link is derived from, is one warning per project.
         """
         if self.remote_url_pattern is not None:
             return self.fill_pattern(self.remote_url_pattern, filepath, lineno)
@@ -2308,7 +2308,7 @@ class SourceAnalyse:
             # no commit, no link -- and never the remote URL itself, which can carry a
             # credential (``https://oauth2:<token>@host/...``)
             return None
-        if not self._derives_link(git_url):
+        if isinstance(repository, utils.GitState) and not self._derives_link(git_url):
             return None
         return utils.form_https_url(
             git_url,
@@ -2319,17 +2319,16 @@ class SourceAnalyse:
         )
 
     def _derives_link(self, git_url: str) -> bool:
-        """Whether a link is derived from ``git_url``: decided once per remote URL and
-        analysis, and an unsupported host warned about once per analysis."""
-        if git_url not in self._derived_hosts:
+        """Whether a link is derived from ``git_url``, the project's own remote; decided,
+        and an unsupported host warned about, once per analysis."""
+        if self._derived_host is None or self._derived_host[0] != git_url:
             host = utils.git_host(git_url)
-            self._derived_hosts[git_url] = host.template is not None
             if host.template is None:
-                message = utils.unsupported_git_host_message(host)
-                if message not in self._host_warnings:
-                    self._host_warnings.add(message)
-                    logger.warning(message, subtype="git_host")
-        return self._derived_hosts[git_url]
+                logger.warning(
+                    utils.unsupported_git_host_message(host), subtype="git_host"
+                )
+            self._derived_host = (git_url, host.template is not None)
+        return self._derived_host[1]
 
     def run(self, *, log_summary: bool = True) -> None:
         """Parse the source files and extract their markers.

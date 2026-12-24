@@ -209,7 +209,9 @@ def collect_need_id_refs(
     ``remote_url_pattern`` exactly as a created need's does. The local one -- only
     when it is the value, i.e. this file has no remote URL -- names the source's copy
     in the build output, beside which its page is written; with a remote URL no page is
-    recorded, so no orphan copy or page is left in the output.
+    recorded, so this project leaves no orphan copy or page in the output. (Another
+    project tracing the file may give the reference a remote URL that is attached
+    instead; the copy and page recorded here are then written, and nothing names them.)
     """
     src_dir = context.dirs["src_dir"]
     remote_url_pattern = context.remote_url_pattern
