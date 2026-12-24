@@ -259,9 +259,13 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # where an environment at 25 holds the marker on no entity;
         # 27: so is one above an `#if` around a prototype with one macro after its
         # parameters (`void f(int a) EXPORT;`: `_cpp_items`, `analyse/entity.py`), where
-        # an environment at 26 holds the marker on no entity.
+        # an environment at 26 holds the marker on no entity;
+        # 28: a link names the repository its file is in (`SourceAnalyse.repository`,
+        # #2735), where an environment at 27 holds, for a file of a repository nested
+        # below `src_dir`, a link of the enclosing one's commit, in a need's URL field
+        # and in a reference's record.
         # Whichever branch bumping this merges later renumbers.
-        "env_version": 27,
+        "env_version": 28,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

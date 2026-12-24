@@ -25,9 +25,9 @@ from sphinx.util.console import strip_colors
 from sphinx.util.parallel import parallel_available
 
 import sphinx_codelinks.config as codelinks_config
+from sphinx_codelinks.analyse.utils import fill_remote_url
 from sphinx_codelinks.config import CodeLinksConfig
 from sphinx_codelinks.sphinx_extension.directives.src_trace import (
-    generate_remote_url,
     generate_str_link_name,
 )
 from sphinx_codelinks.sphinx_extension.need_id_refs import project_roots
@@ -158,17 +158,7 @@ _NEED_AT_7 = SimpleNamespace(
 def test_remote_url_path_is_posix_for_windows_paths() -> None:
     """A URL path is POSIX: built from Windows paths (``str()`` would give
     ``srca\\a.cpp``), the filled-in pattern still holds ``srca/a.cpp``."""
-    out = PureWindowsPath("C:/docs/_build/html")
-    url = generate_remote_url(
-        _NEED_AT_7,  # ty: ignore[invalid-argument-type]
-        out / "srca" / "a.cpp",  # ty: ignore[invalid-argument-type]
-        {
-            "remote_src_dir": PureWindowsPath("srca"),
-            "target_dir": out / "srca",
-        },  # ty: ignore[invalid-argument-type]
-        GITHUB,
-        "a" * 40,
-    )
+    url = fill_remote_url(GITHUB, "a" * 40, PureWindowsPath("srca", "a.cpp"), "7")
     assert url == GITHUB.format(commit="a" * 40, path="srca/a.cpp", line=7)
     assert "\\" not in url
 

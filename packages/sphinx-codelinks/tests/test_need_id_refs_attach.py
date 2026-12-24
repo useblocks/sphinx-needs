@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from sphinx_codelinks.analyse.references import NeedIdRef
-from sphinx_codelinks.sphinx_extension.directives.src_trace import fill_remote_url
+from sphinx_codelinks.analyse.utils import fill_remote_url
 from sphinx_codelinks.sphinx_extension.need_id_refs import attach_need_id_refs
 from sphinx_codelinks.sphinx_extension.string_links import REF_LINK_REGEX
 

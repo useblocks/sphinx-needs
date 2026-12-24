@@ -59,7 +59,6 @@ from sphinx.util import logging
 from sphinx_codelinks.analyse.analyse import (
     AnalyseWarning,
     BuiltinHeaderWarnings,
-    GitStateKey,
     SourceAnalyse,
 )
 from sphinx_codelinks.analyse.models import MarkedContentType, WarningSubTypeEnum
@@ -71,7 +70,7 @@ if TYPE_CHECKING:
 
     SpecMemo = dict[tuple[Toolchain, str], SpecRead | None]
 from sphinx_codelinks.analyse.references import NeedIdRef, _relative_posix
-from sphinx_codelinks.analyse.utils import GitState
+from sphinx_codelinks.analyse.utils import GitStates
 from sphinx_codelinks.config import (
     CodeLinksConfig,
     CodeLinksProjectConfigType,
@@ -383,24 +382,24 @@ def builtin_header_warnings(env: BuildEnvironment) -> BuiltinHeaderWarnings:
     return _BUILTIN_HEADER_WARNINGS.setdefault(env, BuiltinHeaderWarnings())
 
 
-#: what each project's repository said in this build (``SourceAnalyse``'s
-#: ``git_states``), shared by every analysis it makes, so a project's repository is read
-#: and its git warning made once per build -- once per reading chunk under ``-j N``, as
-#: :data:`_BUILTIN_HEADER_WARNINGS` (#2708). Reset at ``env-before-read-docs``; in memory
-#: only
-_GIT_STATES: weakref.WeakKeyDictionary[
-    BuildEnvironment, dict[GitStateKey, GitState]
-] = weakref.WeakKeyDictionary()
+#: what each project's repository, and each one nested below a ``src_dir`` (#2735), said
+#: in this build (``SourceAnalyse``'s ``git_states``), shared by every analysis it makes,
+#: so a repository is read, and a project's git warning about it made, once per build --
+#: once per reading chunk under ``-j N``, as :data:`_BUILTIN_HEADER_WARNINGS` (#2708).
+#: Reset at ``env-before-read-docs``; in memory only
+_GIT_STATES: weakref.WeakKeyDictionary[BuildEnvironment, GitStates] = (
+    weakref.WeakKeyDictionary()
+)
 
 
 def reset_git_states(env: BuildEnvironment) -> None:
     """Start this build's git readings afresh (``env-before-read-docs``)."""
-    _GIT_STATES[env] = {}
+    _GIT_STATES[env] = GitStates()
 
 
-def git_states(env: BuildEnvironment) -> dict[GitStateKey, GitState]:
-    """What each project's repository said in this build so far."""
-    return _GIT_STATES.setdefault(env, {})
+def git_states(env: BuildEnvironment) -> GitStates:
+    """What each repository of the traced files said in this build so far."""
+    return _GIT_STATES.setdefault(env, GitStates())
 
 
 def header_units_store(env: BuildEnvironment) -> dict[Any, Any]:
@@ -666,9 +665,7 @@ def scan_config_only_project(
             report_analyse_warning(
                 warning, src_analyse.git_root or src_analyse.analyse_config.src_dir
             )
-    context = url_context(
-        codelinks_config, project_config, src_analyse, src_dir, Path(app.outdir)
-    )
+    context = url_context(codelinks_config, project_config, src_dir, Path(app.outdir))
     records, pages = collect_need_id_refs(
         src_analyse,
         project,

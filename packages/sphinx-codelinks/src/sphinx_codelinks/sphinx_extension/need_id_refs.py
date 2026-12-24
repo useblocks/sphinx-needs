@@ -17,6 +17,7 @@ runs before ``needextend`` is applied, so a user's ``needextend`` of the field w
 
 from __future__ import annotations
 
+import posixpath
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, MutableMapping
 from dataclasses import dataclass, field
@@ -148,11 +149,15 @@ def attach_need_id_refs(
     the directory its records' ``path`` is relative to (configuration, like
     ``fields``); a project without one is a root of its own.
 
-    Records are deduplicated on ``(root, path, lineno, need_id)`` within a field,
-    whatever the project -- overlapping ``src-trace`` directives, or two projects whose
-    source directories overlap, analyse the same FILE twice; the first project by name
-    keeps the reference (and its URL). Files under different roots are different files,
-    each kept. Records are ordered by ``(path, lineno, start_column)``. A
+    Records are deduplicated on ``(file, lineno, need_id)`` within a field, the file
+    being ``path`` joined to the project's root, whatever the project -- overlapping
+    ``src-trace`` directives, or two projects whose source directories overlap, analyse
+    the same FILE twice, under two roots where one of them is a repository nested in the
+    other's (#2735). The first project by name keeps the reference (and its URL), of
+    those that give it a remote URL, else of those that give it any: a project whose
+    pattern does not name the file's repository gives it none, and must not hide the
+    link of the project that does. Two files with one relative path are two, each
+    kept. Records are ordered by ``(path, lineno, start_column)``. A
     need gets one entry per reference: its remote URL, else its local one; projects
     and markers naming the same field share one list. The need is not marked as
     modified, and an unreferenced need is left alone. Nothing is written into a field in
@@ -161,9 +166,12 @@ def attach_need_id_refs(
     computes, and a reference to an unknown id is still reported.
     """
     roots = roots or {}
-    unique: dict[tuple[str, str, str, int, str], tuple[NeedIdRef, str]] = {}
+    unique: dict[tuple[str, str, int, str], tuple[NeedIdRef, str]] = {}
     ignored_projects: set[str] = set()
-    for ref in sorted(refs, key=lambda ref: ref.project):
+    for ref in sorted(
+        refs,
+        key=lambda ref: (not ref.remote_url, not ref.local_url, ref.project),
+    ):
         if ref.project not in fields:
             ignored_projects.add(ref.project)
             continue
@@ -171,7 +179,8 @@ def attach_need_id_refs(
         if field_name is None:
             continue
         root = roots.get(ref.project, f"<project {ref.project}>")
-        key = (field_name, root, ref.path, ref.lineno, ref.need_id)
+        file = posixpath.join(root, ref.path)
+        key = (field_name, file, ref.lineno, ref.need_id)
         unique.setdefault(key, (ref, field_name))
     ordered = sorted(
         unique.values(),
