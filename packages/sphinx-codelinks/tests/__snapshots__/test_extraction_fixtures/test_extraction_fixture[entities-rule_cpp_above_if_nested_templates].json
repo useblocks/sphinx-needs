@@ -1,0 +1,44 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 73
+      }
+    },
+    "tagged_scope": "void K<A>::f(B) {}",
+    "scope": {
+      "kind": "function_definition",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "K::f",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "K"
+        },
+        {
+          "kind": "method",
+          "name": "f"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Nested templates in both arms",
+      "id": "IMPL_R_COND_CPP_NESTED_TEMPLATES",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_definition"
+  }
+]

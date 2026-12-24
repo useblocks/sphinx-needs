@@ -133,6 +133,11 @@ New and Improved
 Fixes
 .....
 
+- 🐛 C/C++: a marker directly above a stray ``#endif`` or ``#else`` is no longer attached to the one declaration
+  wrapped by the ``#if`` after it, but to nothing, with the ``codelinks.marker_above_conditional`` warning (rule 7 of
+  :ref:`attachment`), where the grammar leaves that line as a bare token, as it can in unfinished source. Only a
+  development version with the ``#if`` rule above attached it so; no release did.
+
 - 🐛 ``get_oneline_needs = false`` is honoured (:ref:`get_oneline_needs`). **A project that wrote** ``false`` **and still
   relied on its one-line needs loses them**: the value was overwritten with ``true`` on every path, so its needs were
   created all the same; remove the key, or set ``true``, to keep them. A project that does not set the key, or sets
