@@ -1563,9 +1563,10 @@ def nested_work_tree(
     project's own repository, or not below ``src_dir``.
 
     A directory holding a ``.git`` directory or a ``.git`` file is the root of a work
-    tree -- a submodule's, a nested clone's, a linked one -- whatever the entry holds:
-    git stops there too, at a gitfile naming nothing as at any other, so such files are
-    never the enclosing repository's (#2735).
+    tree -- a submodule's, a nested clone's, a linked one -- whatever the entry holds
+    (#2735): one that names no git directory, or is none, ends the search as well, so
+    its files are never the enclosing repository's. The project's own look-up,
+    :func:`find_git_root`, goes past those.
 
     :param directory: Absolute, as ``src_dir`` is; a file's own directory.
     :param memo: The answer of every directory asked so far, filled in: each is looked
@@ -1626,13 +1627,16 @@ def _read_nested_repository(root: Path) -> NestedRepository:
     """What the repository of the nested work tree ``root`` says, without a warning."""
     try:
         if _git_dir(root) is None:
-            dot_git = root / ".git"
-            raise GitMissing(
-                f"{_display(dot_git)} names no git directory", "git_head", str(dot_git)
-            )
-        return NestedRepository(root, _read_current_rev(root))
+            missing = "names no git directory"
+        elif commit := _read_current_rev(root):
+            return NestedRepository(root, commit)
+        else:
+            # an empty ``HEAD`` or ref, as a crash leaves one
+            missing = "names no commit"
     except (GitMissing, GitUnreadable, OSError, ValueError) as error:
         return NestedRepository(root, None, _nested_problem(root, error, "git_head"))
+    reason = f"{_display(root / '.git')} {missing}"
+    return NestedRepository(root, None, GitProblem(reason, "git_head"))
 
 
 def _read_common_dir(root: Path) -> Path | None:
@@ -1640,10 +1644,12 @@ def _read_common_dir(root: Path) -> Path | None:
     repository it is of; ``None`` where none is found."""
     try:
         git_dir = _git_dir(root)
-        common_dir = _git_common_dir(git_dir).resolve() if git_dir is not None else None
+        if git_dir is None:
+            return None
+        common_dir = _git_common_dir(git_dir).resolve()
     except (GitUnreadable, OSError, ValueError):
         return None
-    return common_dir if common_dir is not None and common_dir.is_dir() else None
+    return common_dir if os.path.isdir(common_dir) else None
 
 
 #: what a project's git reading is kept by (:attr:`GitStates.own`): the project, its
@@ -1690,7 +1696,11 @@ class GitStates:
         found = self.nested_remotes.get(root)
         if found is None:
             try:
-                found = _read_remote_url(root)
+                # a `url` key without a value is none
+                found = _read_remote_url(root) or GitProblem(
+                    f"remote-url is not found in {_display(root / '.git')}",
+                    "git_remote",
+                )
             except (
                 GitMissing,
                 GitUnreadable,

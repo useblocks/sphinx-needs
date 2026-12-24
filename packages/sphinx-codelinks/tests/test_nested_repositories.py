@@ -957,6 +957,8 @@ def test_nothing_is_said_where_no_link_was_left_out(
         ("commondir", "git_head", ".git cannot be read ("),
         ("config", "git_config", ".git cannot be read (File contains no section"),
         ("no-config", "git_config", "config does not exist"),
+        ("no-url", "git_remote", "remote-url is not found in "),
+        ("empty-ref", "git_head", ".git names no commit"),
     ],
 )
 def test_a_damaged_nested_repository_stops_nothing(
@@ -966,8 +968,8 @@ def test_a_damaged_nested_repository_stops_nothing(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A nested git directory whose files hold no text, or no configuration: a file of
-    a tree git itself refuses is no reason to stop the analysis of the project."""
+    """A nested git directory whose files hold no text, no configuration or nothing: it
+    stops nothing, and the warning says what is wrong without quoting the file."""
     fw = tmp_path / "fw"
     docs = _projects(fw)
     top, _lib = _with_clone(fw).files
@@ -976,6 +978,10 @@ def test_a_damaged_nested_repository_stops_nothing(
         (git_dir / "commondir").write_bytes(b"\xff\xfe")
     elif damage == "config":
         (git_dir / "config").write_text("token=secret\n", encoding="utf-8")
+    elif damage == "no-url":
+        (git_dir / "config").write_text('[remote "origin"]\nurl\n', encoding="utf-8")
+    elif damage == "empty-ref":
+        (git_dir / "refs" / "heads" / "main").write_text("", encoding="utf-8")
     else:
         (git_dir / "config").unlink()
 

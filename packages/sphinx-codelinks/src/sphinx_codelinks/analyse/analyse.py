@@ -2245,6 +2245,8 @@ class SourceAnalyse:
             return None
         repository = self.repository(filepath)
         if isinstance(repository, utils.NestedRepository):
+            # the failure first: a git directory that cannot be read does not say
+            # which repository it is of
             if repository.problem is not None:
                 self._leave_out(repository.root, repository.problem)
                 return None
