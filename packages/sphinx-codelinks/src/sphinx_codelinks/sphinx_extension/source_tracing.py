@@ -259,9 +259,12 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # where an environment at 25 holds the marker on no entity;
         # 27: so is one above an `#if` around a prototype with one macro after its
         # parameters (`void f(int a) EXPORT;`: `_cpp_items`, `analyse/entity.py`), where
-        # an environment at 26 holds the marker on no entity.
+        # an environment at 26 holds the marker on no entity;
+        # 28: a marker directly above a stray `#endif` or `#else` that the grammar reads
+        # as a bare token is on no entity (`across_conditional`, `analyse/utils.py`),
+        # where an environment at 27 may hold the declaration of the `#if` after it.
         # Whichever branch bumping this merges later renumbers.
-        "env_version": 27,
+        "env_version": 28,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

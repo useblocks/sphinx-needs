@@ -5061,3 +5061,67 @@ rule_cpp_above_if_macro_after_prototype_refused:
     - {id: IMPL_R_COND_CPP_AFTER_NOT_TRAILING_TWO_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a trailing return type, two macros"}
     - {id: IMPL_R_COND_CPP_AFTER_NOT_TRAILING_NEXT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a trailing return type, a forgotten ;"}
     - {id: IMPL_R_COND_CPP_AFTER_NOT_TEMPLATE_BEFORE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the macro is before the parameters"}
+
+rule_cpp_above_if_stray_endif_in_a_class:
+  # The line below the marker is a stray ``#endif``, so the marker is above no ``#if``:
+  # nothing, with the warning, whatever conditional comes after that line. The words the
+  # grammar cannot read (``[[x]]`` before a comment, ``#endif A``) have it read the
+  # ``#endif`` as a bare token.
+  lang: cpp
+  config: default
+  extract: [oneline]
+  source: |
+    class K {
+    [[x]]
+    // @Above a stray endif, IMPL_R_COND_CPP_STRAY_CLASS, impl
+    #endif
+    # if A
+    void f(int a) {}
+    #endif A
+    };
+  truth:
+    - {id: IMPL_R_COND_CPP_STRAY_CLASS, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the next line is an #endif"}
+
+rule_cpp_above_if_stray_endif_at_file_level:
+  # The same at file level, after a stray ``}``.
+  lang: cpp
+  config: default
+  extract: [oneline]
+  source: |
+    }
+    // @Above a stray endif, IMPL_R_COND_CPP_STRAY_FILE, impl
+    #endif
+    # if A
+    void f(int a) {}
+    #endif A
+  truth:
+    - {id: IMPL_R_COND_CPP_STRAY_FILE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the next line is an #endif"}
+
+rule_cpp_above_if_cplusplus_in_a_comment:
+  # A comment on the opening line is no part of the condition, so the condition does not
+  # name ``__cplusplus``.
+  lang: cpp
+  config: default
+  extract: [oneline]
+  source: |
+    // @The name in a comment, IMPL_R_COND_CPP_NAMED_IN_COMMENT, impl
+    #if A // __cplusplus
+    void active(int a);
+    #endif
+  truth:
+    - {id: IMPL_R_COND_CPP_NAMED_IN_COMMENT, outcome: exact, entity_kind: "function", qualified_name: "active", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL active"}
+
+rule_cpp_above_if_nested_templates:
+  # An item is read through every ``template <…>`` before it, in each arm.
+  lang: cpp
+  config: default
+  extract: [oneline]
+  source: |
+    // @Nested templates in both arms, IMPL_R_COND_CPP_NESTED_TEMPLATES, impl
+    #if A
+    template <class A> template <class B> void K<A>::f(B) {}
+    #else
+    template <class A> template <class B> void K<A>::f(B) {}
+    #endif
+  truth:
+    - {id: IMPL_R_COND_CPP_NESTED_TEMPLATES, outcome: exact, entity_kind: "method", qualified_name: "K::f", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1, after a declaration of K: FUNCTION_TEMPLATE K::f"}

@@ -37,8 +37,11 @@ refused: it is written for a member before it, not for what follows.
 
 ## 2. The item a conditional wraps
 
-The conditional is the comment's next named sibling, comments passed over: a `preproc_if` or a
-`preproc_ifdef` node. Its **arms** are the node itself, then each `alternative` in turn
+The conditional is the very next thing after the comment and the comments directly joined to it:
+a `preproc_if` or a `preproc_ifdef` node, and a sibling of the comment. Nothing is stepped over to
+reach it, a token the tree gives no name included: a stray `#endif` or `#else`, which the grammar
+can leave as a bare token in an `ERROR` node, is the next thing, so the comment is above no `#if`
+(rule 7: nothing, with the warning), whatever conditional comes after that line. Its **arms** are the node itself, then each `alternative` in turn
 (`preproc_elif`, `preproc_elifdef`, `preproc_else`).
 
 An arm's **directive line** runs from its keyword to the end of its `condition` or `name`,
