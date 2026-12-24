@@ -1109,7 +1109,8 @@ def _damage(git_dir: Path, damage: str) -> None:
     elif damage == "empty-ref":
         ref.write_text("", encoding="utf-8")
     elif damage == "text-for-a-commit":
-        ref.write_text("a secret\nof 2 lines\n", encoding="utf-8")
+        # it starts as a commit does
+        ref.write_text(f"{'a' * 40}\na secret\n", encoding="utf-8")
     elif damage == "head-names-a-file-outside":
         outside = git_dir.parents[3] / "outside"
         outside.write_text("a secret\nof 2 lines\n", encoding="utf-8")
