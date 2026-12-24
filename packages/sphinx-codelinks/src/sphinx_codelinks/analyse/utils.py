@@ -2,6 +2,7 @@ import configparser
 import os
 import re
 import stat
+import unicodedata
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path, PurePath
@@ -1498,6 +1499,8 @@ class GitProblem:
     """Why the files of a repository nested below ``src_dir`` get no remote link."""
 
     reason: str
+    """The text; :func:`nested_failure` and :func:`another_repository` make it fit to
+    print."""
     subtype: str
     """The warning's subtype."""
 
@@ -1607,20 +1610,67 @@ def _unreadable_reason(unreadable: GitUnreadable) -> str:
     return f"{_display(unreadable.path)} cannot be read ({unreadable.error})"
 
 
+#: the files of a nested ``.git`` whose names are git's, not text one of them holds
+_GIT_FILES = frozenset({"HEAD", "commondir", "config", "packed-refs"})
+
+
+def _printable(text: str) -> str:
+    """``text`` for a warning about somebody else's files: what does not encode, and
+    each control or format character (a terminal would run it) and line break, shown as
+    U+FFFD."""
+    return "".join(
+        "\N{REPLACEMENT CHARACTER}"
+        if (category := unicodedata.category(character))[0] == "C"
+        or category in ("Zl", "Zp")
+        else character
+        for character in _display(text)
+    )
+
+
 def _nested_problem(root: Path, error: Exception, subtype: str) -> GitProblem:
     """``error``, raised reading the repository of the nested work tree ``root``, as the
-    reason its files get no link.
+    reason its files get no link; ``subtype`` is that of an error not the readers' own.
 
-    Any other error than the readers' own (a git file holding what is no text, no path
-    or no configuration) has ``subtype``, and its first line alone: the rest may quote
-    the file.
+    The files are somebody else's, so no reason repeats what one of them holds: a path
+    that text leads to is named only where something is there, and any other error is
+    told in words of its own, not by its message.
     """
-    if isinstance(error, GitUnreadable):
-        return GitProblem(_unreadable_reason(error), error.subtype)
+    dot_git = root / ".git"
     if isinstance(error, GitMissing):
-        return GitProblem(_display(str(error)), error.subtype)
-    why = (str(error).splitlines() or [type(error).__name__])[0]
-    return GitProblem(f"{_display(root / '.git')} cannot be read ({why})", subtype)
+        if error.subtype == "git_ref":
+            return GitProblem(
+                f"{dot_git}: HEAD names a branch without a commit", "git_ref"
+            )
+        if not os.path.isdir(Path(error.location).parent):
+            # the git directory is there, so it is the common one that is not
+            return GitProblem(f"{dot_git}: commondir names no directory", error.subtype)
+        return GitProblem(str(error), error.subtype)
+    if isinstance(error, GitUnreadable):
+        named = error.path == dot_git or (
+            error.path.parent == dot_git and error.path.name in _GIT_FILES
+        )
+        if named or os.path.lexists(error.path):
+            return GitProblem(_unreadable_reason(error), error.subtype)
+        if isinstance(error.error, PermissionError):
+            # whether it is there cannot be told
+            why = error.error.strerror or "permission denied"
+            return GitProblem(f"{dot_git} cannot be read ({why})", error.subtype)
+        # no such path can be (too long a name, a loop of links): it leads nowhere
+        nowhere = (
+            ": HEAD names a branch without a commit"
+            if error.subtype == "git_ref"
+            else " names no git directory"
+        )
+        return GitProblem(f"{dot_git}{nowhere}", error.subtype)
+    if isinstance(error, configparser.Error):
+        why = "its config is not valid"
+    elif isinstance(error, RuntimeError):
+        why = "a loop of links"
+    elif isinstance(error, OSError):
+        why = error.strerror or type(error).__name__
+    else:
+        why = "a file of it holds no text, or no path"
+    return GitProblem(f"{dot_git} cannot be read ({why})", subtype)
 
 
 #: a commit as git writes one, SHA-1 or SHA-256
@@ -1641,8 +1691,9 @@ def _read_nested_repository(root: Path) -> NestedRepository:
             missing = "names no commit"
     except (GitMissing, GitUnreadable, OSError, ValueError, RuntimeError) as error:
         return NestedRepository(root, None, _nested_problem(root, error, "git_head"))
-    reason = f"{_display(root / '.git')} {missing}"
-    return NestedRepository(root, None, GitProblem(reason, "git_head"))
+    return NestedRepository(
+        root, None, GitProblem(f"{root / '.git'} {missing}", "git_head")
+    )
 
 
 def _read_nested_remote_url(root: Path) -> str | GitProblem:
@@ -1661,9 +1712,7 @@ def _read_nested_remote_url(root: Path) -> str | GitProblem:
         return _nested_problem(root, error, "git_config")
     if not git_url:
         # a `url` key without a value
-        return GitProblem(
-            f"remote-url is not found in {_display(root / '.git')}", "git_remote"
-        )
+        return GitProblem(f"remote-url is not found in {root / '.git'}", "git_remote")
     host = git_host(git_url)
     if host.template is None:
         return GitProblem(_refused_host(host), "git_host")
@@ -1757,7 +1806,7 @@ class GitStates:
 def _left_out(root: Path) -> str:
     return (
         "no remote links are written for the files of the repository at "
-        f"{_display(root.as_posix())}"
+        f"{root.as_posix()}"
     )
 
 
@@ -1771,21 +1820,21 @@ def nested_failure(root: Path, problem: GitProblem) -> GitProblem:
     text = f"{problem.reason}; {_left_out(root)}"
     if problem.subtype == "git_host":
         text += (
-            f": trace {_display(root.as_posix())} as a project of its own, with its own "
+            f": trace {root.as_posix()} as a project of its own, with its own "
             "remote_url_pattern and set_remote_url = true, and exclude it from this one"
         )
-    return GitProblem(text, problem.subtype)
+    return GitProblem(_printable(text), problem.subtype)
 
 
 def another_repository(root: Path) -> GitProblem:
     """The warning for the nested work tree ``root`` of another repository than the
     project's, which the project's ``remote_url_pattern`` does not name."""
-    return GitProblem(
+    text = (
         f"{_left_out(root)}: remote_url_pattern names the project's own repository; "
-        f"trace {_display(root.as_posix())} as a project of its own, with its own "
-        "remote_url_pattern, and exclude it from this one",
-        "nested_repository",
+        f"trace {root.as_posix()} as a project of its own, with its own "
+        "remote_url_pattern, and exclude it from this one"
     )
+    return GitProblem(_printable(text), "nested_repository")
 
 
 def _is_azure_devops(host: str, git_url: str) -> bool:

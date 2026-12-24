@@ -439,7 +439,7 @@ def _unborn(fw: Path) -> _Tree:
     _git(nested, "remote", "add", "origin", "https://github.com/acme/lib.git")
     return _without_a_commit(
         fw,
-        lambda git: re.escape(f"{git / 'refs' / 'heads' / 'main'} does not exist"),
+        lambda git: re.escape(f"{git}: HEAD names a branch without a commit"),
         "git_ref",
     )
 
@@ -1134,7 +1134,7 @@ _NO_COMMIT = ".git names no commit"
         ("commondir-bytes", "detached", "pattern", "nested_repository", ""),
         ("commondir-directory", "detached", "derived", "git_head", "commondir cannot"),
         ("commondir-directory", "detached", "pattern", "nested_repository", ""),
-        ("config", "branch", "derived", "git_config", _CANNOT + "File contains no sec"),
+        ("config", "branch", "derived", "git_config", _CANNOT + "its config"),
         ("no-config", "branch", "derived", "git_config", "config does not exist"),
         ("no-url", "branch", "derived", "git_remote", "remote-url is not found in "),
         ("empty-ref", "branch", "derived", "git_head", _NO_COMMIT),
@@ -1175,6 +1175,127 @@ def test_a_damaged_nested_repository_stops_nothing(
     assert "secret" not in json.dumps(content)
 
 
+#: what an unpacked archive may write where git writes a path or a name: several lines,
+#: a terminal's escape sequence, a line a CI log reads as a command
+_FOREIGN = "a\x1b[31mb\nPASSWORD=hunter2\n::error::text"
+#: and a name longer than a file system takes, which fails in another way than absence
+_LONG = "PASSWORD" * 600
+
+
+@pytest.mark.parametrize(
+    ("file", "written", "subtype", "reason"),
+    [
+        (
+            "HEAD",
+            f"ref: {_FOREIGN}",
+            "git_ref",
+            ": HEAD names a branch without a commit",
+        ),
+        ("HEAD", f"ref: {_LONG}", "git_ref", ": HEAD names a branch without a commit"),
+        ("HEAD", _FOREIGN, "git_head", " names no commit"),
+        (".git", f"gitdir: {_FOREIGN}", "git_head", " names no git directory"),
+        (".git", f"gitdir: {_LONG}", "git_head", " names no git directory"),
+        (".git", _FOREIGN, "git_head", " names no git directory"),
+        ("commondir", _FOREIGN, "git_config", ": commondir names no directory"),
+        ("commondir", _LONG, "git_config", ": commondir names no directory"),
+        ("config", _FOREIGN, "git_config", " cannot be read (its config is not valid)"),
+        (
+            "config",
+            f'[remote "origin"]\n = {_FOREIGN}',
+            "git_config",
+            " cannot be read (its config is not valid)",
+        ),
+    ],
+    ids=[
+        "head-ref",
+        "head-long-ref",
+        "head",
+        "gitfile-path",
+        "gitfile-long-path",
+        "gitfile",
+        "commondir",
+        "commondir-long",
+        "config-no-section",
+        "config-no-key",
+    ],
+)
+def test_a_warning_never_repeats_what_a_nested_git_file_holds(
+    file: str,
+    written: str,
+    subtype: str,
+    reason: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The files of a nested repository are somebody else's text: the whole warning is
+    the product's words, the reason and the directory."""
+    fw = tmp_path / "fw"
+    docs = _projects(fw)
+    _with_clone(fw)
+    nested = fw / "vendor" / "lib"
+    git_dir = nested / ".git"
+    _git(nested, "checkout", "--quiet", "--detach")
+    if file == ".git":
+        git_dir.rename(nested / "moved")
+        git_dir.write_text(written, encoding="utf-8")
+    else:
+        (git_dir / file).write_text(written, encoding="utf-8")
+
+    _content, warnings = _analyse(docs, tmp_path / "out", monkeypatch, derived=True)
+
+    expected = re.escape(f"{git_dir.resolve()}{reason}")
+    _assert_warnings(warnings, [_failed(nested, expected, subtype)], "code")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no such names on Windows")
+@pytest.mark.parametrize("file", ["gitfile", "ref"])
+def test_a_named_file_that_cannot_be_read_is_shown_without_control_characters(
+    file: str, tmp_path: Path
+) -> None:
+    """A path a nested git file leads to is named only where something is there that
+    cannot be read, and a control character in it is no terminal's to run."""
+    git_dir = tmp_path / ".git"
+    name = "x\x1b[31m\ny"
+    if file == "gitfile":
+        (tmp_path / name / "HEAD").mkdir(parents=True)
+        git_dir.write_text(f"gitdir: {name}\n", encoding="utf-8")
+        shown, subtype = tmp_path / "x\ufffd[31m\ufffdy" / "HEAD", "git_head"
+    else:
+        (git_dir / name).mkdir(parents=True)
+        (git_dir / "HEAD").write_text(f"ref: {name}\n", encoding="utf-8")
+        shown, subtype = git_dir / "x\ufffd[31m\ufffdy", "git_ref"
+
+    found = utils.GitStates().nested_repository(tmp_path, tmp_path.parent)
+
+    assert found is not None
+    assert found.problem is not None
+    problem = utils.nested_failure(tmp_path, found.problem)
+    assert problem.reason.startswith(f"{shown} cannot be read (")
+    assert problem.reason.isprintable()
+    assert problem.subtype == subtype
+
+
+@pytest.mark.parametrize(
+    ("name", "names_it"), [("HEAD", True), ("PASSWORD=hunter2", False)]
+)
+def test_a_denied_path_is_named_only_where_the_files_do_not_choose_it(
+    name: str, names_it: bool, tmp_path: Path
+) -> None:
+    """Below a directory that may not be searched nobody can tell what exists: ``HEAD``
+    is git's name and is shown, one a git file wrote is not."""
+    git_dir = tmp_path / ".git"
+    denied = utils.GitUnreadable(
+        git_dir / name, PermissionError(13, "Permission denied"), "git_head"
+    )
+    problem = utils._nested_problem(tmp_path, denied, "")
+    assert problem.subtype == "git_head"
+    assert "Permission denied" in problem.reason
+    assert problem.reason.startswith(
+        f"{git_dir / name} cannot" if names_it else f"{git_dir} cannot"
+    )
+    assert "PASSWORD" not in problem.reason
+
+
 @pytest.mark.parametrize("derived", [False, True], ids=["pattern", "derived"])
 @pytest.mark.parametrize("entry", ["gitfile", "commondir", "absolute-commondir"])
 def test_a_loop_of_links_in_a_nested_repository_stops_nothing(
@@ -1206,7 +1327,8 @@ def test_a_loop_of_links_in_a_nested_repository_stops_nothing(
 def test_the_texts_show_a_name_that_does_not_decode(tmp_path: Path) -> None:
     """A directory's name can hold bytes that are no text; a warning is written out, so
     each text shows them as U+FFFD, the reason and the root alike."""
-    root = tmp_path / "m\udcff"
+    # and a space that is not ASCII's is no control character
+    root = tmp_path / "m\udcff\u3000"
     problem = utils._nested_problem(
         root, utils.GitMissing(f"{root}/HEAD does not exist", "git_head", ""), ""
     )
@@ -1215,7 +1337,7 @@ def test_the_texts_show_a_name_that_does_not_decode(tmp_path: Path) -> None:
         utils.nested_failure(root, utils.GitProblem("host", "git_host")),
         utils.another_repository(root),
     ):
-        assert "m\ufffd" in shown.reason
+        assert "m\ufffd\u3000" in shown.reason
         shown.reason.encode("utf-8")
 
 
