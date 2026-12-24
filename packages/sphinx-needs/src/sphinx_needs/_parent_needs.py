@@ -136,7 +136,7 @@ def settle_read_parent(
     *,
     nested_in: str | None,
     stated: bool,
-    record: Sequence[str] | None,
+    record: Sequence[NeedLink] | None,
 ) -> None:
     """Decide a need's parent where its place is read.
 
@@ -178,18 +178,19 @@ def settle_read_parent(
         )
 
 
-def keep_first_record_parent(need: NeedItem, parents: Sequence[str]) -> list[str]:
+def keep_first_record_parent(
+    need: NeedItem, parents: Sequence[NeedLink]
+) -> list[NeedLink]:
     """The record parents an import keeps for a need: of those it keeps
-    (``parents``, as the record lists them), the first. More than one is reported."""
-    distinct = list(dict.fromkeys(parents))
-    if len(distinct) > 1:
+    (``parents``, as the record lists them), the first, with its condition. More than
+    one is reported."""
+    if len(_distinct(parents)) > 1:
         _warn(
             need,
             f"Need '{need.id}' is imported with more than one parent "
-            f"({', '.join(repr(p) for p in parents)}): it keeps the first, "
-            f"'{distinct[0]}'",
+            f"({_listed(parents)}): it keeps the first, {_shown(parents[0])}",
         )
-    return distinct[:1]
+    return list(parents[:1])
 
 
 def extend_parent(

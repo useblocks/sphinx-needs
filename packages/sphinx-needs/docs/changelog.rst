@@ -87,6 +87,11 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **An imported need keeps the condition on its parent**: a ``needs.json`` record whose ``parent_needs`` entry has a
+  condition (``REQ_1[status=="open"]``) was imported by :ref:`needimport` with the bare id, so the condition was
+  neither stored nor checked. Now it is kept, as on ``links``, and a condition the parent does not meet is reported
+  (``needs.link_condition_failed``), which fails a build under ``-W``. (:issue:`2698`) **(changed output)**
+
 - 🐛 **A label written directly before a need no longer crashes the build**: a reStructuredText ``.. _label:`` or a
   MyST ``(label)=`` written directly before a need -- also one in another need's content, collapsed, hidden under
   ``needs_hidden_needs = "collapsed"``, or before a :ref:`needimport` or a :ref:`list2need` -- ended the build in
