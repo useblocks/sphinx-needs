@@ -662,12 +662,16 @@ def test_records_of_an_unconfigured_project_warn_once(
 
 
 @pytest.mark.parametrize(
-    "declaration",
-    ['needs_fields = {"code_url": {}}', 'needs_extra_options = ["code_url"]'],
-    ids=["needs_fields", "needs_extra_options"],
+    ("declaration", "unset"),
+    [
+        pytest.param('needs_fields = {"code_url": {}}', None, id="needs_fields"),
+        pytest.param(
+            'needs_extra_options = ["code_url"]', "", id="needs_extra_options"
+        ),
+    ],
 )
 def test_a_user_declaration_of_the_field_names_the_cure(
-    tmp_path: Path, make_app: _MakeApp, declaration: str
+    tmp_path: Path, make_app: _MakeApp, declaration: str, unset: str | None
 ) -> None:
     """A ``needs_fields`` (or ``needs_extra_options``) entry for the references field
     (the ``write rst`` route's habit) warns with the cause and the cure, beside
@@ -683,11 +687,10 @@ def test_a_user_declaration_of_the_field_names_the_cure(
         _not_written("req"),
     ]
     assert not [text for text in warnings if "schema violations" in text]
-    refs = _refs(app)
-    assert {refs[need_id] for need_id in ("REQ_001", "REQ_002", "REQ_003")} <= {
-        None,
-        "",
-    }
+    # every need as SPEC_001, which nothing references
+    assert _refs(app) == dict.fromkeys(
+        ("REQ_001", "REQ_002", "REQ_003", "SPEC_001"), unset
+    )
     assert "codelinks [src]: 0 references attached, 1 unknown" in app._status.getvalue()
 
 

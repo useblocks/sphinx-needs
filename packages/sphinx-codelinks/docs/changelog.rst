@@ -152,6 +152,17 @@ Fixes
   **A project that wrote** ``false`` **for both** ``get_need_id_refs`` **and** ``get_oneline_needs`` had its one-line
   needs traced all the same, and now traces nothing (unless ``get_multiline_needs`` is on), without a warning.
 
+- 🐛 No list is written into a references field that a project declares as something else. Where a project declares
+  the field of its ``@need-ids:`` references itself, its declaration wins, and ``needs_fields = {"code_url": {}}``
+  makes ``code_url`` a string field: the list of links was written into it all the same, and every referenced need
+  failed the schema validation (an ``ERROR`` each). Nothing is written now into a field that is not a list of strings
+  on the need's type, such as a string or a list of integers. The need keeps the value it has, its references do not
+  count as attached, and one ``codelinks.config`` warning per need type and field says so, beside the one that names
+  the cure (:ref:`need_id_refs_in_build`). **Is this breaking for you?** Only if a project declares the field as a
+  string and reads the links from it all the same, in ``needs.json``, in a filter or on the need's card: they are no
+  longer there. Remove your declaration of the field, and the extension's own, a list of strings, holds them.
+  (`#2730 <https://github.com/useblocks/sphinx-needs/issues/2730>`__)
+
 - 🐛 A ``src-trace`` whose ``:directory:`` names no directory below ``src_dir``, or whose project's ``src_dir``
   does not exist, now warns once at the directive, where it traced nothing and said nothing, so every need of that
   scope was lost without a finding (:ref:`directive`): ``codelinks.missing_directory`` ("src-trace: :directory:
