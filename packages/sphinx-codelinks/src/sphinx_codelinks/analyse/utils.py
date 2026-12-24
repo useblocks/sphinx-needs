@@ -1639,7 +1639,7 @@ def _nested_problem(root: Path, error: Exception, subtype: str) -> GitProblem:
     if isinstance(error, GitMissing):
         if error.subtype == "git_ref":
             return GitProblem(
-                f"{dot_git}: HEAD names a branch without a commit", "git_ref"
+                f"{dot_git}: no commit is found for the branch HEAD names", "git_ref"
             )
         if not os.path.isdir(Path(error.location).parent):
             # the git directory is there, so it is the common one that is not
@@ -1654,10 +1654,12 @@ def _nested_problem(root: Path, error: Exception, subtype: str) -> GitProblem:
         if isinstance(error.error, PermissionError):
             # whether it is there cannot be told
             why = error.error.strerror or "permission denied"
-            return GitProblem(f"{dot_git} cannot be read ({why})", error.subtype)
+            return GitProblem(
+                f"what {dot_git} leads to cannot be read ({why})", error.subtype
+            )
         # no such path can be (too long a name, a loop of links): it leads nowhere
         nowhere = (
-            ": HEAD names a branch without a commit"
+            ": no commit is found for the branch HEAD names"
             if error.subtype == "git_ref"
             else " names no git directory"
         )

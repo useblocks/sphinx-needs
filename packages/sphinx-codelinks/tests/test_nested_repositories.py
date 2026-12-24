@@ -439,7 +439,7 @@ def _unborn(fw: Path) -> _Tree:
     _git(nested, "remote", "add", "origin", "https://github.com/acme/lib.git")
     return _without_a_commit(
         fw,
-        lambda git: re.escape(f"{git}: HEAD names a branch without a commit"),
+        lambda git: re.escape(f"{git}: no commit is found for the branch HEAD names"),
         "git_ref",
     )
 
@@ -1189,9 +1189,14 @@ _LONG = "PASSWORD" * 600
             "HEAD",
             f"ref: {_FOREIGN}",
             "git_ref",
-            ": HEAD names a branch without a commit",
+            ": no commit is found for the branch HEAD names",
         ),
-        ("HEAD", f"ref: {_LONG}", "git_ref", ": HEAD names a branch without a commit"),
+        (
+            "HEAD",
+            f"ref: {_LONG}",
+            "git_ref",
+            ": no commit is found for the branch HEAD names",
+        ),
         ("HEAD", _FOREIGN, "git_head", " names no commit"),
         (".git", f"gitdir: {_FOREIGN}", "git_head", " names no git directory"),
         (".git", f"gitdir: {_LONG}", "git_head", " names no git directory"),
@@ -1291,7 +1296,7 @@ def test_a_denied_path_is_named_only_where_the_files_do_not_choose_it(
     assert problem.subtype == "git_head"
     assert "Permission denied" in problem.reason
     assert problem.reason.startswith(
-        f"{git_dir / name} cannot" if names_it else f"{git_dir} cannot"
+        f"{git_dir / name} cannot" if names_it else f"what {git_dir} leads to cannot"
     )
     assert "PASSWORD" not in problem.reason
 
