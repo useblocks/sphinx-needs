@@ -157,6 +157,38 @@ def test_a_field_is_judged_on_its_own_name() -> None:
     assert result.not_lists == {("req", "code_url")}
 
 
+def test_a_need_type_whose_needs_all_hold_a_value_is_reported() -> None:
+    """The report is about the field, not about what the need holds: a type whose only
+    referenced need has a value of its own lost its references too (#2730)."""
+    needs = {"REQ_1": {"type": "req", "docname": "index", "code_url": "by hand"}}
+    result = attach_need_id_refs(
+        [_ref("REQ_1", 1)],
+        needs,
+        fields={"src": CODE_URL},
+        holds_urls=lambda _type, _field: False,
+    )
+    assert needs["REQ_1"]["code_url"] == "by hand"
+    assert result.attached == {}
+    assert result.not_lists == {("req", "code_url")}
+
+
+def test_two_fields_of_one_need_type_are_reported_each() -> None:
+    """Two fields of one need type, neither a list of strings: both are reported."""
+    needs = {
+        "REQ_1": {"type": "req", "docname": "i", "code_url": None, "test_url": None}
+    }
+    result = attach_need_id_refs(
+        [_ref("REQ_1", 1), _ref("REQ_1", 2, marker="@verifies")],
+        needs,
+        fields={"src": {**CODE_URL, "@verifies": "test_url"}},
+        holds_urls=lambda _type, _field: False,
+    )
+    assert needs["REQ_1"]["code_url"] is None
+    assert needs["REQ_1"]["test_url"] is None
+    assert result.attached == {}
+    assert result.not_lists == {("req", "code_url"), ("req", "test_url")}
+
+
 def test_a_field_nothing_would_be_written_into_is_not_reported() -> None:
     """Nothing is reported as left out where nothing would have been written: a derived
     field (its own rule), and a reference with no URL at all."""

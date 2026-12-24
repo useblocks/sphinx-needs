@@ -253,7 +253,8 @@ def attach_and_report(
             subtype="need_id_ref",
             location=f"{ref.path}:{ref.lineno}",
         )
-    # a declaration of the user's own, which config-inited has warned about with the cure
+    # a declaration of the user's own; for one in the configured ``needs_fields`` or
+    # ``needs_extra_options``, config-inited has already warned with the cure
     for need_type, field_name in sorted(result.not_lists):
         logger.warning(
             f"@need-ids references were not written into field {field_name!r} of the "

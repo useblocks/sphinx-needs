@@ -158,9 +158,10 @@ Fixes
   failed the schema validation (an ``ERROR`` each). Nothing is written now into a field that is not a list of strings
   on the need's type, such as a string or a list of integers. The need keeps the value it has, its references do not
   count as attached, and one ``codelinks.config`` warning per need type and field says so, beside the one that names
-  the cure (:ref:`need_id_refs_in_build`). **Is this breaking for you?** Only if a project declares the field as a
-  string and reads the links from it all the same, in ``needs.json``, in a filter or on the need's card: they are no
-  longer there. Remove your declaration of the field, and the extension's own, a list of strings, holds them.
+  the cure (:ref:`need_id_refs_in_build`). **Is this breaking for you?** Only if a project declares the field as
+  anything but a list of strings and reads the links from it all the same, in ``needs.json``, in a filter or on the
+  need's card: they are no longer there. Remove your declaration of the field, and the extension's own, a list of
+  strings, holds them.
   (`#2730 <https://github.com/useblocks/sphinx-needs/issues/2730>`__)
 
 - 🐛 A ``src-trace`` whose ``:directory:`` names no directory below ``src_dir``, or whose project's ``src_dir``
