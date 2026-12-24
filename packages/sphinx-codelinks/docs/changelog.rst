@@ -158,7 +158,8 @@ Fixes
   - Two projects that trace one file attach its reference once, whatever their roots, with the first remote link by
     project name, else the first local one, a nested repository or not. Two roots gave two entries, and under one root
     the first project's entry counted even where it held no remote link. A ``git_root`` set to an enclosing repository
-    gives its project a link that can come first and hide the other project's: remove it.
+    gives its project a link that can come first and hide the other project's: remove it, and give that project the
+    pattern of the repository its ``src_dir`` is in.
 
   A project with no repository nested below its ``src_dir``, whose files no second project traces, sees no change.
   ``env_version`` is 28, so the first build after the upgrade reads every document again.

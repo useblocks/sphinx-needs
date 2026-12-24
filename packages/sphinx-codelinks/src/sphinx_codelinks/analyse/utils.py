@@ -1764,8 +1764,10 @@ def _left_out(root: Path) -> str:
 def nested_failure(root: Path, problem: GitProblem) -> GitProblem:
     """``problem`` as the warning for the nested work tree ``root``, which gives no
     commit, or no remote URL to derive a link from. For a host no link is derived for,
-    a pattern is the cure, and never the project's own: it does not name this
-    repository, and would take the derived links of the others away."""
+    a pattern is the cure: a project's of its own, as the project's does not name
+    another repository, and would take the derived links of the others away. (It does
+    name a linked work tree of its own repository, where the project's own warning
+    says so; this one's advice holds there as well.)"""
     text = f"{problem.reason}; {_left_out(root)}"
     if problem.subtype == "git_host":
         text += (

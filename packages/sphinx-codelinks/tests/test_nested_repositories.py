@@ -1397,3 +1397,48 @@ def test_the_repository_of_a_file_is_decided_in_one_place() -> None:
     assert analyse.count("fill_remote_url(") == analyse.count("form_https_url(") == 1
     # where it is set, and where it becomes the project's own repository's
     assert analyse.count("git_commit_rev") == 2
+
+
+@pytest.mark.parametrize(
+    ("written", "is_commit"),
+    [
+        ("0123456789abcdef" * 4, True),  # SHA-256
+        ("0123456789ABCDEF" * 2 + "01234567", True),
+        ("0123456789abcdef" * 2 + "012345678", False),
+        ("0123456789abcdef" * 4 + "0", False),
+    ],
+    ids=["64-digits", "40-digits-upper-case", "41-digits", "65-digits"],
+)
+def test_a_commit_is_40_or_64_hex_digits(
+    written: str, is_commit: bool, tmp_path: Path
+) -> None:
+    """A SHA-256 repository's commit is one too; needs no git that makes such a one."""
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "HEAD").write_text(written + "\n", encoding="utf-8")
+    found = utils.GitStates().nested_repository(tmp_path, tmp_path.parent)
+    assert found is not None
+    assert found.commit == (written if is_commit else None)
+    assert (found.problem is None) is is_commit
+
+
+def test_a_loop_of_links_is_a_reason_on_every_python(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Below 3.13 ``Path.resolve`` raises ``RuntimeError`` for a loop of links; CI's
+    newest Python does not, so it is raised here: no reader of a nested repository
+    lets it stop an analysis."""
+
+    def loop(path: Path) -> Path:
+        raise RuntimeError(f"Symlink loop from {str(path)!r}")
+
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setattr(utils, "_git_dir", loop)
+    states = utils.GitStates()
+    found = states.nested_repository(tmp_path, tmp_path.parent)
+    assert found is not None
+    assert found.commit is None
+    assert found.problem is not None
+    assert found.problem.subtype == "git_head"
+    remote = states.nested_remote_url(tmp_path)
+    assert isinstance(remote, utils.GitProblem)
+    assert not states.same_repository(tmp_path, tmp_path)

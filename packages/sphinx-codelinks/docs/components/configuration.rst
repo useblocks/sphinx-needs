@@ -275,11 +275,13 @@ Each record ``codelinks analyse`` writes to ``marked_content.json`` has a ``remo
 
   Without a commit, or outside a git repository, ``remote_url`` is ``null``.
 
-To link any of those, where it is the project's own repository, turn :ref:`set_remote_url` on and write the project a ``remote_url_pattern`` for its host: the
-web address of one line of one file at one commit, with ``{commit}``, ``{path}`` (the file's path from the repository
-root, POSIX) and ``{line}`` where the commit, the path and the line number go. For a repository nested below ``src_dir``
-the warning is one per repository and names its directory, and that pattern belongs to a project of its own
-(:ref:`nested_repositories`): this project's pattern gives its files no link.
+To link any of those, where it is the project's own repository, turn :ref:`set_remote_url` on and write the project a
+``remote_url_pattern`` for its host: the web address of one line of one file at one commit, with ``{commit}``,
+``{path}`` (the file's path from the repository root, POSIX) and ``{line}`` where the commit, the path and the line
+number go. ``set_remote_url`` is one switch for all projects, and a Sphinx build then asks each of them for a pattern.
+For a repository nested below ``src_dir`` the warning is one per repository and names its directory. The pattern for
+another repository belongs to a project of its own (:ref:`nested_repositories`), as this project's gives its files no
+link; a linked work tree of the project's own repository is linked by this project's.
 
 .. _`ref_url_field`:
 
@@ -753,8 +755,8 @@ repository of its own, with its own commit. The remote link of a traced file nam
 - **A link derived from the remote** (:ref:`remote_url_in_analyse`). It is formed from the nested repository's own
   ``origin``, its commit, and the file's path from its root.
 - **A nested repository without a commit**, or whose commit cannot be read (a ``.git`` file that names no directory, a
-  missing or unreadable ``HEAD``, a text that is no commit), gives its files no remote link of either kind, never the enclosing repository's.
-  The project's other files keep theirs.
+  missing or unreadable ``HEAD``, a text that is no commit), gives its files no remote link of either kind, never the
+  enclosing repository's. The project's other files keep theirs.
 
 Each nested repository whose files lose a link is one warning for the project, however many files and directives there
 are (under ``-j N``, once per reading process that analyses it). The warning names the repository's directory and says
@@ -788,9 +790,8 @@ exclude it from the project around it. For a submodule at ``vendor/lib``, with t
    comment_type = "cpp"
 
 The patterns of ``exclude`` are relative to the project's own ``src_dir``, while ``src_dir`` is relative to the
-configuration file; the absolute path the warning prints excludes nothing. Excluding the directory also keeps its source
-files out of the output: with local URLs on, a file two projects trace is still copied and paged for the project that
-has no remote link for it.
+configuration file; the absolute path the warning prints excludes nothing. With local URLs on, excluding the directory
+also saves the output a second copy and page of its files, made for the project that has no remote link for them.
 
 One-line and multi-line needs are created by a directive, so the new project needs a ``src-trace`` of its own
 (``:project: lib``); references are attached without one.
