@@ -95,7 +95,7 @@ Bug fixes
   version (``"1.0"``, as before), the files of the ``needs_id`` builder, and ``project.version`` in the draft format
   ``"2a2"``; a ``version`` that a ``conf.py`` hands as it is to the writer of a file of its own is written as text
   too. ``None`` is written as ``""``, as an unset ``version`` is, and any other value as Python's ``str()`` of it. A
-  project whose ``version`` is text, or unset, writes the same file as before. (:pr:`NNNN`) **(changed output)**
+  project whose ``version`` is text, or unset, writes the same file as before. (:pr:`2746`) **(changed output)**
 
 - 🐛 **A label written directly before a need no longer crashes the build**: a reStructuredText ``.. _label:`` or a
   MyST ``(label)=`` written directly before a need -- also one in another need's content, collapsed, hidden under
