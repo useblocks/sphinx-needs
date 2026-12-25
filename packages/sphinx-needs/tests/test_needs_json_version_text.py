@@ -286,16 +286,22 @@ def setup(app):
 
 
 @pytest.mark.parametrize(
-    "test_app",
+    ("test_app", "name"),
     [
         pytest.param(
             {"buildername": "needs", "files": _project("version = 1.0", OWN_WRITER)},
+            "1.0",
             id="float",
-        )
+        ),
+        pytest.param(
+            {"buildername": "needs", "files": _project("version = None", OWN_WRITER)},
+            "",
+            id="none",
+        ),
     ],
-    indirect=True,
+    indirect=["test_app"],
 )
-def test_a_version_handed_to_the_writer_as_it_is_is_written_as_text(test_app):
+def test_a_version_handed_to_the_writer_as_it_is_is_written_as_text(test_app, name):
     """A version handed to ``NeedsList`` by its caller is the same text as the file's
     ``current_version``: one version, the second need replacing the first."""
     app = test_app
@@ -303,7 +309,7 @@ def test_a_version_handed_to_the_writer_as_it_is_is_written_as_text(test_app):
     assert _other_warnings(app) == []
     text = Path(app.outdir, "own.json").read_text(encoding="utf-8")
     data = json.loads(text)
-    assert data["current_version"] == "1.0"
-    assert list(data["versions"]) == ["1.0"]
-    assert list(data["versions"]["1.0"]["needs"]) == ["OWN_2"]
-    assert parse(text).select_version(None).name == "1.0"
+    assert data["current_version"] == name
+    assert list(data["versions"]) == [name]
+    assert list(data["versions"][name]["needs"]) == ["OWN_2"]
+    assert parse(text).select_version(None).name == name
