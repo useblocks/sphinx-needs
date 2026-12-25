@@ -675,6 +675,97 @@ def test_marker_directly_above_a_conditional_is_on_nothing(
     assert _attached_to(head + body + tail, *init_cpp_tree_sitter) is ABOVE_CONDITIONAL
 
 
+#: What makes the grammar leave a stray directive below the marker as a bare token: an
+#: error node around both, and the text before and after it
+IN_AN_ERROR = {
+    "file-level": ("}\n", ""),
+    "class": ("class Widget {\n[[x]]\n", "};\n"),
+    "struct": ("struct Widget {\n[[x]]\n", "};\n"),
+}
+
+
+@pytest.mark.parametrize("place", list(IN_AN_ERROR))
+@pytest.mark.parametrize(
+    "between",
+    [
+        pytest.param("#endif\n", id="endif"),
+        pytest.param("#else\n", id="else"),
+        pytest.param("#endif\n#endif\n", id="two-endifs"),
+        pytest.param("#else\n#endif\n", id="else-and-endif"),
+        pytest.param("// and more\n#endif\n", id="comment-then-endif"),
+        pytest.param("#endif\n// and more\n", id="endif-then-comment"),
+    ],
+)
+def test_marker_above_a_stray_directive_is_not_above_the_next_if(
+    place: str, between: str, init_cpp_tree_sitter: tuple[Parser, Query]
+) -> None:
+    """The exception is read only where the conditional is the very next thing after the
+    marker and the comments joined to it. A stray ``#endif`` or ``#else`` that the
+    grammar leaves as a bare token is that next thing, so the marker is on nothing, and
+    not on the declaration the ``#if`` after it wraps, which it was attached to."""
+    head, tail = IN_AN_ERROR[place]
+    wraps_one = "# if A\nvoid f(int a) {}\n#endif A\n"
+    source = f"{head}// marker\n{between}{wraps_one}{tail}"
+
+    assert _attached_to(source, *init_cpp_tree_sitter) is ABOVE_CONDITIONAL
+
+
+#: Unfinished code whose error node holds the marker and the ``#if`` below it: the text
+#: before the marker
+UNFINISHED = {
+    "file-level": "#ifdef B\n",
+    "class": "class Widget {\n[[x]]\n",
+    "struct": "struct Widget {\n[[x]]\n",
+}
+
+
+@pytest.mark.parametrize("place", list(UNFINISHED))
+@pytest.mark.parametrize(
+    "between",
+    [
+        pytest.param("", id="nothing"),
+        pytest.param("// and more\n", id="comment"),
+    ],
+)
+def test_marker_in_an_error_directly_above_an_if_documents_what_it_wraps(
+    place: str, between: str, init_cpp_tree_sitter: tuple[Parser, Query]
+) -> None:
+    """The control of the test above: an error node around the marker is no reason to
+    refuse. With nothing but a comment between the marker and its ``#if``, the marker is
+    attached to the declaration the ``#if`` wraps."""
+    wraps_one = "# if A\nvoid f(int a) {}\n#endif A\n"
+    source = f"{UNFINISHED[place]}// marker\n{between}{wraps_one}"
+
+    comments = utils.extract_comments(source.encode(), *init_cpp_tree_sitter) or []
+    parent = comments[0].parent
+    assert parent is not None
+    assert parent.type == "ERROR", "the premise: the marker is in an error node"
+    assert _attached_to(source, *init_cpp_tree_sitter) == (
+        "function_definition",
+        "void f(int a) {}",
+        "leading",
+    )
+
+
+@pytest.mark.parametrize(
+    "unfinished",
+    [
+        pytest.param("[[x]]\n", id="attribute"),
+        pytest.param("template <class T>\nint\n", id="template-header"),
+        pytest.param("using\nint\n", id="using"),
+    ],
+)
+def test_marker_in_unfinished_code_above_a_conditional_is_on_nothing(
+    unfinished: str, init_cpp_tree_sitter: tuple[Parser, Query]
+) -> None:
+    """A marker the grammar puts inside unfinished code is no sibling of the ``#if`` on
+    the next line, which follows that code: it does not document what the ``#if``
+    wraps."""
+    source = f"int first;\n{unfinished}// marker\n#if A\nvoid f(int a);\n#endif\n"
+
+    assert _attached_to(source, *init_cpp_tree_sitter) is ABOVE_CONDITIONAL
+
+
 @pytest.mark.parametrize("container", list(CONTAINERS))
 @pytest.mark.parametrize("arms", list(WRAPPING_ARMS))
 @pytest.mark.parametrize(

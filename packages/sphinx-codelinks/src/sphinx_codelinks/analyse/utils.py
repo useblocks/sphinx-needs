@@ -671,16 +671,19 @@ _SWIFT_CONDITIONAL_DIRECTIVES = frozenset({"#if"})
 
 def _directly_above_a_conditional(
     node: TreeSitterNode, directives: frozenset[str] = _CONDITIONAL_DIRECTIVES
-) -> bool:
-    """Whether the line of a preprocessor conditional (``#if`` ... ``#endif``) comes
-    right after the comment ``node``: past other comments only, and with no blank line
-    between.
+) -> TreeSitterNode | None:
+    """The node that opens with the line of a preprocessor conditional (``#if`` ...
+    ``#endif``) right after the comment ``node``: past other comments only, and with no
+    blank line between. ``None`` when anything else comes next.
 
     When ``node`` ends a conditional's arm, what comes next is the arm's parent's: the
     next ``#elif`` or ``#else``, or the ``#endif``.
 
     :param directives: The tokens that open such a line: every C and C++ conditional
         directive by default, :data:`_SWIFT_CONDITIONAL_DIRECTIVES` for Swift.
+    :return: The whole conditional above its first line, one of its arms above
+        ``#elif`` or ``#else``, and the bare token above ``#endif`` (and above a stray
+        directive the grammar could not place).
     """
     last_row = _last_row(node)
     current = node
@@ -691,14 +694,15 @@ def _directly_above_a_conditional(
             outer = outer.parent
             following = outer.next_sibling
         if following is None or following.start_point.row - last_row > 1:
-            return False
+            return None
         if following.type not in COMMENT_TYPES:
             break
         last_row = _last_row(following)
         current = following
-    while following.child_count:
-        following = following.children[0]
-    return following.type in directives
+    opening = following
+    while opening.child_count:
+        opening = opening.children[0]
+    return following if opening.type in directives else None
 
 
 # The Swift nodes that hold declarations only: a comment whose every ancestor is one of
@@ -1140,15 +1144,18 @@ def associate(
         mechanism: Mechanism = "trailing" if trailing else "leading"
         return Association(target.node, declared if is_doc else mechanism, target)
 
-    def across_conditional() -> Association | None:
+    def across_conditional(conditional: TreeSitterNode) -> Association | None:
         # rule 7's exception: the one item a conditional's first arm holds, placed by
-        # rules 6, 8 and 9 as if the directive line were not there
-        if written.startswith(_MEMBER_DOC_OPENINGS):
+        # rules 6, 8 and 9 as if the directive line were not there. ``conditional`` is
+        # the very next thing after the comment, and no exception is read past it: a
+        # stray ``#endif`` is a bare token there, which wraps nothing. One that is no
+        # sibling of the comment follows the unfinished code the comment is in.
+        if (
+            written.startswith(_MEMBER_DOC_OPENINGS)
+            or conditional.parent != node.parent
+        ):
             return None
-        following = node.next_named_sibling
-        while following is not None and following.type in COMMENT_TYPES:
-            following = following.next_named_sibling
-        item = cpp_wrapped_item(following) if following is not None else None
+        item = cpp_wrapped_item(conditional)
         if item is None:
             return None
         mechanism: Mechanism = declared if is_doc else "leading"
@@ -1176,14 +1183,15 @@ def associate(
         if (
             comment_type == CommentType.cpp
             and not in_function_body(node)
-            and _directly_above_a_conditional(node)
+            and (conditional := _directly_above_a_conditional(node)) is not None
         ):
-            return across_conditional() or Unattached.above_conditional
+            return across_conditional(conditional) or Unattached.above_conditional
         # @Swift rule 7: a marker above an #if among declarations, IMPL_SWIFT_11, impl, [FE_SWIFT]
         if (
             comment_type == CommentType.swift
             and _swift_among_declarations(node)
             and _directly_above_a_conditional(node, _SWIFT_CONDITIONAL_DIRECTIVES)
+            is not None
         ):
             return Unattached.above_conditional
         return or_data(enclosing(), trailing=False)

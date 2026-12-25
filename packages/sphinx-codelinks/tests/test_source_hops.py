@@ -946,6 +946,46 @@ def test_an_environment_pickled_at_env_version_25_is_read_again(
     assert _hops(app)["IMPL_C_ONE"] == expected
 
 
+#: ``C`` with a stray ``#endif`` between the marker and an ``#if`` around the function,
+#: where the ``}`` and the word after the last ``#endif`` have the grammar read the first
+#: as a bare token
+C_ABOVE_A_STRAY_ENDIF = C.replace(
+    "// @C add, IMPL_C_ONE, impl\nint add(int a, int b) { return a + b; }\n",
+    "}\n// @C add, IMPL_C_ONE, impl\n#endif\n# if ADD\n"
+    "int add(int a, int b) { return a + b; }\n#endif ADD\n",
+)
+
+
+def test_an_environment_pickled_at_env_version_27_is_read_again(
+    make_app: _MakeApp, tmp_path: Path
+) -> None:
+    """Version 27 attached a C or C++ marker directly above a stray ``#endif`` to the
+    declaration the ``#if`` after it wraps; version 28 attaches it to no entity. Nothing
+    in the sources or the configuration changed: ``env_version`` 28 is what has the build
+    read the page again here, rather than keep the old attachment."""
+    srcdir = _write(tmp_path, {**FILES, "src/cpp/calc.c": C_ABOVE_A_STRAY_ENDIF})
+    app, _, _ = _build(make_app, srcdir)
+    expected = _hops(app)["IMPL_C_ONE"]
+    assert "::" not in expected[0], expected
+    pickled = Path(app.doctreedir, "environment.pickle")
+    env = pickle.loads(pickled.read_bytes())
+    assert env.version["sphinx_codelinks"] >= 28
+    env.version["sphinx_codelinks"] = 27
+    # what version 27 recorded: the code hop of a marker attached to a function (here the
+    # block's in the same file)
+    needs = env._needs_all_needs
+    function = needs["IMPL_C_MULTI"]._source.hops[0].semantic
+    assert function
+    code, *rest = needs["IMPL_C_ONE"]._source.hops
+    hops = (dataclasses.replace(code, semantic=function), *rest)
+    object.__setattr__(needs["IMPL_C_ONE"]._source, "hops", hops)
+    pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))
+
+    app, read, _ = _build(make_app, srcdir, fresh=False)
+    assert read == ["index"]
+    assert _hops(app)["IMPL_C_ONE"] == expected
+
+
 def test_an_entity_s_qualified_name_follows_its_trait(tmp_path: Path) -> None:
     """A marker attached to a Rust trait impl itself: the entity's extras are its
     ``trait`` and then its ``qualified_name``, in that order (extras are compared in

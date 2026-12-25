@@ -1381,20 +1381,20 @@ def test_messages_and_the_order_of_references_keep_the_projects_root(
     assert unknown[0].replace("\\", "/").startswith("a/src/z.c:1: WARNING: @need-ids")
 
 
-def test_an_environment_pickled_at_env_version_27_is_read_again(
+def test_an_environment_pickled_at_env_version_28_is_read_again(
     tmp_path: Path, make_app: _MakeApp
 ) -> None:
-    """An environment of ``env_version`` 27 holds links of the enclosing repository's
+    """An environment of ``env_version`` 28 holds links of the enclosing repository's
     commit for the files of a nested one. Nothing in the sources or the configuration
-    changed, so ``env_version`` 28 is what has the build read every document again."""
+    changed, so ``env_version`` 29 is what has the build read every document again."""
     fw = tmp_path / "fw"
     docs = _projects(fw)
     _with_clone(fw)
     app = _build(make_app, docs)
     pickled = Path(app.doctreedir, "environment.pickle")
     env = pickle.loads(pickled.read_bytes())
-    assert env.version["sphinx_codelinks"] >= 28
-    env.version["sphinx_codelinks"] = 27
+    assert env.version["sphinx_codelinks"] >= 29
+    env.version["sphinx_codelinks"] = 28
     stale = "https://github.com/acme/fw/blob/stale/vendor/lib/src/lib.c#L1"
     env._needs_all_needs["IMPL_LIB"]["remote_url"] = stale
     pickled.write_bytes(pickle.dumps(env, pickle.HIGHEST_PROTOCOL))

@@ -162,8 +162,13 @@ Fixes
     pattern of the repository its ``src_dir`` is in.
 
   A project with no repository nested below its ``src_dir``, whose files no second project traces, sees no change.
-  ``env_version`` is 28, so the first build after the upgrade reads every document again.
+  ``env_version`` is 29, so the first build after the upgrade reads every document again.
   (`#2735 <https://github.com/useblocks/sphinx-needs/issues/2735>`__)
+
+- 🐛 C/C++: a marker directly above a stray ``#endif`` or ``#else`` is no longer attached to the one declaration
+  wrapped by the ``#if`` after it, but to nothing, with the ``codelinks.marker_above_conditional`` warning (rule 7 of
+  :ref:`attachment`), where the grammar leaves that line as a bare token, as it can in unfinished source. Only a
+  development version with the ``#if`` rule above attached it so; no release did.
 
 - 🐛 ``get_oneline_needs = false`` is honoured (:ref:`get_oneline_needs`). **A project that wrote** ``false`` **and still
   relied on its one-line needs loses them**: the value was overwritten with ``true`` on every path, so its needs were
