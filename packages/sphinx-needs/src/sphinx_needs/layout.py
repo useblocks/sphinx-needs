@@ -1579,5 +1579,5 @@ def _read_icon(name: str) -> str | None:
     return path.read_text(encoding="utf-8")
 
 
-class SphinxNeedLayoutException(BaseException):
+class SphinxNeedLayoutException(Exception):
     """Raised if problems with layout handling occurs"""

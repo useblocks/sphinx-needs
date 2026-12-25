@@ -97,6 +97,10 @@ Bug fixes
   too. ``None`` is written as ``""``, as an unset ``version`` is, and any other value as Python's ``str()`` of it. A
   project whose ``version`` is text, or unset, writes the same file as before. (:pr:`2746`) **(changed output)**
 
+- 🐛 **A layout placeholder naming no field, and a needuml error, no longer bypass Sphinx's error handling**:
+  ``SphinxNeedLayoutException`` and ``NeedumlException`` derived from ``BaseException``, so they escaped every
+  ``except Exception``, including Sphinx's own. They now derive from ``Exception``. (:issue:`2254`)
+
 - 🐛 **A label written directly before a need no longer crashes the build**: a reStructuredText ``.. _label:`` or a
   MyST ``(label)=`` written directly before a need -- also one in another need's content, collapsed, hidden under
   ``needs_hidden_needs = "collapsed"``, or before a :ref:`needimport` or a :ref:`list2need` -- ended the build in

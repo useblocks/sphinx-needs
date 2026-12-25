@@ -772,7 +772,7 @@ def process_needuml(
         node.replace_self(content)
 
 
-class NeedumlException(BaseException):
+class NeedumlException(Exception):
     """Errors during Needuml handling."""
 
 
