@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798156446978,
+  "lastUpdate": 1798236971773,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34902,6 +34902,48 @@ window.BENCHMARK_DATA = {
             "value": 206.349371,
             "unit": "MB",
             "extra": "Commit: 45ed0f676e829426273e6f21182363428e60bbab\nBranch: master\nTime: 2026-12-24T23:52:12Z\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "669b8dde2c8ba4a0e3120f70a226b618bed4701e",
+          "message": "🐛 needs.json states the project's version as text (#2746)",
+          "timestamp": "2026-12-25T22:14:21Z",
+          "tree_id": "c9b4216dabeadc4f9c26d5add4b17918e002d5b0",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/669b8dde2c8ba4a0e3120f70a226b618bed4701e"
+        },
+        "date": 1798236971101,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07366678600000398,
+            "unit": "s",
+            "extra": "Commit: 669b8dde2c8ba4a0e3120f70a226b618bed4701e\nBranch: master\nTime: 2026-12-25T22:14:21Z\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 15.113135066000012,
+            "unit": "s",
+            "extra": "Commit: 669b8dde2c8ba4a0e3120f70a226b618bed4701e\nBranch: master\nTime: 2026-12-25T22:14:21Z\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 206.35985,
+            "unit": "MB",
+            "extra": "Commit: 669b8dde2c8ba4a0e3120f70a226b618bed4701e\nBranch: master\nTime: 2026-12-25T22:14:21Z\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
