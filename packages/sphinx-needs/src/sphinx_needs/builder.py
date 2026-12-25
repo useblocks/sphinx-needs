@@ -18,7 +18,7 @@ from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.logging import get_logger
 from sphinx_needs.need_item import NeedItem
-from sphinx_needs.needsfile import NeedsList
+from sphinx_needs.needsfile import NeedsList, _version_text
 
 LOGGER = get_logger(__name__)
 
@@ -74,7 +74,7 @@ class NeedsBuilder(Builder):
                 )
             )
             return
-        version = getattr(self.env.config, "version", "unset")
+        version = _version_text(getattr(self.env.config, "version", "unset"))
         needs_list = NeedsList(self.env, self.outdir, self.srcdir)
 
         if needs_config.file:
@@ -229,7 +229,7 @@ class NeedsIdBuilder(Builder):
         from sphinx_needs.filter_common import filter_needs_view
 
         data = SphinxNeedsData(self.env)
-        version = getattr(self.env.config, "version", "unset")
+        version = _version_text(getattr(self.env.config, "version", "unset"))
         needs_config = NeedsSphinxConfig(self.env.config)
         filter_string = needs_config.builder_filter
 

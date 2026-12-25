@@ -68,6 +68,7 @@ from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsCoreFields, SphinxNeedsData
 from sphinx_needs.logging import get_logger, log_warning
 from sphinx_needs.need_item import NeedItem, NeedItemSource, NeedLink
+from sphinx_needs.needsfile import _version_text
 
 LOGGER = get_logger(__name__)
 
@@ -482,10 +483,9 @@ class NeedsFileDraft:
             or name == _project_name_placeholder()
             or (name == "" and self._format == UNRELEASED_DRAFT)
         )
+        version = _version_text(self._config.version)
         project = (
-            {"version": self._config.version}
-            if unnamed
-            else {"name": name, "version": self._config.version}
+            {"version": version} if unnamed else {"name": name, "version": version}
         )
         document: dict[str, Any] = {
             "format_version": self._format,
