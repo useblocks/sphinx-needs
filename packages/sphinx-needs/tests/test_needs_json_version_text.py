@@ -57,7 +57,7 @@ NOT_TEXT = [
     pytest.param("version = 1.0", "1.0", id="float"),
     pytest.param("version = 1", "1", id="int"),
     pytest.param("version = None", "", id="none"),
-    # a number that is false is text all the same, not an unset version
+    # a number that is false is written as its text all the same, not as an unset version
     pytest.param("version = 0", "0", id="zero"),
     pytest.param("version = True", "True", id="bool"),
     # its ``repr`` is not its ``str``: the text is ``str``'s
@@ -239,9 +239,10 @@ ROUTES = [
     indirect=["test_app"],
 )
 def test_a_text_or_unset_version_is_written_as_before(test_app, path, pinned):
-    """The control: the bytes that name the version, as they always were (the whole file
-    is pinned by ``test_needs_builder.py::test_doc_needs_builder_reproducible``'s
-    snapshot for ``"1.0"``, and ``…::test_doc_needs_builder_empty`` for unset)."""
+    """The control: the bytes that name the version, as they always were, on each route
+    (on the ``needs`` route the whole file is pinned too, by
+    ``test_needs_builder.py::test_doc_needs_builder_reproducible``'s snapshot for
+    ``"1.0"`` and ``…::test_doc_needs_builder_empty`` for unset)."""
     app = test_app
     app.build()
     assert [w for w in build_warnings(app) if not _is_draft_note(w)] == []
