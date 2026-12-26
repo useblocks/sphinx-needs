@@ -1623,6 +1623,22 @@ def nested_work_tree(
     return found
 
 
+#: Windows' own numbers, whose ``errno`` is one for many: a name it does not take
+#: (``ERROR_INVALID_NAME``) and a loop of links (``ERROR_CANT_RESOLVE_FILENAME``)
+_WINDOWS_NOWHERE = (123, 1921)
+
+
+def _nothing_there(error: OSError) -> bool:
+    """Whether a failed look at a path means that there is nothing, whoever looks: it is
+    absent, leads through a loop of links, or is a name no file system takes. Any other
+    failure (no permission) leaves open what is there."""
+    return (
+        _absent(error)
+        or error.errno in (errno.ELOOP, errno.ENAMETOOLONG)
+        or getattr(error, "winerror", None) in _WINDOWS_NOWHERE
+    )
+
+
 def _is_work_tree(directory: Path) -> bool:
     """Whether ``directory`` is the root of a work tree -- a submodule's, a nested
     clone's, a linked one -- as git decides it (#2735): it holds, after following a
@@ -1633,7 +1649,7 @@ def _is_work_tree(directory: Path) -> bool:
     try:
         mode = os.stat(dot_git).st_mode
     except OSError as error:
-        return not _absent(error)
+        return not _nothing_there(error)
     if stat.S_ISDIR(mode):
         return _is_git_directory(dot_git)
     return stat.S_ISREG(mode)
@@ -1655,11 +1671,12 @@ def _is_git_directory(git_dir: Path) -> bool:
         return False
     try:
         common_dir = _git_common_dir(git_dir)
-    except (GitUnreadable, UnicodeError, RuntimeError):
-        # not readable, no text, or (below Python 3.13) through a loop of links
+    except (GitUnreadable, UnicodeError):
+        # not readable, or no text
         return True
-    except (OSError, ValueError):
-        # a path no file system takes
+    except (OSError, ValueError, RuntimeError):
+        # a path no file system takes, or (a ``RuntimeError`` below Python 3.13) one
+        # through a loop of links
         return False
     return _may_be_directory(common_dir / "objects") and _may_be_directory(
         common_dir / "refs"
@@ -1679,9 +1696,10 @@ def _names_a_ref_or_a_commit(head: Path) -> bool:
     try:
         mode = os.lstat(head).st_mode
         if stat.S_ISLNK(mode):
-            return os.readlink(head).startswith("refs/")
+            # Windows gives its own separators, whatever was written
+            return os.readlink(head).replace(os.sep, "/").startswith("refs/")
     except OSError as error:
-        return not _absent(error)
+        return not _nothing_there(error)
     if stat.S_ISDIR(mode):
         return False
     try:
@@ -1689,13 +1707,9 @@ def _names_a_ref_or_a_commit(head: Path) -> bool:
     except OSError:
         return True
     if text.startswith("ref:"):
-        return text[4:].lstrip(" \t\n\v\f\r").startswith("refs/")
+        # the blanks git's own ``isspace`` knows
+        return text[4:].lstrip(" \t\n\r").startswith("refs/")
     return _OBJECT_ID.match(text) is not None
-
-
-#: what ``stat`` fails with for a name no file system takes: nothing can be there
-#: (``EINVAL`` is Windows')
-_IMPOSSIBLE = (errno.ENAMETOOLONG, errno.EINVAL)
 
 
 def _may_be_directory(path: Path) -> bool:
@@ -1703,7 +1717,7 @@ def _may_be_directory(path: Path) -> bool:
     try:
         return stat.S_ISDIR(os.stat(path).st_mode)
     except OSError as error:
-        return not _absent(error) and error.errno not in _IMPOSSIBLE
+        return not _nothing_there(error)
     except ValueError:
         # a NUL in the name
         return False
@@ -1730,6 +1744,15 @@ def _printable(text: str) -> str:
     )
 
 
+def _not_to_be_looked_at(
+    dot_git: Path, error: BaseException | None, subtype: str
+) -> GitProblem:
+    """The reason where nobody can tell whether the path a file of the nested ``.git``
+    names is there: the path is that file's text, so it is not named."""
+    why = getattr(error, "strerror", None) or "permission denied"
+    return GitProblem(f"what {dot_git} leads to cannot be read ({why})", subtype)
+
+
 def _nested_problem(root: Path, error: Exception, subtype: str) -> GitProblem:
     """``error``, raised reading the repository of the nested work tree ``root``, as the
     reason its files get no link; ``subtype`` is that of an error not the readers' own.
@@ -1747,8 +1770,8 @@ def _nested_problem(root: Path, error: Exception, subtype: str) -> GitProblem:
                 f"{dot_git}: no commit is found for the branch HEAD names", "git_ref"
             )
         if not os.path.isdir(Path(error.location).parent):
-            # the git directory is there, so it is the common one that is not
-            return GitProblem(f"{dot_git}: commondir names no directory", error.subtype)
+            # the common directory: a part of the git directory, so it may be there
+            return _not_to_be_looked_at(dot_git, error.__cause__, error.subtype)
         return GitProblem(str(error), error.subtype)
     if isinstance(error, GitUnreadable):
         named = error.path == dot_git or (
@@ -1757,11 +1780,7 @@ def _nested_problem(root: Path, error: Exception, subtype: str) -> GitProblem:
         if named or os.path.lexists(error.path):
             return GitProblem(_unreadable_reason(error), error.subtype)
         if isinstance(error.error, PermissionError):
-            # whether it is there cannot be told
-            why = error.error.strerror or "permission denied"
-            return GitProblem(
-                f"what {dot_git} leads to cannot be read ({why})", error.subtype
-            )
+            return _not_to_be_looked_at(dot_git, error.error, error.subtype)
         # no such path can be (too long a name, a loop of links): it leads nowhere
         nowhere = (
             ": no commit is found for the branch HEAD names"

@@ -9,6 +9,7 @@ directive's project and of a project no directive traces, and the three kinds of
 ``codelinks analyse``, with the project's pattern and with the link derived from a remote.
 """
 
+import errno
 import json
 import os
 import pickle
@@ -1384,8 +1385,11 @@ def test_a_denied_path_is_named_only_where_the_files_do_not_choose_it(
 def test_a_loop_of_links_in_a_nested_repository_stops_nothing(
     entry: str, derived: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A path through a link to itself: ``Path.resolve`` raises ``RuntimeError`` for it
-    before Python 3.13, which no other damage does. No link, one warning, which does not repeat the path."""
+    """A path through a link to itself leads nowhere: ``Path.resolve`` raises
+    ``RuntimeError`` for it before Python 3.13, which no other damage does. A ``.git``
+    file with such a path is one all the same: no link, one warning, which does not
+    repeat the path. A ``.git`` directory whose common directory it is, is no git
+    directory, and the files are the outer repository's."""
     fw = tmp_path / "fw"
     docs = _projects(fw)
     top, _lib = _with_clone(fw).files
@@ -1402,11 +1406,32 @@ def test_a_loop_of_links_in_a_nested_repository_stops_nothing(
 
     content, warnings = _analyse(docs, tmp_path / "out", monkeypatch, derived=derived)
 
-    link = top.derived if derived else top.pattern
-    assert _records(content["code"]) == {"top": _line(link, ONE_LINE), "lib": None}
-    assert len(warnings) == 1, warnings
-    # the path is a git file's text
-    assert str(Path("loop", "x")) not in warnings[0]
+    links = _records(content["code"])
+    assert links["top"] == _line(top.pattern, ONE_LINE)
+    if entry == "gitfile":
+        assert links["lib"] is None
+        assert len(warnings) == 1, warnings
+        assert str(Path("loop", "x")) not in warnings[0]
+    else:
+        outer = {"commit": top.source[2], "line": ONE_LINE}
+        assert links["lib"] == PATTERN.format(path="vendor/lib/src/lib.c", **outer)
+        assert warnings == []
+
+
+def test_a_common_directory_that_may_not_be_looked_at_is_not_named(
+    tmp_path: Path,
+) -> None:
+    """The path is a git file's text, and nobody can tell what exists there."""
+    config = tmp_path / "PASSWORD=hunter2" / "config"
+    missing = utils.GitMissing(f"{config} cannot be read", "git_config", str(config))
+    missing.__cause__ = PermissionError(13, "Permission denied", str(config))
+
+    problem = utils._nested_problem(tmp_path, missing, "")
+
+    git = tmp_path / ".git"
+    assert problem == utils.GitProblem(
+        f"what {git} leads to cannot be read (Permission denied)", "git_config"
+    )
 
 
 def test_the_texts_show_a_name_that_does_not_decode(tmp_path: Path) -> None:
@@ -1530,6 +1555,10 @@ def test_nested_work_tree_stops_at_the_nearest_one_below_the_source_directory(
 _GIT_DIRECTORIES: dict[str, tuple[dict[str, str | Path | None], bool]] = {
     "a-branch": ({"HEAD": "ref: refs/heads/main\n"}, True),
     "a-branch-without-a-space": ({"HEAD": "ref:refs/heads/main\n"}, True),
+    "a-branch-after-a-tab": ({"HEAD": "ref:\trefs/heads/main\n"}, True),
+    "a-branch-after-a-line-end": ({"HEAD": "ref:\r\n refs/heads/main\n"}, True),
+    "a-branch-after-a-vertical-tab": ({"HEAD": "ref:\vrefs/heads/main\n"}, False),
+    "a-branch-after-a-form-feed": ({"HEAD": "ref:\frefs/heads/main\n"}, False),
     "a-commit": ({"HEAD": f"{_SHA}\n"}, True),
     "a-sha-256-commit": ({"HEAD": f"{'0123456789abcdef' * 4}\n"}, True),
     "41-digits": ({"HEAD": f"{_SHA}0\n"}, True),
@@ -1538,9 +1567,11 @@ _GIT_DIRECTORIES: dict[str, tuple[dict[str, str | Path | None], bool]] = {
     "garbage": ({"HEAD": "garbage\n"}, False),
     "an-empty-head": ({"HEAD": ""}, False),
     "a-name-outside-refs": ({"HEAD": "ref: foo\n"}, False),
+    "a-name-that-begins-as-refs": ({"HEAD": "ref: refsx\n"}, False),
     "no-head": ({}, False),
     "a-directory-for-a-head": ({"HEAD": None}, False),
     "a-link-to-an-unborn-branch": ({"HEAD": Path("refs", "heads", "main")}, True),
+    "a-link-to-itself": ({"HEAD": Path("HEAD")}, False),
     "a-link-to-another-file": ({"HEAD": Path("x"), "x": f"{_SHA}\n"}, False),
     "a-commondir": ({"HEAD": _SHA, "commondir": "../common\n"}, True),
     "a-commondir-to-nothing": ({"HEAD": _SHA, "commondir": "../gone\n"}, False),
@@ -1754,8 +1785,7 @@ def test_a_head_that_is_a_link_to_a_branch_without_a_commit(tmp_path: Path) -> N
 
 def test_a_linked_git_entry_counts_by_what_it_points_at(tmp_path: Path) -> None:
     """``.git`` may be a link: to a git directory, the root of a work tree; to nothing,
-    no entry, as git reads it; to itself, an entry that cannot be read, and that ends
-    the search."""
+    or to itself, no entry, as git reads it."""
     _git_directory(tmp_path / "gitdir")
     for name in ("linked", "nothing", "loop"):
         (tmp_path / name).mkdir()
@@ -1768,7 +1798,96 @@ def test_a_linked_git_entry_counts_by_what_it_points_at(tmp_path: Path) -> None:
 
     assert root("linked") == tmp_path / "linked"
     assert root("nothing") is None
-    assert root("loop") == tmp_path / "loop"
+    assert root("loop") is None
+
+
+@pytest.mark.parametrize("name", ["objects", "refs"])
+def test_a_part_of_a_git_directory_that_is_a_link_to_itself_is_not_there(
+    name: str, tmp_path: Path
+) -> None:
+    """It leads nowhere whoever runs git, and git walks past the directory."""
+    _git(tmp_path, "init", "--quiet")
+    nested = tmp_path / "nested"
+    part = _git_directory(nested / ".git") / name
+    part.rmdir()
+    _symlink(part, Path(name))
+
+    assert utils.nested_work_tree(nested, tmp_path, {}) is None
+    assert _toplevel(nested) == tmp_path.resolve()
+
+
+def _windows_error(winerror: int, number: int) -> OSError:
+    """What Windows raises: an ``errno`` that says little, and its own number."""
+    error = OSError(number, "The system's words")
+    error.winerror = winerror  # ty: ignore[unresolved-attribute]
+    return error
+
+
+@pytest.mark.parametrize("part", ["", "HEAD", "objects", "refs"])
+@pytest.mark.parametrize(
+    ("error", "there"),
+    [
+        (OSError(errno.ELOOP, "a loop"), False),
+        (OSError(errno.ENAMETOOLONG, "a long name"), False),
+        (_windows_error(1921, errno.EINVAL), False),
+        (_windows_error(123, errno.EINVAL), False),
+        (_windows_error(5, errno.EACCES), True),
+        (OSError(errno.EINVAL, "something else"), True),
+        (OSError(errno.EIO, "a broken disk"), True),
+    ],
+    ids=[
+        "loop",
+        "long-name",
+        "windows-loop",
+        "windows-name",
+        "windows-denied",
+        "invalid",
+        "broken",
+    ],
+)
+def test_what_cannot_be_looked_at_is_there_unless_nothing_can_be(
+    error: OSError,
+    there: bool,
+    part: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A loop of links and a name no file system takes are nowhere, as absence is; any
+    other failure leaves open what is there, and the search ends. The errors are
+    Windows' too, on every platform."""
+    nested = tmp_path / "nested"
+    path = _git_directory(nested / ".git") / part
+    for name in ("stat", "lstat"):
+        real = getattr(os, name)
+
+        def fail(asked: Any, *args: Any, _real: Any = real, **kwargs: Any) -> Any:
+            if asked == path:
+                raise error
+            return _real(asked, *args, **kwargs)
+
+        monkeypatch.setattr(os, name, fail)
+
+    found = utils.nested_work_tree(nested, tmp_path, {})
+
+    assert found == (nested if there else None)
+
+
+@pytest.mark.parametrize(
+    ("target", "in_refs"), [("refs\\heads\\main", True), ("refsx\\main", False)]
+)
+def test_a_head_that_is_a_link_is_read_with_windows_separators(
+    target: str, in_refs: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows gives the target of a link with its own separators, whatever it was
+    written with: read as ``refs/...`` all the same, so that the files of the nested
+    repository are not taken for the outer one's."""
+    head = tmp_path / "HEAD"
+    _symlink(head, Path("refs", "heads", "main"))
+    with monkeypatch.context() as windows:
+        windows.setattr(os, "readlink", lambda _path: target)
+        windows.setattr(os, "sep", "\\")
+        found = utils._names_a_ref_or_a_commit(head)
+    assert found is in_refs
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="no FIFO in the file system")

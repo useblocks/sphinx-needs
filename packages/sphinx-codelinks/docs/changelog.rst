@@ -136,8 +136,8 @@ Fixes
 - 🐛 A traced file's remote link names the repository the file is in (:ref:`nested_repositories`). A file of a
   submodule, a nested clone or a linked work tree below ``src_dir`` was linked with the enclosing repository's commit
   and a path below it (``vendor/lib/src/lib.c``), which that commit does not hold, so the link was dead, and nothing
-  said so. **Is this breaking for you?** Only if a project traces such files with remote links on, or two projects
-  trace one file:
+  said so. **Is this breaking for you?** Only if a project traces such files with remote links on, two projects
+  trace one file, or a git file is a device:
 
   - ``remote_url_pattern`` links to the commits of the project's own repository, so the files of another repository or
     clone nested below ``src_dir`` now get no remote link from it, and the project one ``codelinks.nested_repository``
@@ -160,8 +160,13 @@ Fixes
     where both are the same text, and no local link where the other project gives a remote one. Under one root it still
     gets one, but of the first project by name that gives a remote link (else a local one), not of the first by name
     whatever it gives.
+  - A git file (``HEAD``, a ref, ``commondir``, ``config``) that is a pipe or a device is refused, not opened, in the
+    project's own repository too, where a pipe made the build hang. A ``config`` that is ``/dev/null``, as a sandbox
+    may mask it, is then a ``codelinks.git_config`` warning rather than ``codelinks.git_remote``; the links from a
+    pattern stay.
 
-  A project with no repository and no ``.git`` file below its ``src_dir``, whose files no second project traces, sees no change.
+  Any other project, with no repository, no ``.git`` file and no unreadable ``.git`` directory below its ``src_dir`` and
+  no second project that traces its files, sees no change.
   ``env_version`` is 29, so the first build after the upgrade reads every document again.
   (`#2735 <https://github.com/useblocks/sphinx-needs/issues/2735>`__)
 

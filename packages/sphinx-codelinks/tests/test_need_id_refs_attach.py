@@ -154,9 +154,9 @@ def test_reference_remote_url_path_is_posix_for_windows_paths() -> None:
     assert url == f"https://github.com/o/r/blob/{SHA}/src/deeper/refs.cpp#L3"
 
 
-def _attached(*refs: NeedIdRef) -> list[str] | None:
-    """What ``REQ_1`` gets from three projects: ``all`` and ``lib``, a repository nested
-    in the other's, and ``other``."""
+def _attach(*refs: NeedIdRef) -> tuple[list[str] | None, dict[str, int]]:
+    """What ``REQ_1`` gets from the projects ``all`` and ``all2``, of one root, ``lib``,
+    a repository nested in theirs, and ``other``; and how many each project gave."""
     roots = {
         "all": "/fw",
         "all2": "/fw",
@@ -165,8 +165,12 @@ def _attached(*refs: NeedIdRef) -> list[str] | None:
     }
     needs: dict[str, Any] = {"REQ_1": {"docname": "index", "code_url": None}}
     fields = dict.fromkeys(roots, CODE_URL)
-    attach_need_id_refs(refs, needs, fields=fields, roots=roots)
-    return needs["REQ_1"]["code_url"]
+    result = attach_need_id_refs(refs, needs, fields=fields, roots=roots)
+    return needs["REQ_1"]["code_url"], result.attached
+
+
+def _attached(*refs: NeedIdRef) -> list[str] | None:
+    return _attach(*refs)[0]
 
 
 _DEEP: dict[str, Any] = {"path": "vendor/lib/src/a.c", "project": "all"}
@@ -197,6 +201,15 @@ def test_one_file_under_two_roots_keeps_each_different_link() -> None:
         _ref("REQ_1", 3, remote_url=None, local_url="all", **_DEEP),
         _ref("REQ_1", 3, remote_url=None, local_url="lib", **_OWN),
     ) == ["lib", "all"]
+
+
+def test_a_reference_counts_as_attached_where_its_link_is_written() -> None:
+    """Not where its local link gives way, nor where its link is written already."""
+    remote = _ref("REQ_1", 3, remote_url="https://one", **_DEEP)
+    local = _ref("REQ_1", 3, remote_url=None, local_url="local", **_OWN)
+    assert _attach(remote, local) == (["https://one"], {"all": 1})
+    equal = _ref("REQ_1", 3, remote_url="https://one", **_OWN)
+    assert _attach(remote, equal) == (["https://one"], {"lib": 1})
 
 
 def test_the_entry_kept_of_two_equal_ones_is_the_first_in_order() -> None:
