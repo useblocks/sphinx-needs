@@ -18,7 +18,7 @@ runs before ``needextend`` is applied, so a user's ``needextend`` of the field w
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping, MutableMapping
+from collections.abc import Callable, Collection, Iterable, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -125,6 +125,9 @@ class AttachResult:
     """The number of references attached, per project."""
     unknown: list[NeedIdRef] = field(default_factory=list)
     """The references naming an id no need has."""
+    not_lists: set[tuple[str, str]] = field(default_factory=set)
+    """The ``(need type, field)`` pairs references were not written into: the field is no
+    list of strings on the needs of that type."""
     ignored_projects: set[str] = field(default_factory=set)
     """The projects of records this build does not attach references for."""
 
@@ -136,6 +139,7 @@ def attach_need_id_refs(
     fields: Mapping[str, Mapping[str, str]],
     roots: Mapping[str, str] | None = None,
     derived: Collection[str] = (),
+    holds_urls: Callable[[str, str], bool] | None = None,
 ) -> AttachResult:
     """Give each referenced need the URLs of its references.
 
@@ -158,7 +162,10 @@ def attach_need_id_refs(
     modified, and an unreferenced need is left alone. Nothing is written into a field in
     ``derived`` (the fields the schema derives: a user's declaration of the field with a
     ``derive`` rule), which a need refuses to have set: the need keeps what its rule
-    computes, and a reference to an unknown id is still reported.
+    computes, and a reference to an unknown id is still reported. Nor is anything
+    written where ``holds_urls(need type, field)`` is false (the field is no list of
+    strings on the needs of that type): the need keeps what it holds, the references do
+    not count as attached, and the pair is reported in ``not_lists``.
     """
     roots = roots or {}
     unique: dict[tuple[str, str, str, int, str], tuple[NeedIdRef, str]] = {}
@@ -195,6 +202,9 @@ def attach_need_id_refs(
         value = ref.remote_url or _local_value(ref.local_url, need.get("docname"))
         if value is None:
             continue
+        if holds_urls is not None and not holds_urls(need["type"], field_name):
+            result.not_lists.add((need["type"], field_name))
+            continue
         _need, urls = values.setdefault((ref.need_id, field_name), (need, []))
         urls.append(value)
         result.attached[ref.project] += 1
@@ -214,9 +224,21 @@ def attach_and_report(
     codelinks_config = CodeLinksConfig.from_sphinx(app.config)
     fields = need_id_refs_fields(codelinks_config)
     roots = project_roots(app.confdir, codelinks_config)
-    derived = SphinxNeedsData(app.env).get_schema().derived_names
+    schema = SphinxNeedsData(app.env).get_schema()
+
+    def holds_urls(need_type: str, field_name: str) -> bool:
+        """Whether the field is a list of strings, nullable or not, on ``need_type``."""
+        declared = schema.for_type(need_type).get_extra_field(field_name)
+        # only an array has an item type
+        return declared is not None and declared.item_type == "string"
+
     result = attach_need_id_refs(
-        refs, needs, fields=fields, roots=roots, derived=derived
+        refs,
+        needs,
+        fields=fields,
+        roots=roots,
+        derived=schema.derived_names,
+        holds_urls=holds_urls,
     )
 
     # one warning per located id, even when two fields cover one file
@@ -230,6 +252,15 @@ def attach_and_report(
             type="codelinks",
             subtype="need_id_ref",
             location=f"{ref.path}:{ref.lineno}",
+        )
+    # a declaration of the user's own; for one in the configured ``needs_fields`` or
+    # ``needs_extra_options``, config-inited has already warned with the cure
+    for need_type, field_name in sorted(result.not_lists):
+        logger.warning(
+            f"@need-ids references were not written into field {field_name!r} of the "
+            f"needs of type {need_type!r}: it is not a list of strings there",
+            type="codelinks",
+            subtype="config",
         )
     for project in sorted(result.ignored_projects):
         logger.warning(
