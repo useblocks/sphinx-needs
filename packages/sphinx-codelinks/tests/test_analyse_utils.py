@@ -3693,6 +3693,8 @@ def test_a_git_file_that_cannot_be_read_is_warned_once(
 
     assert (root, remote_url, commit) == (work_tree, None, None)
     _cannot_be_read(unreadable, subtype, seen)
+    # the system's words, as for any file it refuses to read
+    assert "Errno" in seen[0][0]
 
 
 def test_a_git_file_that_cannot_be_read_through_the_read_seam(

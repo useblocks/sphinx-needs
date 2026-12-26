@@ -1385,7 +1385,7 @@ def test_a_loop_of_links_in_a_nested_repository_stops_nothing(
     entry: str, derived: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A path through a link to itself: ``Path.resolve`` raises ``RuntimeError`` for it
-    before Python 3.13, which no other damage does. No link, one warning."""
+    before Python 3.13, which no other damage does. No link, one warning, which does not repeat the path."""
     fw = tmp_path / "fw"
     docs = _projects(fw)
     top, _lib = _with_clone(fw).files
@@ -1405,6 +1405,8 @@ def test_a_loop_of_links_in_a_nested_repository_stops_nothing(
     link = top.derived if derived else top.pattern
     assert _records(content["code"]) == {"top": _line(link, ONE_LINE), "lib": None}
     assert len(warnings) == 1, warnings
+    # the path is a git file's text
+    assert str(Path("loop", "x")) not in warnings[0]
 
 
 def test_the_texts_show_a_name_that_does_not_decode(tmp_path: Path) -> None:
@@ -1595,7 +1597,7 @@ def test_a_git_directory_holds_objects_and_refs(
     assert _toplevel(nested) == tmp_path.resolve()
 
 
-@pytest.mark.parametrize("path", [_LONG, "/" + _LONG, "x\0y"])
+@pytest.mark.parametrize("path", [_LONG, "/" + _LONG, "x\0y", "/x\0y"])
 def test_a_commondir_to_a_path_no_file_system_takes_leads_nowhere(
     path: str, tmp_path: Path
 ) -> None:
