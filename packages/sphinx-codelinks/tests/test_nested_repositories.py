@@ -1625,7 +1625,9 @@ def test_a_git_directory_holds_objects_and_refs(
             (git_dir / name).write_text("", encoding="utf-8")
 
     assert utils.nested_work_tree(nested, tmp_path, {}) is None
-    assert _toplevel(nested) == tmp_path.resolve()
+    if instead == "nothing" or sys.platform != "win32":
+        # git asks whether the two may be executed, which on Windows any file may
+        assert _toplevel(nested) == tmp_path.resolve()
 
 
 @pytest.mark.parametrize("path", [_LONG, "/" + _LONG, "x\0y", "/x\0y"])
@@ -1805,7 +1807,8 @@ def test_a_linked_git_entry_counts_by_what_it_points_at(tmp_path: Path) -> None:
 def test_a_part_of_a_git_directory_that_is_a_link_to_itself_is_not_there(
     name: str, tmp_path: Path
 ) -> None:
-    """It leads nowhere whoever runs git, and git walks past the directory."""
+    """It leads nowhere whoever runs git, and git walks past the directory (but on
+    Windows, where it asks only whether there is an entry of that name)."""
     _git(tmp_path, "init", "--quiet")
     nested = tmp_path / "nested"
     part = _git_directory(nested / ".git") / name
@@ -1813,7 +1816,8 @@ def test_a_part_of_a_git_directory_that_is_a_link_to_itself_is_not_there(
     _symlink(part, Path(name))
 
     assert utils.nested_work_tree(nested, tmp_path, {}) is None
-    assert _toplevel(nested) == tmp_path.resolve()
+    if sys.platform != "win32":
+        assert _toplevel(nested) == tmp_path.resolve()
 
 
 def _windows_error(winerror: int, number: int) -> OSError:
