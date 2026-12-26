@@ -274,11 +274,6 @@ class AnalyseWarning:
     sub_type: str
 
 
-#: what a project's git reading is kept by (``SourceAnalyse``'s ``git_states``): the
-#: project, its ``src_dir`` and its configured ``git_root``, all it depends on
-GitStateKey = tuple[str, Path, Path | None]
-
-
 @dataclass
 class BuiltinHeaderWarnings:
     """What the libclang engine has already warned about clang's builtin headers, and
@@ -370,14 +365,14 @@ class SourceAnalyse:
         name: str = "",
         builtin_header_warnings: BuiltinHeaderWarnings | None = None,
         unit_memo: "dict[UnitKey, UnitRecord] | None" = None,
-        git_states: "dict[GitStateKey, utils.GitState] | None" = None,
+        git_states: utils.GitStates | None = None,
         remote_url_pattern: str | None = None,
         derive_remote_url: bool = True,
     ) -> None:
         """
         :param remote_url_pattern: The project's ``remote_url_pattern``, where remote URLs
             are on: each record's ``remote_url`` is then the pattern filled in, as the
-            Sphinx build fills it (none without a git root or a commit).
+            Sphinx build fills it (:meth:`fill_pattern`).
         :param derive_remote_url: Without a pattern, whether ``remote_url`` is derived
             from the git remote's URL (:func:`~.utils.git_host`). The Sphinx build turns
             it off: it forms its links from the pattern alone and reads no record's
@@ -389,10 +384,10 @@ class SourceAnalyse:
             headers it includes, kept between analyses (the Sphinx environment keeps
             one), so that an entry whose files did not change is not parsed again; by
             default this analysis' own.
-        :param git_states: What each project's repository said, kept between analyses
-            (a Sphinx build keeps one per build), so that a project's repository is
-            read, and its git warning made, once however many analyses of it there
-            are; by default this analysis' own.
+        :param git_states: What each project's repository, and each one nested below a
+            ``src_dir``, said, kept between analyses (a Sphinx build keeps one per
+            build), so that a repository is read, and a project's git warning about it
+            made, once however many analyses there are; by default this analysis' own.
         """
         self.name = name
         self.analyse_config = analyse_config
@@ -407,10 +402,10 @@ class SourceAnalyse:
         # the configured git_root if given (already checked), else the nearest work
         # tree: read once per project and memo (#2708), each warning made once
         git_key = (name, analyse_config.src_dir, analyse_config.git_root)
-        memo = git_states if git_states is not None else {}
-        state = memo.get(git_key)
+        self._git_states = git_states if git_states is not None else utils.GitStates()
+        state = self._git_states.own.get(git_key)
         if state is None:
-            state = memo[git_key] = utils.read_git_state(
+            state = self._git_states.own[git_key] = utils.read_git_state(
                 name, analyse_config.src_dir, analyse_config.git_root
             )
         self.git_root: Path | None = state.root
@@ -2044,11 +2039,13 @@ class SourceAnalyse:
             if block.content_start is not None
             else None
         )
+        # where the file is, and at which commit: its own repository's (#2735)
+        repository = self.repository(filepath)
         source: dict[str, Any] = {
             "project": self.name,
-            "path": _relative_posix(filepath, self.project_path),
-            "root": "git" if self.git_root is not None else "src_dir",
-            "commit": self.git_commit_rev,
+            "path": _relative_posix(filepath, self._link_root(repository)),
+            "root": "git" if repository.root is not None else "src_dir",
+            "commit": repository.commit,
             "start": {"line": lineno, "col": block.open_col},
             "end": {"line": block.close_row + 1, "col": block.end_col},
             "content_start": content_start,
@@ -2211,44 +2208,119 @@ class SourceAnalyse:
         with output_path.open("w") as f:
             json.dump(to_dump, f)
 
+    # @A link names the repository its file is in, IMPL_LNK_2, impl, [FE_LNK]
+    def repository(self, filepath: Path) -> utils.GitState | utils.NestedRepository:
+        """The repository ``filepath`` is in: the ONE place it is decided (#2735).
+
+        A file in a work tree nested below ``src_dir`` -- a submodule, a nested clone, a
+        linked work tree -- is in that one's, a configured ``git_root`` or not; any other
+        file in the project's own. Reading a nested one never warns: leaving out a link
+        does (:meth:`fill_pattern`, :meth:`remote_url`).
+
+        It says what a LINK holds, and a record's ``source``. The files are still the
+        project's: a warning's location, a reference's ``path`` and what counts as a
+        project file are relative to :attr:`git_root`, or ``src_dir``.
+        """
+        # absolute for a direct caller, whose paths may be relative: a build and the
+        # CLI resolve both
+        nested = self._git_states.nested_repository(
+            filepath.absolute().parent, self.analyse_config.src_dir.absolute()
+        )
+        if nested is not None:
+            return nested
+        return utils.GitState(self.git_root, self.git_remote_url, self.git_commit_rev)
+
+    def fill_pattern(self, pattern: str, filepath: Path, line: int | str) -> str | None:
+        """``pattern``, the project's, filled in for one line of ``filepath``: the ONE
+        place that is done, for a build's links and ``codelinks analyse``'s.
+
+        The commit and the path are those of the file's :meth:`repository`. ``None``
+        without a git root or a commit, and for a file of another repository than the
+        project's, nested below ``src_dir``: the pattern names the project's (a linked
+        work tree of the project's own repository is no other). Each such nested
+        repository is one warning per project, with the reason.
+        """
+        if self.git_root is None:
+            # the pattern's repository is not known: warned about once already
+            return None
+        repository = self.repository(filepath)
+        if isinstance(repository, utils.NestedRepository):
+            # the failure first: a git directory that cannot be read does not say
+            # which repository it is of
+            if repository.problem is not None:
+                self._leave_out(repository.root, repository.problem)
+                return None
+            if not self._git_states.same_repository(repository.root, self.git_root):
+                self._git_states.report(
+                    self.name,
+                    repository.root,
+                    utils.another_repository(repository.root),
+                )
+                return None
+        if repository.commit is None:
+            return None
+        return utils.fill_remote_url(
+            pattern,
+            repository.commit,
+            filepath.absolute().relative_to(self._link_root(repository)),
+            line,
+        )
+
+    def _leave_out(self, root: Path, problem: utils.GitProblem) -> None:
+        """Warn, once per project, that the nested repository at ``root`` gives no
+        commit, or no remote URL a link is derived from."""
+        self._git_states.report(self.name, root, utils.nested_failure(root, problem))
+
+    def _link_root(self, repository: utils.GitState | utils.NestedRepository) -> Path:
+        """What a link's path is relative to: the root of the file's repository (the
+        source directory, outside any)."""
+        if isinstance(repository, utils.NestedRepository):
+            return repository.root
+        return self.project_path
+
     def remote_url(self, filepath: Path, lineno: int) -> str | None:
         """The ``remote_url`` of a record at ``lineno`` of ``filepath``.
 
-        The project's ``remote_url_pattern`` filled in, when one is given (none without a
-        git root or a commit, as the Sphinx build forms none); else, when the derivation
-        is on, a link derived from the git remote's URL for a host
-        :func:`~.utils.git_host` recognises, and ``None`` for any other host, which is
-        warned about ONCE per analysis (``codelinks.git_host``). Without a commit there
-        is no link either way (``None``).
+        The project's ``remote_url_pattern`` filled in (:meth:`fill_pattern`), when one
+        is given; else, when the derivation is on, a link derived from the remote URL of
+        the file's own :meth:`repository` for a host :func:`~.utils.git_host`
+        recognises, and ``None`` for any other host. The project's own is then warned
+        about ONCE per analysis (``codelinks.git_host``). Without a commit there is no
+        link either way (``None``); a nested repository that gives no commit, or no
+        remote URL a link is derived from, is one warning per project.
         """
         if self.remote_url_pattern is not None:
-            if self.git_root is None or self.git_commit_rev is None:
-                return None
-            return utils.fill_remote_url(
-                self.remote_url_pattern,
-                self.git_commit_rev,
-                filepath.absolute().relative_to(self.project_path),
-                lineno,
-            )
-        if not self.derive_remote_url or not self.git_remote_url:
+            return self.fill_pattern(self.remote_url_pattern, filepath, lineno)
+        if not self.derive_remote_url:
             return None
-        if not self.git_commit_rev:
+        repository = self.repository(filepath)
+        if isinstance(repository, utils.NestedRepository):
+            found = repository.problem or self._git_states.nested_remote_url(
+                repository.root
+            )
+            if isinstance(found, utils.GitProblem):
+                self._leave_out(repository.root, found)
+                return None
+            git_url: str | None = found
+        else:
+            git_url = repository.remote_url
+        if not git_url or not repository.commit:
             # no commit, no link -- and never the remote URL itself, which can carry a
             # credential (``https://oauth2:<token>@host/...``)
             return None
-        if not self._derives_link(self.git_remote_url):
+        if isinstance(repository, utils.GitState) and not self._derives_link(git_url):
             return None
         return utils.form_https_url(
-            self.git_remote_url,
-            self.git_commit_rev,
-            self.project_path,
+            git_url,
+            repository.commit,
+            self._link_root(repository),
             filepath,
             lineno,
         )
 
     def _derives_link(self, git_url: str) -> bool:
-        """Whether a link is derived from ``git_url``; decided, and an unsupported host
-        warned about, once per analysis."""
+        """Whether a link is derived from ``git_url``, the project's own remote; decided,
+        and an unsupported host warned about, once per analysis."""
         if self._derived_host is None or self._derived_host[0] != git_url:
             host = utils.git_host(git_url)
             if host.template is None:
