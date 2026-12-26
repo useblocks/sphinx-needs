@@ -231,6 +231,24 @@ def _is_json_default(value: Any, default: Any, /) -> bool:
     return True
 
 
+def _version_text(version: object, /) -> str:
+    """The project's ``version`` as ``needs.json`` states it: always text.
+
+    Sphinx keeps a ``version`` that ``conf.py`` sets to something else, such as ``1.0``,
+    and only warns about its type, but the file names a version by text: in
+    ``current_version`` (which a reader refuses when it is not text) and as the key of
+    the version, which JSON writes as text anyway. Text is kept as it is; ``None`` is
+    ``""``, as an unset ``version`` is; anything else is ``str(version)``, the text JSON
+    gives a number as a key. Every place the writers name the version calls this, and
+    so does each :class:`NeedsList` method that takes a version from its caller.
+    """
+    if isinstance(version, str):
+        return version
+    if version is None:
+        return ""
+    return str(version)
+
+
 class NeedsList:
     def __init__(
         self,
@@ -243,7 +261,7 @@ class NeedsList:
         self.needs_config = NeedsSphinxConfig(self.config)
         self.outdir = outdir
         self.confdir = confdir
-        self.current_version = self.config.version
+        self.current_version = _version_text(self.config.version)
         self.project = self.config.project
         self.needs_list: NeedsJsonType = {
             "project": self.project,
@@ -279,6 +297,8 @@ class NeedsList:
     def update_or_add_version(self, version: str) -> None:
         from sphinx_needs import __version__
 
+        # a caller may hand over the project's `version` as conf.py set it
+        version = _version_text(version)
         if version not in self.needs_list["versions"]:
             self.needs_list["versions"][version] = {
                 "needs_amount": 0,
@@ -302,6 +322,7 @@ class NeedsList:
             self.needs_list["versions"][version]["created"] = datetime.now().isoformat()
 
     def add_need(self, version: str, need_info: NeedItem) -> None:
+        version = _version_text(version)
         self.update_or_add_version(version)
         writable_needs = {
             key: value
@@ -329,6 +350,7 @@ class NeedsList:
         )
 
     def wipe_version(self, version: str) -> None:
+        version = _version_text(version)
         if version in self.needs_list["versions"]:
             del self.needs_list["versions"][version]
 

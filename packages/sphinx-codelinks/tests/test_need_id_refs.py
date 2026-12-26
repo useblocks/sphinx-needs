@@ -125,6 +125,23 @@ def _warning(location: str, message: str) -> str:
 
 DANGLING = _warning("src/refs.cpp:5", "@need-ids reference to unknown need 'NOSUCH_ID'")
 
+_CONFIG_SUFFIX = " [codelinks.config]" if _SHOWS_WARNING_TYPES else ""
+
+CURE = (
+    "WARNING: codelinks registers 'code_url' for @need-ids references; remove the "
+    "needs_fields declaration of it, or set ref_url_field (or the marker table's "
+    f"field){_CONFIG_SUFFIX}"
+)
+"""What a user's own declaration of the references field gets, whatever its type."""
+
+
+def _not_written(need_type: str) -> str:
+    """The warning for the needs of a type whose field holds no list of strings."""
+    return (
+        "WARNING: @need-ids references were not written into field 'code_url' of the "
+        f"needs of type {need_type!r}: it is not a list of strings there{_CONFIG_SUFFIX}"
+    )
+
 
 def test_references_attach_to_needs_in_any_document(
     tmp_path: Path, make_app: _MakeApp
@@ -645,25 +662,133 @@ def test_records_of_an_unconfigured_project_warn_once(
 
 
 @pytest.mark.parametrize(
-    "declaration",
-    ['needs_fields = {"code_url": {}}', 'needs_extra_options = ["code_url"]'],
-    ids=["needs_fields", "needs_extra_options"],
+    ("declaration", "unset"),
+    [
+        pytest.param('needs_fields = {"code_url": {}}', None, id="needs_fields"),
+        pytest.param(
+            'needs_extra_options = ["code_url"]', "", id="needs_extra_options"
+        ),
+    ],
 )
 def test_a_user_declaration_of_the_field_names_the_cure(
-    tmp_path: Path, make_app: _MakeApp, declaration: str
+    tmp_path: Path, make_app: _MakeApp, declaration: str, unset: str | None
 ) -> None:
     """A ``needs_fields`` (or ``needs_extra_options``) entry for the references field
     (the ``write rst`` route's habit) warns with the cause and the cure, beside
-    Sphinx-Needs' own duplicate."""
+    Sphinx-Needs' own duplicate. The declaration is a string field: no list is written
+    into it, one warning says so, and the needs pass the schema validation (#2730)."""
     _project(tmp_path, append={"docs/conf.py": declaration + "\n"})
     app = _build(tmp_path, make_app)
 
-    suffix = " [codelinks.config]" if _SHOWS_WARNING_TYPES else ""
-    assert (
-        "WARNING: codelinks registers 'code_url' for @need-ids references; remove the "
-        "needs_fields declaration of it, or set ref_url_field (or the marker table's "
-        f"field){suffix}"
-    ) in build_warnings(app)
+    warnings = build_warnings(app)
+    assert [text for text in warnings if "@need-ids reference" in text] == [
+        CURE,
+        DANGLING,
+        _not_written("req"),
+    ]
+    assert not [text for text in warnings if "schema violations" in text]
+    # every need as SPEC_001, which nothing references
+    assert _refs(app) == dict.fromkeys(
+        ("REQ_001", "REQ_002", "REQ_003", "SPEC_001"), unset
+    )
+    assert "codelinks [src]: 0 references attached, 1 unknown" in app._status.getvalue()
+
+
+def test_a_field_that_is_no_list_is_reported_once_per_need_type(
+    tmp_path: Path, make_app: _MakeApp
+) -> None:
+    """Needs of two types, five references, two projects naming the field: one warning
+    per need type. A value the need's own directive wrote stays, no need is marked as
+    modified, and a need no reference names is as it was (#2730)."""
+    _project(
+        tmp_path,
+        toml_extra=(
+            "\n[codelinks.projects.two]\n"
+            'remote_url_pattern = "https://example.com/{commit}/{path}#L{line}"\n'
+            "[codelinks.projects.two.source_discover]\n"
+            'src_dir = "../src2"\n'
+            'comment_type = "cpp"\n'
+        ),
+        files={"src2/more.cpp": "// @need-ids: SPEC_002, REQ_004\nvoid more() {}\n"},
+        append={
+            "docs/conf.py": 'needs_fields = {"code_url": {"nullable": True}}\n',
+            "docs/later.rst": (
+                "\n.. spec:: Referenced by the other project\n   :id: SPEC_002\n"
+                "\n.. req:: With a value of its own\n   :id: REQ_004\n"
+                "   :code_url: written by hand\n"
+                "\n.. src-trace::\n   :project: two\n"
+            ),
+        },
+    )
+    app = _build(tmp_path, make_app)
+
+    assert [text for text in build_warnings(app) if "not written" in text] == [
+        _not_written("req"),
+        _not_written("spec"),
+    ]
+    assert _refs(app) == {
+        "REQ_001": None,
+        "REQ_002": None,
+        "REQ_003": None,
+        "REQ_004": "written by hand",
+        "SPEC_001": None,
+        "SPEC_002": None,
+    }
+    assert not any(need["is_modified"] for need in _json(app)["needs"].values())
+
+
+@pytest.mark.parametrize(
+    ("declaration", "written"),
+    [
+        pytest.param(
+            {"schema": {"type": "array", "items": {"type": "integer"}}},
+            False,
+            id="array-of-integers",
+        ),
+        pytest.param(
+            {
+                "schema": {"type": "array", "items": {"type": "string"}},
+                "nullable": True,
+            },
+            True,
+            id="nullable-array-of-strings",
+        ),
+        pytest.param(
+            {
+                "schema": {"type": "array", "items": {"type": "string"}},
+                "nullable": False,
+                "default": [],
+            },
+            True,
+            id="array-of-strings",
+        ),
+    ],
+)
+def test_references_are_written_into_a_declared_list_of_strings_only(
+    tmp_path: Path, make_app: _MakeApp, declaration: dict[str, Any], written: bool
+) -> None:
+    """A user's own declaration of the field as a list of strings, nullable or not, holds
+    the references as the extension's does; a list of anything else holds none (#2730)."""
+    commit = _project(
+        tmp_path,
+        append={"docs/conf.py": f"needs_fields = { ({'code_url': declaration})!r}\n"},
+    )
+    app = _build(tmp_path, make_app)
+
+    warnings = build_warnings(app)
+    assert not [text for text in warnings if "schema violations" in text]
+    assert [text for text in warnings if "@need-ids reference" in text] == [
+        CURE,
+        DANGLING,
+        *([] if written else [_not_written("req")]),
+    ]
+    refs = _refs(app)
+    if written:
+        assert refs["REQ_001"] == [_url(commit, 1), _url(commit, 3)]
+        assert refs["REQ_002"] == [_url(commit, 3)]
+    else:
+        assert not refs["REQ_001"]
+        assert not refs["REQ_002"]
 
 
 def test_a_user_derive_of_the_field_is_left_to_its_rule(
@@ -680,14 +805,11 @@ def test_a_user_derive_of_the_field_is_left_to_its_rule(
     _project(tmp_path, append={"docs/conf.py": declaration})
     app = _build(tmp_path, make_app)
 
-    codelinks = " [codelinks.config]" if _SHOWS_WARNING_TYPES else ""
     # sphinx-needs names the type itself below Sphinx 8
     needs = " [needs.config]"
     assert sorted(build_warnings(app)) == sorted(
         [
-            "WARNING: codelinks registers 'code_url' for @need-ids references; remove "
-            "the needs_fields declaration of it, or set ref_url_field (or the marker "
-            f"table's field){codelinks}",
+            CURE,
             "WARNING: Duplicate need field 'code_url', registered via "
             "add_field('Code references (@need-ids markers)') and "
             f"needs_fields('Added by needs_fields config').{needs}",

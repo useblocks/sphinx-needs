@@ -105,6 +105,110 @@ def test_projects_without_a_field_are_ignored() -> None:
     assert result.unknown == []
 
 
+def test_a_field_is_judged_on_the_type_of_the_need() -> None:
+    """A field that is a list of strings on one need type and not on another is written
+    on the first alone. What it held on the other stays, its references do not count as
+    attached, the pair is reported once, and an unknown id still is (#2730)."""
+    needs = {
+        "REQ_1": {"type": "req", "docname": "index", "code_url": None},
+        "SPEC_1": {"type": "spec", "docname": "index", "code_url": "by hand"},
+        "SPEC_2": {"type": "spec", "docname": "index", "code_url": None},
+        "SPEC_3": {"type": "spec", "docname": "index", "code_url": None},
+    }
+    result = attach_need_id_refs(
+        [
+            _ref("SPEC_1", 1),
+            _ref("REQ_1", 2),
+            _ref("SPEC_1", 3, project="two"),
+            _ref("SPEC_2", 4),
+            _ref("NOSUCH", 5),
+        ],
+        needs,
+        fields={"src": CODE_URL, "two": CODE_URL},
+        holds_urls=lambda need_type, _field: need_type == "req",
+    )
+    assert {need_id: need["code_url"] for need_id, need in needs.items()} == {
+        "REQ_1": [f"https://example.com/blob/{SHA}/src/refs.cpp#L2"],
+        "SPEC_1": "by hand",
+        "SPEC_2": None,
+        "SPEC_3": None,
+    }
+    assert result.attached == {"src": 1}
+    assert result.not_lists == {("spec", "code_url")}
+    assert [ref.need_id for ref in result.unknown] == ["NOSUCH"]
+
+
+def test_a_field_is_judged_on_its_own_name() -> None:
+    """Two fields of one need, one of them a list of strings: only that one is written."""
+    needs = {
+        "REQ_1": {"type": "req", "docname": "i", "code_url": None, "test_url": None}
+    }
+    result = attach_need_id_refs(
+        [_ref("REQ_1", 1), _ref("REQ_1", 2, marker="@verifies")],
+        needs,
+        fields={"src": {**CODE_URL, "@verifies": "test_url"}},
+        holds_urls=lambda _type, field: field == "test_url",
+    )
+    assert needs["REQ_1"]["code_url"] is None
+    assert needs["REQ_1"]["test_url"] == [
+        f"https://example.com/blob/{SHA}/src/refs.cpp#L2"
+    ]
+    assert result.attached == {"src": 1}
+    assert result.not_lists == {("req", "code_url")}
+
+
+def test_a_need_type_whose_needs_all_hold_a_value_is_reported() -> None:
+    """The report is about the field, not about what the need holds: a type whose only
+    referenced need has a value of its own lost its references too (#2730)."""
+    needs = {"REQ_1": {"type": "req", "docname": "index", "code_url": "by hand"}}
+    result = attach_need_id_refs(
+        [_ref("REQ_1", 1)],
+        needs,
+        fields={"src": CODE_URL},
+        holds_urls=lambda _type, _field: False,
+    )
+    assert needs["REQ_1"]["code_url"] == "by hand"
+    assert result.attached == {}
+    assert result.not_lists == {("req", "code_url")}
+
+
+def test_two_fields_of_one_need_type_are_reported_each() -> None:
+    """Two fields of one need type, neither a list of strings: both are reported."""
+    needs = {
+        "REQ_1": {"type": "req", "docname": "i", "code_url": None, "test_url": None}
+    }
+    result = attach_need_id_refs(
+        [_ref("REQ_1", 1), _ref("REQ_1", 2, marker="@verifies")],
+        needs,
+        fields={"src": {**CODE_URL, "@verifies": "test_url"}},
+        holds_urls=lambda _type, _field: False,
+    )
+    assert needs["REQ_1"]["code_url"] is None
+    assert needs["REQ_1"]["test_url"] is None
+    assert result.attached == {}
+    assert result.not_lists == {("req", "code_url"), ("req", "test_url")}
+
+
+def test_a_field_nothing_would_be_written_into_is_not_reported() -> None:
+    """Nothing is reported as left out where nothing would have been written: a derived
+    field (its own rule), and a reference with no URL at all."""
+    needs = {"REQ_1": {"type": "req", "docname": "index", "code_url": None}}
+    for ref, derived in [
+        (_ref("REQ_1", 1), {"code_url"}),
+        (_ref("REQ_1", 1, remote_url=None), set()),
+    ]:
+        result = attach_need_id_refs(
+            [ref],
+            needs,
+            fields={"src": CODE_URL},
+            derived=derived,
+            holds_urls=lambda _type, _field: False,
+        )
+        assert needs["REQ_1"]["code_url"] is None
+        assert result.attached == {}
+        assert result.not_lists == set()
+
+
 def test_local_url_is_relative_to_the_needs_document() -> None:
     """Without a remote URL the local one is used, relative to the document the need
     is in -- as ``local-url`` is relative to the document of the need it is on."""
@@ -210,6 +314,31 @@ def test_a_reference_counts_as_attached_where_its_link_is_written() -> None:
     assert _attach(remote, local) == (["https://one"], {"all": 1})
     equal = _ref("REQ_1", 3, remote_url="https://one", **_OWN)
     assert _attach(remote, equal) == (["https://one"], {"lib": 1})
+
+
+@pytest.mark.parametrize("local", [False, True], ids=["two-remote", "remote-and-local"])
+def test_a_field_that_is_no_list_is_reported_whatever_link_is_left_out(
+    local: bool,
+) -> None:
+    """The report is about the field: it comes once for the two links of a file two
+    projects trace, one of which would be left out for the other, and neither counts."""
+    refs = [
+        _ref("REQ_1", 3, remote_url="https://one", **_DEEP),
+        _ref("REQ_1", 3, remote_url=None, local_url="local", **_OWN)
+        if local
+        else _ref("REQ_1", 3, remote_url="https://one", **_OWN),
+    ]
+    needs = {"REQ_1": {"type": "req", "docname": "index", "code_url": "by hand"}}
+    result = attach_need_id_refs(
+        refs,
+        needs,
+        fields=dict.fromkeys(("all", "lib"), CODE_URL),
+        roots={"all": "/fw", "lib": "/fw/vendor/lib"},
+        holds_urls=lambda _type, _field: False,
+    )
+    assert needs["REQ_1"]["code_url"] == "by hand"
+    assert result.attached == {}
+    assert result.not_lists == {("req", "code_url")}
 
 
 def test_the_entry_kept_of_two_equal_ones_is_the_first_in_order() -> None:
