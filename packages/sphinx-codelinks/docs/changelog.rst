@@ -139,12 +139,13 @@ Fixes
   said so. **Is this breaking for you?** Only if a project traces such files with remote links on, or two projects
   trace one file:
 
-  - ``remote_url_pattern`` names the project's own repository, so the files of another repository nested below
-    ``src_dir`` now get no remote link from it, and the project one ``codelinks.nested_repository`` warning per nested
-    repository, which fails a ``-W`` build. Trace the nested repository as a project of its own, with its own pattern,
-    and ``exclude`` it from the first, or add the code to ``suppress_warnings``. With local URLs on, the references in
-    these files fall back to the local link. Where the enclosing repository itself tracks the files (a ``.git`` made
-    over them later), their old link worked, and it is gone too.
+  - ``remote_url_pattern`` links to the commits of the project's own repository, so the files of another repository or
+    clone nested below ``src_dir`` now get no remote link from it, and the project one ``codelinks.nested_repository``
+    warning per nested repository, which fails a ``-W`` build. Trace the nested repository as a project of its own,
+    with its own pattern, and ``exclude`` it from the first, or add the code to ``suppress_warnings``. With local URLs
+    on, the references in these files fall back to the local link. Where the enclosing repository itself tracks the
+    files (somebody ran ``git init`` over them), their old link worked, and it is gone too. A ``.git`` directory that
+    git does not take for a git directory, an empty one for example, is no repository, and changes nothing.
   - The files of a linked work tree of the project's own repository are linked with that work tree's commit and their
     path in it.
   - Where ``codelinks analyse`` derives the link from the remote, it is the nested repository's own ``origin``, commit
@@ -155,13 +156,12 @@ Fixes
     warning naming it and the reason (``codelinks.git_head``, ``codelinks.git_ref``), which suppressing
     ``codelinks.nested_repository`` does not silence.
   - A configured :ref:`git_root` still says which repository ``src_dir`` is in, and no longer covers one nested below.
-  - Two projects that trace one file attach its reference once, whatever their roots, with the first remote link by
-    project name, else the first local one, a nested repository or not. Two roots gave two entries, and under one root
-    the first project's entry counted even where it held no remote link. A ``git_root`` set to an enclosing repository
-    gives its project a link that can come first and hide the other project's: remove it, and give that project the
-    pattern of the repository its ``src_dir`` is in.
+  - Where two projects under different roots trace one file, a reference still gets the link of each, but one entry
+    where both are the same text, and no local link where the other project gives a remote one. Under one root it still
+    gets one, but of the first project by name that gives a remote link (else a local one), not of the first by name
+    whatever it gives.
 
-  A project with no repository nested below its ``src_dir``, whose files no second project traces, sees no change.
+  A project with no repository and no ``.git`` file below its ``src_dir``, whose files no second project traces, sees no change.
   ``env_version`` is 29, so the first build after the upgrade reads every document again.
   (`#2735 <https://github.com/useblocks/sphinx-needs/issues/2735>`__)
 

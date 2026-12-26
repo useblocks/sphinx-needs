@@ -217,7 +217,7 @@ project's records with ``remote_url`` ``null``.
    [codelinks.projects.my_project]
    remote_url_pattern = "https://github.com/user/repo/blob/{commit}/{path}#L{line}"
 
-The pattern names one repository, the one the project's ``src_dir`` is in. A file of another repository nested below
+The pattern links to one repository, the one the project's ``src_dir`` is in. A file of another repository nested below
 ``src_dir``, such as a submodule, gets no remote link from it, with one ``codelinks.nested_repository`` warning:
 :ref:`nested_repositories` says how to link it.
 
@@ -743,31 +743,41 @@ Repositories nested below ``src_dir``
 A git submodule, a clone placed inside the checkout, or a linked work tree (``git worktree add``) below ``src_dir`` is a
 repository of its own, with its own commit. The remote link of a traced file names the repository the file is in:
 
-- **Which repository that is.** The nearest directory at or above the file's own that holds a ``.git`` directory or a
-  ``.git`` file, so in a submodule of a submodule the inner one. A file reached through a symbolic link is where the
-  link points. :ref:`git_root <git_root>` says which repository ``src_dir`` itself is in, and changes nothing for one
-  nested below it.
-- **A link from** :ref:`remote_url_pattern <remote_url_pattern>`. The pattern names one repository, the project's own. A
-  file of another repository nested below ``src_dir`` gets no remote link from it: its needs have no remote URL, its
-  references fall back to the local URL when :ref:`set_local_url` is on (unless ``local_url_field`` shares the remote
-  field's name), and ``codelinks analyse`` writes ``null``. A linked work tree of the project's own repository is no
-  other repository: its files are linked, with the work tree's commit and their path in it.
+- **Which repository that is.** The nearest directory at or above the file's own, below ``src_dir``, that git takes for
+  the root of one, so in a submodule of a submodule the inner one. It holds a ``.git`` file, or a ``.git`` directory that
+  passes git's own test: a ``HEAD`` that names a ref (``refs/...``) or a commit, and the directories ``objects`` and
+  ``refs``, looked for in the common directory where a ``commondir`` file names one. Any other ``.git`` directory, an
+  empty one for example, is walked past, as git does, and the files keep the links of the repository around it. A part
+  that is there and cannot be looked at or read counts as there, since git may accept it when another user runs it. A
+  file reached through a symbolic link is where the link points. :ref:`git_root <git_root>` says which repository
+  ``src_dir`` itself is in, and changes nothing for one nested below it. The search for that one, at ``src_dir`` and
+  above, differs: it stops at any ``.git`` directory, and goes on past a ``.git`` file that names no directory.
+- **A link from** :ref:`remote_url_pattern <remote_url_pattern>`. The pattern links to the commits of one repository, the
+  project's own. A file of another repository nested below ``src_dir`` gets no remote link from it: its needs have no
+  remote URL, its references fall back to the local URL when :ref:`set_local_url` is on (unless ``local_url_field``
+  shares the remote field's name), and ``codelinks analyse`` writes ``null``. A second clone of the same remote counts as
+  another repository, since its commit is its own. A linked work tree of the project's own repository does not: its files
+  are linked, with the work tree's commit and their path in it.
 - **A link derived from the remote** (:ref:`remote_url_in_analyse`). It is formed from the nested repository's own
   ``origin``, its commit, and the file's path from its root.
-- **A nested repository without a commit**, or whose commit cannot be read (a ``.git`` file that names no directory, a
-  missing or unreadable ``HEAD``, a text that is no commit), gives its files no remote link of either kind, never the
+- **A nested repository without a commit**, or whose commit cannot be read (a ``.git`` file that is no git file or names
+  no git directory, an unreadable ``HEAD``, a text that is no commit), gives its files no remote link of either kind, never the
   enclosing repository's. The project's other files keep theirs.
 
 Each nested repository whose files lose a link is one warning for the project, however many files and directives there
 are (under ``-j N``, once per reading process that analyses it). The warning names the repository's directory and says
 why: ``codelinks.git_head`` or ``codelinks.git_ref`` for one that gives no commit, else ``codelinks.nested_repository``
-for one the pattern does not name. Where ``codelinks analyse`` derives the link from the remote, it is
+for one whose commits the pattern does not link to. Where ``codelinks analyse`` derives the link from the remote, it is
 ``codelinks.git_remote`` or ``codelinks.git_config`` for one without a remote URL, and ``codelinks.git_host`` for one
 whose remote is of a host, or a form, no link is derived for. Nothing is said about a nested repository no marker is
-found in, and a build says nothing while remote links are off.
+found in, and a build says nothing while remote links are off, or for a project for which no git root is found
+(``codelinks.git_root``).
+
+An incremental build keeps the links of the files it does not analyse again: after a directory became a repository,
+stopped being one or was repaired, build once with ``-E``.
 
 **To link the files of a nested repository**, trace it as a project of its own, with its own ``remote_url_pattern``, and
-exclude it from the project around it. For a submodule at ``vendor/lib``, with this file in ``docs/``:
+exclude it, and any symbolic link into it, from the project around it. For a submodule at ``vendor/lib``, with this file in ``docs/``:
 
 .. code-block:: toml
 
