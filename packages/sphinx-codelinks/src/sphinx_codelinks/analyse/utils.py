@@ -1,4 +1,5 @@
 import configparser
+import errno
 import os
 import re
 import stat
@@ -1249,7 +1250,17 @@ def _read_git_text(path: Path, errors: str = "surrogateescape") -> str:
     than replaced, so two names that differ only there stay two names, and a path
     built from one re-encodes to the original bytes (POSIX file names are bytes; on
     Windows git writes the names in UTF-8, so no such name occurs).
+
+    A pipe or a device is refused unopened: a git directory unpacked from an archive may
+    hold one, and reading it might never end.
     """
+    try:
+        mode = os.stat(path).st_mode
+    except (OSError, ValueError):
+        pass  # the read below says why
+    else:
+        if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+            raise OSError("not a regular file")
     return path.read_text(encoding="utf-8", errors=errors)
 
 
@@ -1290,15 +1301,24 @@ def _git_dir(path: Path) -> Path | None:
     if os.path.isdir(dot_git):
         return dot_git
     if os.path.isfile(dot_git):
-        content = _read_present(dot_git, "git_head", errors="replace")
-        if content is not None and content.strip().startswith("gitdir:"):
-            target = Path(content.strip().split(":", 1)[1].strip())
+        named = _named_by_gitfile(dot_git)
+        if named is not None:
+            target = Path(named)
             if not target.is_absolute():
                 target = (path / target).resolve()
             if os.path.isdir(target):
                 return target
             _raise_if_unreadable(target)
     return None
+
+
+def _named_by_gitfile(dot_git: Path) -> str | None:
+    """The path the ``.git`` file names, as it is written there; ``None`` for a file
+    that is no gitfile."""
+    content = _read_present(dot_git, "git_head", errors="replace")
+    if content is None or not content.strip().startswith("gitdir:"):
+        return None
+    return content.strip().split(":", 1)[1].strip()
 
 
 def _raise_if_unreadable(path: Path) -> None:
@@ -1573,11 +1593,10 @@ def nested_work_tree(
     BELOW ``src_dir``; ``None`` when there is none, and ``directory`` is then in the
     project's own repository, or not below ``src_dir``.
 
-    A directory holding a ``.git`` directory or a ``.git`` file is the root of a work
-    tree -- a submodule's, a nested clone's, a linked one -- whatever the entry holds
-    (#2735): one that names no git directory, or is none, ends the search as well, so
-    its files are never the enclosing repository's. The project's own look-up,
-    :func:`find_git_root`, goes past those.
+    Which directory is one is :func:`_is_work_tree`'s to say, as git does when it looks
+    upward: a ``.git`` directory that is no git directory is gone past, to the next
+    directory up, and a ``.git`` file ends the search whatever it holds. The project's
+    own look-up, :func:`find_git_root`, is the other way round in both.
 
     :param directory: Absolute, as ``src_dir`` is; a file's own directory.
     :param memo: The answer of every directory asked so far, filled in: each is looked
@@ -1596,7 +1615,7 @@ def nested_work_tree(
             found = memo[current]
             break
         asked.append(current)
-        if _holds_git_entry(current):
+        if _is_work_tree(current):
             found = current
             break
         current = current.parent
@@ -1604,14 +1623,90 @@ def nested_work_tree(
     return found
 
 
-def _holds_git_entry(directory: Path) -> bool:
-    """Whether ``directory`` holds a ``.git`` directory or file, after following a link;
-    one that is there and cannot be looked at counts. One ``stat``."""
+def _is_work_tree(directory: Path) -> bool:
+    """Whether ``directory`` is the root of a work tree -- a submodule's, a nested
+    clone's, a linked one -- as git decides it (#2735): it holds, after following a
+    link, a ``.git`` directory git takes for a git directory (:func:`_is_git_directory`),
+    or a ``.git`` file, at which git stops with an error where it names none. A ``.git``
+    that is there and cannot be looked at counts. One ``stat``, but for a directory."""
+    dot_git = directory / ".git"
     try:
-        mode = os.stat(directory / ".git").st_mode
+        mode = os.stat(dot_git).st_mode
     except OSError as error:
         return not _absent(error)
-    return stat.S_ISDIR(mode) or stat.S_ISREG(mode)
+    if stat.S_ISDIR(mode):
+        return _is_git_directory(dot_git)
+    return stat.S_ISREG(mode)
+
+
+def _is_git_directory(git_dir: Path) -> bool:
+    """Whether git takes ``git_dir`` for a git directory, by git's own test
+    (``is_git_directory`` in its ``setup.c``): a ``HEAD`` that names a ref or a commit
+    (:func:`_names_a_ref_or_a_commit`), and the directories ``objects`` and ``refs``,
+    both in the common directory where a ``commondir`` names one. (git asks of the two
+    only that they are there and executable, so it takes a program for one; this asks
+    for a directory.)
+
+    A part that is there and cannot be looked at or read counts as there: git run by
+    somebody else may accept it. Who owns the directory (``safe.directory``) is not
+    asked.
+    """
+    if not _names_a_ref_or_a_commit(git_dir / "HEAD"):
+        return False
+    try:
+        common_dir = _git_common_dir(git_dir)
+    except (GitUnreadable, UnicodeError, RuntimeError):
+        # not readable, no text, or (below Python 3.13) through a loop of links
+        return True
+    except (OSError, ValueError):
+        # a path no file system takes
+        return False
+    return _may_be_directory(common_dir / "objects") and _may_be_directory(
+        common_dir / "refs"
+    )
+
+
+#: an object id begins with this many hex digits, SHA-1 or SHA-256; git asks for no more
+_OBJECT_ID = re.compile(r"[0-9a-fA-F]{40}")
+
+
+def _names_a_ref_or_a_commit(head: Path) -> bool:
+    """Whether git takes ``head`` for a ``HEAD`` (``validate_headref`` in its
+    ``refs.c``): a symbolic link whose target is written ``refs/...``, whether or not
+    that is there, or a file that starts with ``ref:`` and a name in ``refs/``, or with
+    an object id. A file that cannot be read counts (:func:`_is_git_directory`); a
+    directory does not."""
+    try:
+        mode = os.lstat(head).st_mode
+        if stat.S_ISLNK(mode):
+            return os.readlink(head).startswith("refs/")
+    except OSError as error:
+        return not _absent(error)
+    if stat.S_ISDIR(mode):
+        return False
+    try:
+        text = _read_git_text(head)
+    except OSError:
+        return True
+    if text.startswith("ref:"):
+        return text[4:].lstrip(" \t\n\v\f\r").startswith("refs/")
+    return _OBJECT_ID.match(text) is not None
+
+
+#: what ``stat`` fails with for a name no file system takes: nothing can be there
+#: (``EINVAL`` is Windows')
+_IMPOSSIBLE = (errno.ENAMETOOLONG, errno.EINVAL)
+
+
+def _may_be_directory(path: Path) -> bool:
+    """Whether ``path`` is a directory, or is there and cannot be looked at."""
+    try:
+        return stat.S_ISDIR(os.stat(path).st_mode)
+    except OSError as error:
+        return not _absent(error) and error.errno not in _IMPOSSIBLE
+    except ValueError:
+        # a NUL in the name
+        return False
 
 
 def _unreadable_reason(unreadable: GitUnreadable) -> str:
@@ -1645,7 +1740,9 @@ def _nested_problem(root: Path, error: Exception, subtype: str) -> GitProblem:
     """
     dot_git = root / ".git"
     if isinstance(error, GitMissing):
-        if error.subtype == "git_ref":
+        if error.subtype in ("git_ref", "git_head"):
+            # no ``HEAD``, in what git takes for a git directory: it is a link to its
+            # branch, which has no commit
             return GitProblem(
                 f"{dot_git}: no commit is found for the branch HEAD names", "git_ref"
             )
@@ -1689,8 +1786,15 @@ _COMMIT = re.compile(r"[0-9a-fA-F]{40}|[0-9a-fA-F]{64}")
 
 def _read_nested_repository(root: Path) -> NestedRepository:
     """What the repository of the nested work tree ``root`` says, without a warning."""
+    dot_git = root / ".git"
     try:
-        if _git_dir(root) is None:
+        git_dir = _git_dir(root)
+        if git_dir is None and _named_by_gitfile(dot_git) is None:
+            missing = "is not a git file"
+        elif git_dir is None or not (
+            # the look-up has asked it of a ``.git`` directory
+            git_dir == dot_git or _is_git_directory(git_dir)
+        ):
             missing = "names no git directory"
         elif _COMMIT.fullmatch(commit := _read_current_rev(root)):
             return NestedRepository(root, commit)
@@ -1701,9 +1805,7 @@ def _read_nested_repository(root: Path) -> NestedRepository:
             missing = "names no commit"
     except (GitMissing, GitUnreadable, OSError, ValueError, RuntimeError) as error:
         return NestedRepository(root, None, _nested_problem(root, error, "git_head"))
-    return NestedRepository(
-        root, None, GitProblem(f"{root / '.git'} {missing}", "git_head")
-    )
+    return NestedRepository(root, None, GitProblem(f"{dot_git} {missing}", "git_head"))
 
 
 def _read_nested_remote_url(root: Path) -> str | GitProblem:
@@ -1813,13 +1915,6 @@ class GitStates:
         )
 
 
-def _left_out(root: Path) -> str:
-    return (
-        "no remote links are written for the files of the repository at "
-        f"{root.as_posix()}"
-    )
-
-
 def nested_failure(root: Path, problem: GitProblem) -> GitProblem:
     """``problem`` as the warning for the nested work tree ``root``, which gives no
     commit, or no remote URL to derive a link from. For a host no link is derived for,
@@ -1827,10 +1922,11 @@ def nested_failure(root: Path, problem: GitProblem) -> GitProblem:
     another repository, and would take the derived links of the others away. (It does
     name a linked work tree of its own repository, where the project's own warning
     says so; this one's advice holds there as well.)"""
-    text = f"{problem.reason}; {_left_out(root)}"
+    at = root.as_posix()
+    text = f"{problem.reason}; no remote links are written for the files below {at}"
     if problem.subtype == "git_host":
         text += (
-            f": trace {root.as_posix()} as a project of its own, with its own "
+            f": trace {at} as a project of its own, with its own "
             "remote_url_pattern and set_remote_url = true, and exclude it from this one"
         )
     return GitProblem(_printable(text), problem.subtype)
@@ -1838,10 +1934,13 @@ def nested_failure(root: Path, problem: GitProblem) -> GitProblem:
 
 def another_repository(root: Path) -> GitProblem:
     """The warning for the nested work tree ``root`` of another repository than the
-    project's, which the project's ``remote_url_pattern`` does not name."""
+    project's, whose commits the project's ``remote_url_pattern`` links to. A second
+    clone of the project's own remote is another one: its commit is its own."""
+    at = root.as_posix()
     text = (
-        f"{_left_out(root)}: remote_url_pattern names the project's own repository; "
-        f"trace {root.as_posix()} as a project of its own, with its own "
+        f"no remote links are written for the files of the repository at {at}: it is "
+        "another repository or clone than the project's own, whose commits "
+        f"remote_url_pattern links to; trace {at} as a project of its own, with its own "
         "remote_url_pattern, and exclude it from this one"
     )
     return GitProblem(_printable(text), "nested_repository")
