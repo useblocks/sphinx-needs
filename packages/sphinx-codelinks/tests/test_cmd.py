@@ -1,6 +1,8 @@
 # @Test suite for CLI commands including analyse\, discover\, and write, TEST_CLI_1, test, [IMPL_CLI_ANALYZE, IMPL_CLI_DISCOVER, IMPL_CLI_WRITE]
 import json
+import os
 import re
+import sys
 import tomllib
 from pathlib import Path
 
@@ -1110,3 +1112,173 @@ def test_analyse_survives_a_remote_url_it_cannot_read(
         )
         == 1
     )
+
+
+#: the one warning for equal URL field names with both kinds on (#2709)
+EQUAL_URL_FIELDS = (
+    'remote_url_field and local_url_field are both "url"; the remote URL is written '
+    "to it and the local URL is not. Give local_url_field another name to keep both"
+)
+
+
+def test_analyse_warns_once_about_equal_url_fields(tmp_path: Path) -> None:
+    """``codelinks analyse`` reaches the equal-fields check too: one warning, and the
+    records keep their ``remote_url`` (the CLI writes no local URL) (#2709)."""
+    urls, output = _analyse_remote(
+        tmp_path,
+        "https://github.com/test/repo.git",
+        codelinks='set_remote_url = true\nset_local_url = true\nremote_url_field = "url"\n'
+        'local_url_field = "url"\n',
+        project=f'remote_url_pattern = "{BITBUCKET_PATTERN}"\n',
+    )
+
+    assert urls == [
+        f"https://bitbucket.org/test/repo/src/abc123def456/src/a.c#lines-{n}"
+        for n in (1, 3)
+    ]
+    assert _normalize_output(output).count(_normalize_output(EQUAL_URL_FIELDS)) == 1
+
+
+@pytest.mark.parametrize(
+    ("pattern", "warning"),
+    [
+        pytest.param(
+            "https://h/{rev}/{path}#L{line}",
+            "project 'demo': remote_url_pattern uses the unknown placeholder {rev}; the "
+            "known ones are {commit}, {path} and {line}, and the project's remote links "
+            "are left out",
+            id="unknown",
+        ),
+        pytest.param(
+            "https://h/{commit:d}/{path}#L{line}",
+            "project 'demo': remote_url_pattern 'https://h/{commit:d}/{path}#L{line}' "
+            "cannot be filled (Unknown format code 'd' for object of type 'str'), and "
+            "the project's remote links are left out",
+            id="trial-fill",
+        ),
+    ],
+)
+def test_analyse_leaves_out_the_links_of_a_pattern_that_cannot_be_filled(
+    tmp_path: Path, pattern: str, warning: str
+) -> None:
+    """``codelinks analyse`` reaches the pattern check: one warning, and the records
+    carry no ``remote_url`` -- not one derived from the remote instead (#2707). It used
+    to stop with a ``KeyError`` (``ValueError``) traceback."""
+    urls, output = _analyse_remote(
+        tmp_path,
+        "https://github.com/test/repo.git",
+        codelinks="set_remote_url = true\n",
+        project=f"remote_url_pattern = '{pattern}'\n",
+    )
+
+    assert urls == [None, None]
+    assert _normalize_output(output).count(_normalize_output(warning)) == 1
+
+
+def test_analyse_checks_the_pattern_with_remote_urls_off(tmp_path: Path) -> None:
+    """With remote URLs off the pattern is still checked, and a flagged pattern leaves
+    the project's remote links out there too: none is derived from the remote in its
+    place, so the warning's "left out" holds whatever ``set_remote_url`` says."""
+    urls, output = _analyse_remote(
+        tmp_path,
+        "https://github.com/test/repo.git",
+        project="remote_url_pattern = 'https://h/{rev}/{path}#L{line}'\n",
+    )
+
+    assert urls == [None, None]
+    assert "unknown placeholder {rev}" in _normalize_output(output)
+
+
+def test_analyse_warns_once_for_a_ref_that_cannot_be_read(tmp_path: Path) -> None:
+    """``codelinks analyse`` reaches the unreadable-git-file case too: a branch ref that
+    cannot be read (a directory stands in for one this user may not read) is one
+    warning naming it, and records without a ``remote_url``, instead of a traceback
+    and exit 1 (#2708)."""
+    repo = tmp_path / "repo"
+    _fake_git_repo(repo)
+    ref = repo / ".git" / "refs" / "heads" / "main"
+    ref.unlink()
+    ref.mkdir()
+    (repo / "src").mkdir()
+    (repo / "src" / "a.c").write_text("// @First, IMPL_1, impl\n", encoding="utf-8")
+    config = repo / "ubproject.toml"
+    config.write_text(
+        "[codelinks]\nset_remote_url = true\n"
+        "[codelinks.projects.demo]\n"
+        f'remote_url_pattern = "{BITBUCKET_PATTERN}"\n'
+        "[codelinks.projects.demo.source_discover]\n"
+        'src_dir = "src"\ncomment_type = "cpp"\ngitignore = false\n'
+        "[codelinks.projects.demo.analyse]\nget_oneline_needs = true\n",
+        encoding="utf-8",
+    )
+    outdir = tmp_path / "out"
+    outdir.mkdir()
+
+    result = runner.invoke(app, ["analyse", str(config), "--outdir", str(outdir)])
+
+    assert result.exit_code == 0, result.output
+    marked = json.loads((outdir / "marked_content.json").read_text(encoding="utf-8"))
+    assert [record["remote_url"] for record in marked["demo"]] == [None]
+    # rich wraps a long path anywhere, so the comparison is without whitespace
+    output = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\s+", "", result.output)
+    assert (
+        output.count(re.sub(r"\s+", "", f"project 'demo': {ref} cannot be read (")) == 1
+    )
+    assert "noremotelinksarewrittenforit" in output
+
+
+def _analyse_at_the_repository_root(tmp_path: Path, lock: bool) -> tuple[object, Path]:
+    """``codelinks analyse`` of a repository whose ``src_dir`` is its root, with a
+    marker in a file inside ``.git``; ``lock`` makes ``.git`` mode 000 meanwhile."""
+    repo = tmp_path / "repo"
+    _fake_git_repo(repo)
+    (repo / "a.c").write_text("// @First, IMPL_1, impl\n", encoding="utf-8")
+    (repo / ".git" / "hook.c").write_text(
+        "// @Hook, IMPL_HOOK, impl\n", encoding="utf-8"
+    )
+    config = repo / "ubproject.toml"
+    config.write_text(
+        "[codelinks]\nset_remote_url = true\n"
+        "[codelinks.projects.demo]\n"
+        f'remote_url_pattern = "{BITBUCKET_PATTERN}"\n'
+        "[codelinks.projects.demo.source_discover]\n"
+        'src_dir = "."\ncomment_type = "cpp"\n'
+        "[codelinks.projects.demo.analyse]\nget_oneline_needs = true\n",
+        encoding="utf-8",
+    )
+    outdir = tmp_path / "out"
+    outdir.mkdir()
+    if lock:
+        (repo / ".git").chmod(0)
+    try:
+        result = runner.invoke(app, ["analyse", str(config), "--outdir", str(outdir)])
+    finally:
+        (repo / ".git").chmod(0o755)
+    return result, outdir
+
+
+def test_analyse_does_not_walk_the_git_directory(tmp_path: Path) -> None:
+    """``codelinks analyse`` with ``src_dir`` at the repository's root does not trace a
+    file inside ``.git`` (#2708)."""
+    result, outdir = _analyse_at_the_repository_root(tmp_path, lock=False)
+
+    assert result.exit_code == 0, result.output
+    marked = json.loads((outdir / "marked_content.json").read_text(encoding="utf-8"))
+    assert [record["need"]["id"] for record in marked["demo"]] == ["IMPL_1"]
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs POSIX permissions that bind the running user",
+)
+def test_analyse_passes_an_unreadable_git_directory(tmp_path: Path) -> None:
+    """``.git`` at mode 000 with ``src_dir`` at the repository's root: exit 0, one
+    warning naming ``HEAD``, no ``remote_url`` (#2708); it used to exit 1 with an
+    ``ignore.Error`` traceback from discovery."""
+    result, outdir = _analyse_at_the_repository_root(tmp_path, lock=True)
+
+    assert result.exit_code == 0, result.output
+    marked = json.loads((outdir / "marked_content.json").read_text(encoding="utf-8"))
+    assert [record["remote_url"] for record in marked["demo"]] == [None]
+    output = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\s+", "", result.output)
+    assert "/.git/HEADcannotberead(" in output

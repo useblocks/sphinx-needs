@@ -70,8 +70,98 @@ Improvements
   ``run`` set on the class later is not supported. See :ref:`needimport_nested`. (:issue:`2658`)
   **(changed output)**
 
+- 👌 **A needextend that applied nothing is no modification**: a :ref:`needextend` now counts as a modification of
+  a need -- ``is_modified`` true, ``modifications`` one more, in ``needs.json`` and to every filter, ``need_count``
+  and table that reads them -- only when it applied at least one of its options to that need; whether the value
+  changed is not considered, so an extend setting the value a need already has, or appending a link it already has,
+  still counts. Every extend that matched a need counted before, so a need whose extend applied nothing read as
+  modified: one whose every option was skipped with a warning (for example a value that cannot be converted, a
+  ``[[…]]`` or ``<<…>>`` that cannot be parsed, or an unknown option), or refused on the need with a warning (a field
+  its need type does not allow to extend, a parent the need cannot take), and one written with no options at all,
+  the one such input that builds with no warning and now reads as unmodified. A value that reads the counts (a
+  ``[[copy("modifications", …)]]``) moves with them. The two fields' descriptions in the ``needs.json`` schema state
+  the new rule. No warning is added. See :ref:`needextend_modifications`. ``ENV_DATA_VERSION`` is 45: the first build after upgrading reads
+  every document again. (:issue:`2123`, :pr:`2727`)
+  **(changed output)**
+
 Bug fixes
 .........
+
+- 🐛 **A needs.json written for a project whose version is a number can be read again**: with ``version = 1.0`` (a
+  number, not text) in ``conf.py``, Sphinx warns about the type and keeps the number, and the ``needs`` builder wrote it
+  as it was, ``"current_version": 1.0``, so :ref:`needimport` and :ref:`needs_external_needs` refused the file unless
+  a version was asked for, and a second build onto the file through :ref:`needs_file` failed and left it cut short.
+  Now every place the file names the project's version writes it as text: ``current_version`` and the key of the
+  version (``"1.0"``, as before), the files of the ``needs_id`` builder, and ``project.version`` in the draft format
+  ``"2a2"``; a ``version`` that a ``conf.py`` hands as it is to the writer of a file of its own is written as text
+  too. ``None`` is written as ``""``, as an unset ``version`` is, and any other value as Python's ``str()`` of it. A
+  project whose ``version`` is text, or unset, writes the same file as before. (:pr:`2746`) **(changed output)**
+
+- 🐛 **A label written directly before a need no longer crashes the build**: a reStructuredText ``.. _label:`` or a
+  MyST ``(label)=`` written directly before a need -- also one in another need's content, collapsed, hidden under
+  ``needs_hidden_needs = "collapsed"``, or before a :ref:`needimport` or a :ref:`list2need` -- ended the build in
+  Sphinx's ``std`` domain (``KeyError`` on Sphinx 9, ``TypeError`` on Sphinx 7 and 8). Now the label is an anchor on
+  the need's card, as a label before a note or a paragraph is an anchor on it: ``:ref:`text <label>``` and ``label_``
+  link to it, and a bare ``:ref:`label``` gets Sphinx's own "title or caption not found" warning, as it does for a
+  label before a note; :ref:`role_need` is the reference that shows the need's title. An input that built before
+  renders as it did, except where an id pattern lets a label's id equal the need's id and another label or an
+  anonymous target is stacked with it: the card now carries each label's own anchor, and references that led to an
+  anchor the page did not have, or to the need's, now lead to it. (:issue:`2126`, :pr:`2722`)
+
+- 🐛 **Under -j N, a need created without a document that loses its id is reported and not rendered**: a need an
+  extension creates with no document (``add_need(..., docname=None)``) whose id a need read by another worker also
+  has was, when the merge of a parallel build kept the other need, neither reported nor dropped: the build showed two
+  cards, one of them the kept need's title over the dropped need's content, where a serial build refuses the second
+  need. Now the merge warns ``needs.duplicate_id`` about it, without a location (the need has no document), and its
+  card is not rendered, as for any other duplicate: one need, one card, one warning. A build that showed two cards
+  shows one, and now fails under ``-W``: give the need a document or an id of its own, or add
+  ``"needs.duplicate_id"`` to ``suppress_warnings``. Two needs created without a document under one id, in two
+  workers, are reported the same way, unless they are equal in every field (then neither is reported), but both
+  cards are still rendered. (:issue:`2121`, :pr:`2724`) **(changed output)**
+
+- 🐛 **A warning located at a need in an included file names that file**: the node of a need written in a file an
+  ``.. include::`` (or MyST's ``{include}``) reads, also through a nested include, an include's slice
+  (``:start-line:``), a :ref:`needimport`, a :ref:`list2need` or another need's content there, named the including
+  page as its source with the included file's line, so a warning located at the need's node, such as a layout's
+  missing icon (``needs.layout``), named a line of the wrong file. Now the node names the included file, with the
+  need's line in it; so does a need in any other text docutils attributes to a source of its own, such as a docstring
+  autodoc reads, which is named as Sphinx names its own warnings there (``mymod.py:docstring of mymod.func``). A
+  need's ``docname`` and ``lineno`` (and ``needs.json``) are unchanged: they pair the including document with the line
+  in the included file, by design. ``ENV_DATA_VERSION`` is 46: the first build after upgrading reads every document
+  again. (:issue:`2122`, :pr:`2723`)
+
+- 🐛 **An unclosed dynamic function or variant is text, not a call**: a value that opens ``[[``, ``<<`` or ``<{``
+  and does not close it -- ``:status: [[copy("id")`` in a need or a :ref:`needextend`, a field's ``default`` or
+  ``predicates``, a string in a ``needs.json`` record that :ref:`needimport` or :ref:`needs_external_needs` reads,
+  an argument of the API -- was applied as if it were closed whenever its inside parsed, silently, and a lone ``<<``
+  in a field with ``parse_variants`` ate the text after it (``a << b`` gave ``a  b``). In a string or array field,
+  and in a link field where it starts an item, such an opener is now two characters of text: the value is kept as
+  written, and a ``,`` after it still ends an item (``a, <<va:x, y`` is three items). Closed calls and values
+  without an opener are unchanged, and so are boolean, integer and number fields, where an unclosed value is refused
+  as before, with no new warning; in a link field, an opener after the start of an item was and is the link's text
+  (``see [[note`` is refused there as before). Each such value warns once where it is written,
+  ``needs.unclosed_function``, which fails a build under ``-W``; a ``default`` or ``predicates`` value warns once
+  for its declaration, not for every need. To silence it, close the call (``]]``, ``>>``, ``}>``) if a call was
+  meant; for literal text there is no escape syntax, so turn the field's parsing off (``parse_dynamic_functions:
+  False`` or no ``parse_variants`` in its declaration), or add ``"needs.unclosed_function"`` to
+  ``suppress_warnings``. Values with such an opener that were refused before are now set to their text, with this
+  warning: in a need, ``see [[note``, a lone ``[[`` or ``[[copy("id"), b`` dropped the need
+  (``needs.create_need``), and in a ``needextend`` skipped the option (``needs.needextend``); a ``default`` or
+  ``predicates`` whose call did not parse was dropped (``needs.config``), a need type's entry holding one was
+  ignored (``needs.type_conflict``), and a ``default`` beside ``derive_by_type`` was refused
+  (``needs.derive_invalid``). ``[[copy(need.id)``, which was parsed as a call and resolved to nothing
+  (``needs.dynamic_function``), is now its text too. A list value (a list in a record, a Python list given to a
+  ``default`` or the API) is data and is not reported. The other way round, some values accepted before are now
+  refused or read differently: in a field with ``parse_variants``, an unclosed ``<<`` or ``<{`` took the rest of the
+  value as its variant, a ``[[…]]`` in it included, and that ``[[…]]`` is now read on its own. In a need,
+  ``:status: a << b [[x]]`` gave ``a  b [[x]]`` and ``:tags: a, << b [[x]]`` gave ``a`` and ``b [[x]]``; both now
+  drop the need (``needs.create_need``), and in a ``needextend`` the first skips the option (``needs.needextend``),
+  with no ``needs.unclosed_function`` since the refusal comes first. ``a <{ b [[x]]``, empty before with
+  ``needs.dynamic_function``, now drops the need too, and ``a << b [[copy("id")]]`` now runs the call (with
+  ``needs.unclosed_function``). To keep the value it gave before, close the variant (``a << b [[x]]>>``); to keep
+  the text as written, turn the field's ``parse_dynamic_functions`` off (it then warns ``needs.unclosed_function``).
+  ``ENV_DATA_VERSION`` is 47: the first build after upgrading reads every document again. See
+  :ref:`dynamic_functions`. (:issue:`2120`, :pr:`2725`) **(changed output)**
 
 - 🐛 **An application built again gives what a first build gives**: when one Sphinx application was built more than
   once in a process (an editor integration, an auto-rebuilding server, a test calling ``app.build()`` twice), the
@@ -215,7 +305,7 @@ Bug fixes
   remove the project's own declaration of the field it writes (for sphinx-codelinks, a ``needs_fields`` or
   ``needs_extra_options`` entry for its references field, which its ``codelinks.config`` warning already asks to
   remove). A list changed in place (``need["tags"].append(5)``) is not checked: write a new value. See
-  :ref:`api_events`. ``ENV_DATA_VERSION`` is 45: the first build after upgrading reads every document again.
+  :ref:`api_events`. ``ENV_DATA_VERSION`` is 48: the first build after upgrading reads every document again.
   (:issue:`2124`, :pr:`NNNN`)
 
 Internal changes
@@ -228,6 +318,40 @@ Internal changes
   An imported need gains a place for what its upstream file says about its origin, for each step of its source
   another project recorded; it stays empty until the draft is released. So ``ENV_DATA_VERSION`` is 44: the first
   build after upgrading reads every document again. (:pr:`2703`)
+
+- 🧪 The ``"2a3"`` draft's reader of a source directory's git files follows one rule: a path it cannot examine, a
+  file that is not a regular one, a ``HEAD`` that names neither a branch nor a commit, or a work tree that its
+  configuration places elsewhere gives no repository, where the reader used to read on and could name another one.
+  A ``.git`` file and ``commondir`` are read as git reads them, a blank at either end of the path included, so a git
+  directory whose name ends in a blank is read rather than another one beside it; the inputs measured where it
+  still answers otherwise than git are listed in the draft's contract. Where the work tree is read, which is only
+  where the project asks for it (``git = true``, :pr:`2717`), an include or a rewritten url in the configuration
+  leaves out only the remote, with one warning per build saying how to tell it. Nothing a build writes changes: the
+  draft is unreachable. (:pr:`2711`)
+
+- 🧪 The ``"2a3"`` draft writes git facts only on request: the source directory's repository is read only where
+  ``needs_json_origin`` tells ``git = true``, never by default, and told facts imply nothing (a told ``commit`` alone
+  reads no branch or remote). An include in the git configuration is warned of where no origin url can be read too,
+  since the included file may hold it. The reader gives no repository for a start whose path holds ``..``, for a
+  branch name that could leave the ref directory (an empty, ``.`` or ``..`` segment, or a ``\``, ``:`` or NUL in
+  it: such a name could read another repository's commit), and for a ``packed-refs`` that names the branch twice.
+  A ``"2a3"`` writer leaves out one field, the project's own local-link field, which sphinx-codelinks names to
+  Sphinx-Needs by a private call (its value is a path into the project's own output); a field of any other name is
+  written as before, so a local link copied from a format 1 or ``"2a2"`` file into any field of the project that is
+  not its own local-link field (one it declares, or one an extension registers) is still written. Format 1 and
+  ``"2a2"`` still write the local-link field. Nothing a build writes changes: the draft is unreachable. (:pr:`2717`)
+
+- 🧪 The ``"2a3"`` draft names the repository a need's file is really in. Where the project asks for git facts, a step
+  of a need's source was a path relative to the source directory whatever repository its file was in, so a file in a
+  submodule, a second repository or a nested clone read as a path in the project's own. Now such a step is written
+  under a root that names its repository, and one whose file is in no repository that can be named under ``local``, or
+  as before where the source directory's own root names no repository. A second checkout of the project's own
+  repository (a linked work tree, or the checkout a staged docs directory was copied from) is that repository where it
+  is at the same commit and its own remote says so. No step is written under the root of a repository found at more
+  than one commit, with one ``needs.config`` warning per repository and build, which says what to do. The choice is
+  made when the file is written: nothing the build holds, and no filter, changes. A project whose name is empty
+  (``project = ""``) names no project in the draft. Nothing a build writes changes: the draft is unreachable.
+  (:pr:`2737`)
 
 Documentation
 .............

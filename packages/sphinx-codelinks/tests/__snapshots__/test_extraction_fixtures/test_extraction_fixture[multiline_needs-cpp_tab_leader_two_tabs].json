@@ -1,0 +1,63 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 4
+      },
+      "end": {
+        "row": 6,
+        "column": 12
+      }
+    },
+    "tagged_scope": "void two_tabs() {}",
+    "need": {
+      "type": "impl",
+      "title": "Two tabs",
+      "id": "IMPL_TWO_TABS",
+      "content": "First body line.\n\tIndented body line.",
+      "doctype": ".rst"
+    },
+    "markup": "rst",
+    "source": {
+      "project": "",
+      "path": "case.cpp",
+      "root": "src_dir",
+      "commit": null,
+      "start": {
+        "line": 2,
+        "col": 4
+      },
+      "end": {
+        "line": 7,
+        "col": 12
+      },
+      "content_start": {
+        "line": 5,
+        "col": 4
+      },
+      "option_lines": {
+        "id": 3
+      },
+      "scope": {
+        "kind": "function_definition",
+        "start": 9,
+        "end": 9,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "two_tabs",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "two_tabs"
+          }
+        ],
+        "mechanism": "doc_comment"
+      }
+    },
+    "type": "multiline-need",
+    "tagged_scope_type": "function_definition"
+  }
+]

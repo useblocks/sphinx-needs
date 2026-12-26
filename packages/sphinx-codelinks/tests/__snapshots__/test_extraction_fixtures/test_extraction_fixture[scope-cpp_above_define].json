@@ -12,21 +12,21 @@
         "column": 57
       }
     },
-    "tagged_scope": "namespace lib {\n// @Above a define, IMPL_CPP_DEFINE, impl, [REQ_CPP_COND]\n#define FAST 1\nvoid active() {}\n}",
+    "tagged_scope": "#define FAST 1",
     "scope": {
-      "kind": "namespace_definition",
-      "start": 1,
-      "end": 5,
+      "kind": "preproc_def",
+      "start": 3,
+      "end": 3,
       "language": "cpp",
-      "entity_kind": "namespace",
-      "qualified_name": "lib",
+      "entity_kind": "macro",
+      "qualified_name": "FAST",
       "semantic": [
         {
-          "kind": "namespace",
-          "name": "lib"
+          "kind": "macro",
+          "name": "FAST"
         }
       ],
-      "mechanism": "enclosing"
+      "mechanism": "leading"
     },
     "need": {
       "title": "Above a define",
@@ -37,6 +37,6 @@
       ]
     },
     "type": "need",
-    "tagged_scope_type": "namespace_definition"
+    "tagged_scope_type": "preproc_def"
   }
 ]

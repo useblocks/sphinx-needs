@@ -108,6 +108,11 @@ Specifies the custom field name used for local source code links.
    [codelinks]
    local_url_field = "local-url"
 
+With both :ref:`set_local_url` and :ref:`set_remote_url` on, it names another field than ``remote_url_field``. When the
+two names are the same, the remote URL is written to that field and the local URL is not (created needs and references
+alike), with one ``codelinks.config`` warning naming both settings: at configuration time in a Sphinx build, once in
+``codelinks analyse``. With only one of the two kinds on, the names may be the same.
+
 .. _`set_remote_url`:
 
 set_remote_url
@@ -138,6 +143,9 @@ Specifies the custom field name used for remote source code links.
 
    [codelinks]
    remote_url_field = "remote-url"
+
+With :ref:`set_local_url` on too, the same name as ``local_url_field`` keeps the remote URL only: see
+``local_url_field``.
 
 outdir
 ~~~~~~
@@ -188,7 +196,21 @@ Defines the URL pattern of a project's links to its source code in a remote repo
 
 - ``{commit}`` - Git commit hash
 - ``{path}`` - Relative path to the source file
-- ``{line}`` - Line number in the source file
+- ``{line}`` - Line number in the source file: text in a created need's link (``3``, or ``3-L5`` for a marker
+  spanning lines 3 to 5), a number in a reference's link and in ``codelinks analyse``
+
+The pattern is filled by Python's ``str.format``, so a format specification applies (``{commit:.7}`` is the commit's
+first seven characters) and ``{{`` and ``}}`` are literal braces. A pattern that cannot be filled -- one with any other
+placeholder (``{rev}``, ``{end_line}``, ``{}``), an unbalanced brace, or a specification the values do not take
+(``{commit:d}``; ``{line:d}``, since a created need's line is text), or one that formats the line as a number and as
+text differently (``{line:03}``, which a need's link and a reference's would disagree on) -- is warned about when the
+configuration is
+read, for every project that sets one, whether or not :ref:`set_remote_url` is on: one ``codelinks.remote_url_pattern``
+warning per unknown placeholder, naming the project and the placeholder, or one naming the pattern and the error.
+Such a project's remote links are left out: its needs get no remote URL, and its references fall back to the local
+URL when :ref:`set_local_url` is on, as without a commit (but not when ``local_url_field`` shares the remote field's
+name: see ``local_url_field``). ``codelinks analyse`` warns the same way and writes the
+project's records with ``remote_url`` ``null``.
 
 .. code-block:: toml
 
@@ -215,10 +237,12 @@ The ``remote_url`` of ``codelinks analyse``
 Each record ``codelinks analyse`` writes to ``marked_content.json`` has a ``remote_url``:
 
 - With :ref:`set_remote_url` on and a ``remote_url_pattern`` for the project, it is that pattern filled in for the
-  record's line, exactly as the Sphinx build fills it, for any host; ``null`` outside a git repository or in one
-  without a commit.
-- Otherwise it is derived from the URL of the repository's ``origin`` remote, for these hosts only (in any letter
-  case), each link pointing at the remote's own host:
+  record's line, exactly as the Sphinx build fills it, for any host; ``null`` outside a git repository, in one
+  without a commit or whose commit cannot be read (see :ref:`git_root`), and for a pattern that cannot be filled (see
+  :ref:`remote_url_pattern <remote_url_pattern>`), which derives no link from the remote either.
+- Otherwise it is derived from the URL of the repository's ``origin`` remote -- unless the project's
+  ``remote_url_pattern`` cannot be filled, which leaves its links out (``null``) with remote URLs off too --, for these
+  hosts only (in any letter case), each link pointing at the remote's own host:
 
   - **GitHub:** ``github.com`` -- ``https://github.com/<owner>/<repo>/blob/<commit>/<path>#L<line>``;
   - **GitLab:** ``gitlab.com``, and a self-hosted GitLab whose host name's first label is ``gitlab``
@@ -317,6 +341,13 @@ Specifies the root directory for source file discovery. This path is resolved re
 - ``"../src"`` - Parent directory's src folder
 - ``"./my_project/source"`` - Subdirectory within current directory
 
+Discovery never descends into a ``.git`` directory -- the repository's own, when ``src_dir`` is at or above its root,
+or a nested repository's --, whatever ``gitignore``, ``include`` and ``exclude`` say: git never counts one as part of
+its work tree. So a file git keeps there is not traced, and one this user may not read stops nothing (the git reading
+warns about it once, see :ref:`git_root`). One case still stops discovery: a ``.git`` file that cannot be read (a
+linked worktree's or a submodule's) above ``src_dir``, that is for a ``src_dir`` below that work tree's root, while
+``gitignore`` is on (the ignore rules are looked up through it).
+
 exclude
 ^^^^^^^
 
@@ -347,7 +378,7 @@ Defines a list of glob patterns for files and directories to exclude from discov
    When ``exclude`` is not set, its default is derived from this project's own :ref:`comment_type <discover_config>`, not applied globally:
 
    - ``comment_type = "ts"`` (the TypeScript/JavaScript family, which also discovers ``.js``/``.jsx``/``.mjs``/``.cjs`` files) defaults ``exclude`` to ``["**/node_modules/**", "**/dist/**", "**/build/**", "**/out/**", "**/coverage/**"]``. Without this, checked-in bundler/``tsc`` output would be scanned as source alongside the ``.ts`` it was generated from, producing duplicate need ids for the same marker.
-   - Every other ``comment_type`` (``cpp``, ``python``, ``rust``, ``go``, ``yaml``, ``jsonc``, ``bash``, ``powershell``, ``vhdl``, ``swift``, ``cs``, ...) defaults ``exclude`` to ``[]`` — no default exclusion at all.
+   - Every other ``comment_type`` (``cpp``, ``python``, ``rust``, ``go``, ``yaml``, ``jsonc``, ``bash``, ``powershell``, ``vhdl``, ``swift``, ``cs`` (or ``csharp``), ...) defaults ``exclude`` to ``[]`` — no default exclusion at all.
      A Swift project's build output (SwiftPM's ``.build/``, Xcode's ``DerivedData/``) and vendored dependencies (``Pods/``, ``Carthage/``) are usually gitignored, which :ref:`gitignore <discover_config>` honours; where they are not, add them to ``exclude``.
 
    ``**/lib/**`` is deliberately **not** in the ``ts`` default: it is ambiguous even within the JS/TS ecosystem, since many packages use ``lib/`` for hand-written source rather than as a ``tsc`` ``outDir`` — and it is common hand-written C/C++ library source outside that ecosystem entirely. If your ``ts`` project's ``outDir`` is ``lib``, add ``"**/lib/**"`` to your own ``exclude`` explicitly.
@@ -393,7 +424,7 @@ Specifies the comment syntax style used in the source code files. This determine
 
 **Type:** ``str``
 **Default:** ``"cpp"``
-**Supported values:** ``"cpp"``, ``"python"``, ``"cs"``, ``"ts"``, ``"yaml"``, ``"rust"``, ``"go"``, ``"jsonc"``, ``"bash"``, ``"powershell"``, ``"vhdl"``, ``"swift"``
+**Supported values:** ``"cpp"``, ``"python"``, ``"cs"``, ``"ts"``, ``"yaml"``, ``"rust"``, ``"go"``, ``"jsonc"``, ``"bash"``, ``"powershell"``, ``"vhdl"``, ``"swift"``; and ``"csharp"``, the same as ``"cs"``
 
 .. code-block:: toml
 
@@ -421,7 +452,7 @@ Specifies the comment syntax style used in the source code files. This determine
        ``""" """`` (docstrings)
      - ``.py``
    * - C#
-     - ``"cs"``
+     - ``"cs"`` or ``"csharp"``
      - ``//`` (single-line),
        ``/* */`` (multi-line),
        ``///`` (XML doc comments)
@@ -476,6 +507,9 @@ Specifies the comment syntax style used in the source code files. This determine
        ``///`` and ``/** */`` (doc comments)
      - ``.swift``
 
+``"csharp"`` is how ubCode spells C#: a ``ubproject.toml`` that uses it is read by both tools, with the same result
+as ``"cs"``. Any other spelling (``"c#"``, ``"CS"``) is refused.
+
 .. note:: Future versions may support additional programming languages.
 
 gitignore
@@ -506,7 +540,8 @@ When set to ``true`` (recommended), the following ignore sources are respected:
 - Global gitignore (e.g. ``~/.config/git/ignore``)
 - Parent directory ignore files
 
-When set to ``false``, all ignore files are disregarded and every matching file is processed.
+When set to ``false``, all ignore files are disregarded and every matching file is processed (a ``.git`` directory
+is still never walked, see ``src_dir``).
 
 follow_links
 ^^^^^^^^^^^^
@@ -594,20 +629,35 @@ get_need_id_refs
 Enables the extraction of need IDs from source code comments. When enabled, **SourceAnalyse** will parse comments for specific markers that indicate need IDs, allowing them to be extracted for further usages.
 
 **Type:** ``bool``
-**Default:** ``False``
+**Default:** ``True``
 
 .. code-block:: toml
 
    [codelinks.projects.my_project.analyse]
    get_need_id_refs = true
 
+.. _`get_oneline_needs`:
+
 get_oneline_needs
 ^^^^^^^^^^^^^^^^^
 
 Enables the extraction of one-line needs directly from source code comments. When enabled, **SourceAnalyse** will parse comments for simplified :ref:`one-line patterns <oneline>` that represent needs, allowing them to be processed without requiring full RST syntax.
 
+One-line needs are read unless the project sets ``get_oneline_needs = false``. That value, in :file:`ubproject.toml` or in :file:`conf.py`, counts everywhere the project is read: ``codelinks analyse``, a build's ``src-trace`` directives, and the scan of a project no directive traces. With it
+
+- no one-line need is read, and none of the :ref:`one-line parser's warnings <oneline_invalid>` (``codelinks.oneline``) is given, nor any other warning about a one-line marker (``codelinks.duplicate_need``, ``codelinks.marker_above_conditional``);
+- multi-line needs and ``@need-ids:`` references are read as before;
+- the rules of :ref:`oneline_comment_style` are not checked (the required fields, a field named twice, the order of defaults, the type of a value), while an unknown key in that table, or a value the style cannot be built from (``needs_fields = "x"``), is still an error;
+- its start and end sequences are no markers of the project, so a reference marker or a multi-line word may be the same text.
+
+Set it in a project that traces its documentation comments by reference markers alone: with the default start sequence ``@``, a line such as ``@param a, b`` can otherwise be read as a one-line need, or warned about.
+
+A project that reads none of the three (``get_need_id_refs`` and ``get_oneline_needs`` ``false``, ``get_multiline_needs`` not set) traces nothing, without a warning: ``codelinks analyse``, and a build with a ``src-trace`` directive for it, count ``0 markers``.
+
+In the Python API, a ``SourceAnalyseConfig()`` built directly has one-line needs off unless ``get_oneline_needs=True`` is passed, and its ``check_fields_configuration()`` then reports no clash with a one-line sequence.
+
 **Type:** ``bool``
-**Default:** ``False``
+**Default:** ``True``
 
 .. code-block:: toml
 
@@ -642,7 +692,22 @@ Specifies an explicit path to the Git repository root directory. This option is 
 - **Deeply nested configurations**: Where ``conf.py`` is located in a deep subdirectory far from the repository root
 - **Custom build systems**: Where the working directory is different from the source repository
 
-When not set, **Sphinx-CodeLinks** will automatically traverse parent directories to locate the ``.git`` folder.
+When not set, **Sphinx-CodeLinks** takes the nearest directory holding a ``.git`` directory, or a ``.git`` file naming
+one, starting at ``src_dir`` itself and going up. A ``src_dir`` that is the root of a work tree inside another
+repository's -- a submodule, a nested repository, a linked worktree placed inside the main checkout -- so links with
+that work tree's own commit and paths relative to it, not the enclosing repository's.
+
+The commit is read from the files of the git directory -- ``HEAD``, the ref it names or ``packed-refs``, and a
+worktree's ``commondir`` -- never by running ``git``. A file that is there and cannot be read (one the user running the
+build may not read, a directory where a file belongs, a directory that cannot be searched) is one warning for the
+project, naming the file and the error: ``codelinks.git_head`` for the git directory, a ``.git`` file, ``commondir``
+and ``HEAD``, ``codelinks.git_ref`` for the ref. The project then gets no remote links, and its references fall back
+to the local URL when :ref:`set_local_url` is on (unless ``local_url_field`` shares the remote field's name: see
+``local_url_field``). That warning, and ``git root is not found`` when no repository is
+above ``src_dir``, is made once per project in a Sphinx build, however many ``src-trace`` directives trace it (under
+``-j N``, once per reading process that analyses it), and once per project by ``codelinks analyse``. An unreadable
+``config`` alone is warned about (``codelinks.git_config``) and the links are still written, since they need only the
+commit.
 
 It must be ``src_dir`` or a directory above it, since every source path is relative to it;
 otherwise it is ignored with a ``codelinks.git_root`` warning and the repository root is
@@ -776,7 +841,7 @@ Configuration for :ref:`multi-line need <multiline_needs>` extraction.
 - ``default_markup`` (``str``) - The markup of a block whose open line names none (``@need req: …`` rather than ``@need[md] req: …``); it must be a key of ``markups``
 - ``markups`` (``dict[str, str]``) - Markup tag → the ``doctype`` suffix the need's body is parsed with. A table given here replaces the default one, so list ``rst`` and ``md`` too when you add a tag (``myst = ".md"``, say). A suffix must not be empty; beyond that the suffixes are not checked here: whether a parser exists for one is decided when the need is rendered
 
-When ``get_multiline_needs`` is on, both words take part in the check that no two markers of a project are the same (as the one-line style's and the ``@need-ids:`` markers do); with it off they are no markers of the project, and a ``@need`` reference marker, say, stays valid. The check is for equality: the default one-line start ``@`` is a prefix of ``@need``, and what keeps the two apart is that :ref:`a block's lines are never read as one-line needs <multiline_needs>`.
+When ``get_multiline_needs`` is on, both words take part in the check that no two markers of a project are the same (as the ``@need-ids:`` markers do, and the one-line style's sequences while one-line needs are on); with it off they are no markers of the project, and a ``@need`` reference marker, say, stays valid. The check is for equality: the default one-line start ``@`` is a prefix of ``@need``, and what keeps the two apart is that :ref:`a block's lines are never read as one-line needs <multiline_needs>`.
 
 .. _`preprocessor_config`:
 
@@ -886,8 +951,26 @@ limitations.
   C library's headers; for a bare-metal target, a GNU toolchain's C++ standard headers
   (``<vector>``, ``<cstdint>``) are still not found (not in full when the entry passes
   ``-stdlib=libstdc++``), and an ``#if`` on what they define is read as without them. A directory that does not exist is passed all the same, with no
-  warning. If omitted or empty (``""``), such a parse finds no C library for a bare-metal
-  target (``arm-none-eabi``) and, on a Linux machine, the machine's own ``/usr/include``
+  warning. If omitted or empty (``""``), an entry of a bare-metal GNU toolchain
+  (``arm-none-eabi-gcc``, ``-g++``, ``-c++`` or ``-cpp``; not a ``clang`` driver) whose
+  compiler is named with a directory, never through ``PATH``, with nothing but
+  ``ccache``, ``sccache`` or ``distcc`` before it, and no word after it, each judged on
+  its own, also as another option's value, selecting other headers (no word starting
+  with ``-specs``, ``-B``, ``-iwithprefix`` or ``-no-canonical-prefixes``, no response
+  file, ``@file``, and no long option outside ``--std``, ``--param``, ``--coverage``,
+  ``--pedantic``, ``--pedantic-errors``, ``--sysroot`` and ``--target``; a
+  ``--specs=NAME`` or ``-specs=NAME`` word counts only for an Arm EABI toolchain and when
+  its spec file ships with the toolchain and changes no header but in ``nano.specs``'
+  way), whose target comes from the compiler's name (not
+  from the entry's own ``--target``), is one the loaded libclang reads as bare metal
+  (``arm-none-eabi``, ``riscv64-unknown-elf``; not ``x86_64-elf`` or ``msp430-elf``) and
+  is not the machine itself, and that names no system headers of its own (``--sysroot``,
+  ``-nostdinc``), is given
+  the C library beside its compiler: ``<bin>/../<triple>`` (Arm's GNU toolchain) or
+  ``<bin>/../lib/<triple>`` (Debian, Ubuntu), the first that holds ``include/stdio.h``;
+  run with ``-v`` to see each one derived, and set ``sysroot`` to override it; see
+  :ref:`preprocessor_sysroot_derived`. Any other such parse finds no C library for a
+  bare-metal target and, on a Linux machine, the machine's own ``/usr/include``
   for a Linux one (``aarch64-linux-gnu``), the wrong C library, of which a header can
-  then be missing too (``<bits/libc-header-start.h>`` on an x86-64 Ubuntu machine); see
-  :ref:`preprocessor_sysroot`.
+  then be missing too (``<bits/libc-header-start.h>`` on an x86-64 Ubuntu machine); a
+  Linux cross or MinGW toolchain is not derived for; see :ref:`preprocessor_sysroot`.

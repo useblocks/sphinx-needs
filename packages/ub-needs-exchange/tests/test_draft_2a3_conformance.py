@@ -1,11 +1,14 @@
 """The draft "2a3" (UNRELEASED), held to its conformance corpus, every layer of it.
 
 ``tests/fixtures/needs_json_2a3_draft_conformance.toml`` is the executable half of
-``design/v2a3-draft.md``, in four layers: ``document`` (the reader: the table, and the
-"2a2" cases carried over), ``git-config`` (rules 16 and 6), ``entry`` (rules 5 to 7 and
-17 on what rule 15 read, and rule 15's last sentence; the rest of rule 15 is pinned per
-tool, by sphinx-needs' ``test_git_files.py``) and ``copy`` (rules 10, 13, 14 and 20 to
-24). The draft is reached through the private switch only (``reader._UNRELEASED_DRAFTS``
+``design/v2a3-draft.md``, in six layers: ``document`` (the reader: the table, and the
+"2a2" cases carried over), ``git-config`` (rules 16 and 6, and what rule 15's
+work-tree test reads of the configuration files), ``entry`` (rules 5 to 7 and
+17 on what rule 15 read, and rule 16.9's remote left out; the rest of rule 15 is pinned per
+tool, by sphinx-needs' ``test_git_files.py``), ``decision`` (rule 17: whether the work
+tree is read at all, ``_origins.reads_the_work_tree``), ``copy`` (rules 10, 13, 14 and
+20 to 24) and ``root`` (rules 24, 27, 28, 30 and 31: the root each hop is written with and
+the entry that names it, ``_origins.root_hops``). The draft is reached through the private switch only (``reader._UNRELEASED_DRAFTS``
 added to ``reader._DRAFTS``), and its rules are the private ``ub_needs_exchange._origins``.
 
 Asserted: every case's outcome; the number of cases, and of each layer's, so that a trimmed
@@ -45,13 +48,31 @@ CORPUS_PATH = (
 
 #: The number of ``[[case]]`` rows of each layer the corpus carries. Raising one is the
 #: normal consequence of adding a case; lowering one needs a reason in the commit message.
-EXPECTED_LAYER_COUNTS = {"document": 101, "git-config": 85, "entry": 30, "copy": 42}
+EXPECTED_LAYER_COUNTS = {
+    "document": 101,
+    "git-config": 158,
+    "entry": 41,
+    "decision": 13,
+    "copy": 43,
+    "root": 56,
+}
 
 CASE_KEYS = {
     "document": {"name", "why", "layer", "json", "options", "expect"},
-    "git-config": {"name", "why", "layer", "config", "config_bytes", "expect"},
+    "git-config": {
+        "name",
+        "why",
+        "layer",
+        "config",
+        "config_bytes",
+        "config_worktree",
+        "linked",
+        "expect",
+    },
     "entry": {"name", "why", "layer", "read", "told", "expect"},
+    "decision": {"name", "why", "layer", "told", "expect"},
     "copy": {"name", "why", "layer", "own", "writer", "reads", "options", "expect"},
+    "root": {"name", "why", "layer", "entry", "reads", "hops", "expect"},
 }
 OPTION_KEYS = {"document": {"version", "drafts"}, "copy": {"source"}}
 EXPECT_KEYS = {
@@ -68,13 +89,26 @@ EXPECT_KEYS = {
         "nulls",
         "part_order",
     },
-    "git-config": {"url", "remote"},
+    "git-config": {"url", "remote", "dropped", "worktree", "refused"},
     "entry": {"entry", "findings"},
+    "decision": {"reads"},
     "copy": {"origins", "hops"},
+    "root": {"hops", "entry", "findings"},
 }
-READ_KEYS = {"commit", "branch", "origin_url", "shallow", "repo_path"}
+READ_KEYS = {"commit", "branch", "origin_url", "origin_dropped", "shallow", "repo_path"}
 WRITER_KEYS = {"key", "entry", "srcdir"}
 READS_KEYS = {"label", "prefix", "write", "document"}
+HOP_KEYS = {"origin", "root", "path", "found"}
+#: What a ``root`` case states of a work tree other than the source directory's.
+FOUND_KEYS = {
+    "tree",
+    "commit",
+    "branch",
+    "origin_url",
+    "origin_dropped",
+    "shallow",
+    "path",
+}
 
 #: The drafts a ``document`` case is read with when its ``options`` name none.
 DEFAULT_DRAFTS = ("2a3",)
@@ -143,11 +177,30 @@ def test_every_case_is_well_formed() -> None:
                 assert "diagnostics" in expect, name
         elif layer == "git-config":
             assert ("config" in case) != ("config_bytes" in case), name
-            # a remote is reduced from a url: none without one
+            # a remote is reduced from a url: none without one; an insteadOf is a
+            # cause only beside a url, an include with or without one (16.9)
             assert "url" in expect or "remote" not in expect, name
+            assert "url" in expect or expect.get("dropped") in (None, "include"), name
+            assert expect.get("refused", True) is True, name
         elif layer == "entry":
             assert set(case.get("read", {})) <= READ_KEYS, name
             assert {"entry", "findings"} == set(expect), name
+        elif layer == "decision":
+            assert set(expect) == {"reads"}, name
+            assert isinstance(expect["reads"], bool), name
+        elif layer == "root":
+            assert isinstance(case["reads"], bool), name
+            assert {"hops", "findings"} <= set(expect), name
+            # the finished entry is the given one's, and a project is named or not
+            assert ("entry" in case) == ("entry" in expect), name
+            assert len(expect["hops"]) == len(case["hops"]), name
+            for hop in case["hops"]:
+                assert set(hop) <= HOP_KEYS, name
+                found = hop.get("found", "source")
+                if found != "source":
+                    assert "tree" in found, name
+                    assert set(found) <= FOUND_KEYS, name
+            assert all(set(hop) <= {"root", "path"} for hop in expect["hops"]), name
         else:
             assert set(case["writer"]) <= WRITER_KEYS, name
             assert ("key" in case["writer"]) == ("entry" in case["writer"]), name
@@ -196,9 +249,11 @@ class _Checks:
 #: absent one expects nothing: no url, no remote, no table).
 ALWAYS_COMPARED = {
     "document": set(),
-    "git-config": {"url", "remote"},
+    "git-config": {"url", "remote", "dropped", "worktree", "refused"},
     "entry": {"entry", "findings"},
+    "decision": {"reads"},
     "copy": {"origins", "hops"},
+    "root": {"hops", "entry", "findings"},
 }
 
 
@@ -280,12 +335,31 @@ def _config_bytes(case: dict[str, Any]) -> bytes:
 
 def _git_config(case: dict[str, Any], checks: _Checks) -> None:
     expect = case["expect"]
-    url = _origins.config_remote_url(_config_bytes(case))
+    common = _config_bytes(case)
+    read: list[str] = []
+
+    def config_worktree() -> bytes | None:
+        read.append("config.worktree")
+        text = case.get("config_worktree")
+        return None if text is None else text.encode("utf-8")
+
+    found = _origins._work_tree_config(
+        common, config_worktree, linked=case.get("linked", False)
+    )
+    assert len(read) <= 1, "config.worktree is read at most once"
+    url = found.url
+    if "config_worktree" not in case:
+        # one file: the url its own rule-16 reading gives, byte for byte
+        assert url == _origins.config_remote_url(common)
     checks.equal("url", url, expect.get("url"))
     remote = None if url is None else _origins.reduce_remote(url)
     checks.equal("remote", remote, expect.get("remote"))
     if remote is not None:
         assert list(remote) == ["host", "path"]
+    checks.equal("dropped", found.dropped, expect.get("dropped"))
+    worktree = None if found.worktree is None else found.worktree.decode("utf-8")
+    checks.equal("worktree", worktree, expect.get("worktree"))
+    checks.equal("refused", found.refused, expect.get("refused", False))
 
 
 def _entry(case: dict[str, Any], checks: _Checks) -> None:
@@ -295,6 +369,14 @@ def _entry(case: dict[str, Any], checks: _Checks) -> None:
     )
     checks.equal("entry", _ordered(entry), _ordered(json.loads(expect["entry"])))
     checks.equal("findings", sorted(map(list, findings)), sorted(expect["findings"]))
+
+
+def _decision(case: dict[str, Any], checks: _Checks) -> None:
+    checks.equal(
+        "reads",
+        _origins.reads_the_work_tree(case.get("told", {})),
+        case["expect"]["reads"],
+    )
 
 
 def copy_run(
@@ -340,11 +422,35 @@ def _copy(case: dict[str, Any], checks: _Checks) -> None:
     checks.equal("hops", hops, expect["hops"])
 
 
+def _root(case: dict[str, Any], checks: _Checks) -> None:
+    expect = case["expect"]
+    given = json.loads(case["entry"]) if "entry" in case else None
+    before = _ordered([given, case["hops"]])
+    hops, entry, findings = _origins.root_hops(given, case["reads"], case["hops"])
+    assert _ordered([given, case["hops"]]) == before, "an input is changed"
+    checks.equal(
+        "hops",
+        [
+            {key: value for key, value in (("root", root), ("path", path)) if value}
+            for root, path in hops
+        ],
+        expect["hops"],
+    )
+    checks.equal(
+        "entry",
+        None if entry is None else _ordered(entry),
+        _ordered(json.loads(expect["entry"])) if "entry" in expect else None,
+    )
+    checks.equal("findings", sorted(map(list, findings)), sorted(expect["findings"]))
+
+
 _RUNNERS = {
     "document": lambda case, checks: _document(case, case["json"], checks),
     "git-config": _git_config,
     "entry": _entry,
+    "decision": _decision,
     "copy": _copy,
+    "root": _root,
 }
 
 
@@ -440,10 +546,19 @@ WRONG: dict[tuple[str, str], Any] = {
         "host": "wrong.example.org",
         "path": "x",
     },
+    ("git-config", "dropped"): lambda case, value: (
+        "insteadOf" if value == "include" else "include"
+    ),
+    ("git-config", "worktree"): lambda case, value: value + "/WRONG",
+    ("git-config", "refused"): lambda case, value: not value,
     ("entry", "entry"): lambda case, value: '{"WRONG": 1}',
     ("entry", "findings"): lambda case, value: [*value, ["WRONG", "WRONG"]],
+    ("decision", "reads"): lambda case, value: not value,
     ("copy", "origins"): lambda case, value: '{"WRONG": {}}',
     ("copy", "hops"): lambda case, value: {**value, "WRONG": []},
+    ("root", "hops"): lambda case, value: [*value, {"root": "WRONG"}],
+    ("root", "entry"): lambda case, value: '{"WRONG": 1}',
+    ("root", "findings"): lambda case, value: [*value, ["WRONG", "WRONG"]],
 }
 
 #: Each (layer, expectation) the corpus states, with the first case stating it non-empty.
@@ -507,6 +622,13 @@ def _swapped(items: list[Any]) -> list[Any] | None:
     return [items[1], items[0], *items[2:]]
 
 
+def _first_hop_changed(value: list[dict[str, str]]) -> list[dict[str, str]] | None:
+    """The first written hop with its last field (its path) changed."""
+    if not value or (changed := _last_leaf_changed(value[0])) is None:
+        return None
+    return [changed, *value[1:]]
+
+
 def _part_order_swapped(value: dict[str, list[str]]) -> dict[str, list[str]] | None:
     """The first record's part ids that can be swapped, swapped."""
     for key, ids in value.items():
@@ -547,6 +669,11 @@ WRONG_LEAF: dict[tuple[str, str], Any] = {
     ),
     ("copy", "origins"): _json_leaf,
     ("copy", "hops"): _first_list_item_changed,
+    ("root", "hops"): _first_hop_changed,
+    ("root", "entry"): _entry_commit,
+    ("root", "findings"): lambda value: (
+        [[value[0][0], value[0][1] + "~WRONG"], *value[1:]] if value else None
+    ),
 }
 
 #: Each row of :data:`WRONG_LEAF` with the first case (of its layer, stating it) that
@@ -620,6 +747,51 @@ def test_each_comparison_fails_on_a_wrong_expectation(
     with pytest.raises(_Mismatch) as info:
         _run(wrong)
     assert info.value.key == key, str(info.value)
+
+
+def test_the_order_of_a_finished_entry_is_compared() -> None:
+    """Rule 24: the keys of the own entry's ``repositories`` and ``roots`` have one order,
+    so a ``root`` case whose expected entry is the same value with either's keys in
+    another order fails on ``entry``."""
+    (case,) = [
+        c
+        for c in CASES
+        if c["name"] == "two-trees-of-two-names-are-written-in-code-point-order"
+    ]
+    _run(case)
+    for name in ("repositories", "roots"):
+        entry = json.loads(case["expect"]["entry"])
+        reordered = {**entry, name: dict(reversed(entry[name].items()))}
+        assert reordered == entry
+        wrong = copy.deepcopy(case)
+        wrong["expect"]["entry"] = json.dumps(reordered)
+        with pytest.raises(_Mismatch) as info:
+            _run(wrong)
+        assert info.value.key == "entry"
+
+
+def test_the_order_of_the_hops_changes_nothing() -> None:
+    """Rule 31 is taken over the hops of a file as a set: over every ``root`` case, its
+    hops in every rotation, forward and backward, give each hop the same root and path,
+    and the same entry and findings."""
+    moved = 0
+    for case in CASES:
+        if case["layer"] != "root":
+            continue
+        entry = json.loads(case["entry"]) if "entry" in case else None
+        given = case["hops"]
+        expected, finished, findings = _origins.root_hops(entry, case["reads"], given)
+        indices = list(range(len(given)))
+        for start in indices:
+            turned = indices[start:] + indices[:start]
+            for order in (turned, turned[::-1]):
+                hops, again, found = _origins.root_hops(
+                    entry, case["reads"], [given[index] for index in order]
+                )
+                assert hops == [expected[index] for index in order], case["name"]
+                assert _ordered([again, found]) == _ordered([finished, findings])
+                moved += order != indices
+    assert moved > 60
 
 
 # ----------------------------------------------------------------------------- the leak fence

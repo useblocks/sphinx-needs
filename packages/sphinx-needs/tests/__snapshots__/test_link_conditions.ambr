@@ -397,7 +397,7 @@
             }),
             'is_modified': dict({
               'default': False,
-              'description': 'Whether the need was modified by needextend.',
+              'description': 'Whether a needextend applied at least one option to the need.',
               'field_type': 'core',
               'type': 'boolean',
             }),
@@ -447,7 +447,7 @@
             }),
             'modifications': dict({
               'default': 0,
-              'description': 'Number of modifications by needextend.',
+              'description': 'Number of needextend directives that applied at least one option to the need.',
               'field_type': 'core',
               'type': 'integer',
             }),
@@ -1033,7 +1033,7 @@
             }),
             'is_modified': dict({
               'default': False,
-              'description': 'Whether the need was modified by needextend.',
+              'description': 'Whether a needextend applied at least one option to the need.',
               'field_type': 'core',
               'type': 'boolean',
             }),
@@ -1083,7 +1083,7 @@
             }),
             'modifications': dict({
               'default': 0,
-              'description': 'Number of modifications by needextend.',
+              'description': 'Number of needextend directives that applied at least one option to the need.',
               'field_type': 'core',
               'type': 'integer',
             }),

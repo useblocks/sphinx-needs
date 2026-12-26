@@ -10,6 +10,7 @@ from sphinx.builders import Builder
 
 from sphinx_needs._needsfile_draft import (
     NeedsFileDraft,
+    _local_link_field,
     json_format_version,
     warn_on_write,
 )
@@ -17,7 +18,7 @@ from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.logging import get_logger
 from sphinx_needs.need_item import NeedItem
-from sphinx_needs.needsfile import NeedsList
+from sphinx_needs.needsfile import NeedsList, _version_text
 
 LOGGER = get_logger(__name__)
 
@@ -73,7 +74,7 @@ class NeedsBuilder(Builder):
                 )
             )
             return
-        version = getattr(self.env.config, "version", "unset")
+        version = _version_text(getattr(self.env.config, "version", "unset"))
         needs_list = NeedsList(self.env, self.outdir, self.srcdir)
 
         if needs_config.file:
@@ -112,9 +113,10 @@ class NeedsBuilder(Builder):
 
     def _finish_draft(self, needs: Iterable[NeedItem]) -> None:
         """Write ``needs.json`` in the draft format (experimental)."""
-        warn_on_write(_app_of(self), self.env)
+        app = _app_of(self)
+        warn_on_write(app, self.env)
         try:
-            NeedsFileDraft(self.env).write(
+            NeedsFileDraft(self.env, local_link_field=_local_link_field(app)).write(
                 needs, os.path.join(self.outdir, "needs.json")
             )
         except Exception as e:
@@ -227,7 +229,7 @@ class NeedsIdBuilder(Builder):
         from sphinx_needs.filter_common import filter_needs_view
 
         data = SphinxNeedsData(self.env)
-        version = getattr(self.env.config, "version", "unset")
+        version = _version_text(getattr(self.env.config, "version", "unset"))
         needs_config = NeedsSphinxConfig(self.env.config)
         filter_string = needs_config.builder_filter
 
@@ -243,8 +245,9 @@ class NeedsIdBuilder(Builder):
             os.makedirs(needs_dir, exist_ok=True)
         if json_format_version(needs_config) != 1:
             # the draft: one document per need, ``needs: [record]``
-            warn_on_write(_app_of(self), self.env)
-            writer = NeedsFileDraft(self.env)
+            app = _app_of(self)
+            warn_on_write(app, self.env)
+            writer = NeedsFileDraft(self.env, local_link_field=_local_link_field(app))
             for need in filtered_needs:
                 try:
                     writer.write(

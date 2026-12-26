@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from sphinx.testing.util import SphinxTestApp
 
+import sphinx_codelinks.config as codelinks_config
 from sphinx_codelinks.config import (
     CodeLinksConfig,
     check_configuration,
@@ -158,3 +159,42 @@ def _gate(
 def test_attach_gate(kwargs: dict[str, object], expected: dict[str, str]) -> None:
     """ubCode's gate: URLs on, references extracted, a marker, and a non-empty field."""
     assert _gate(**kwargs) == expected  # ty: ignore[invalid-argument-type]
+
+
+#: the one warning for equal URL field names with both kinds on (#2709)
+EQUAL_URL_FIELDS = (
+    'remote_url_field and local_url_field are both "url"; the remote URL is written '
+    "to it and the local URL is not. Give local_url_field another name to keep both"
+)
+
+
+@pytest.mark.parametrize(
+    ("set_remote_url", "set_local_url", "remote", "local", "warning", "local_field"),
+    [
+        pytest.param(True, True, "url", "url", EQUAL_URL_FIELDS, None, id="both-equal"),
+        pytest.param(True, True, "remote", "local", None, "local", id="both-distinct"),
+        pytest.param(False, True, "url", "url", None, "url", id="local-only-equal"),
+        pytest.param(True, False, "url", "url", None, None, id="remote-only-equal"),
+        pytest.param(False, False, "url", "url", None, None, id="neither"),
+    ],
+)
+def test_equal_url_fields_keep_the_remote_one(
+    set_remote_url: bool,
+    set_local_url: bool,
+    remote: str,
+    local: str,
+    warning: str | None,
+    local_field: str | None,
+) -> None:
+    """``remote_url_field`` equal to ``local_url_field`` with both URL kinds on: one
+    warning naming both settings, and no local field -- the remote URL is written to
+    the shared name (#2709). With one kind off, the shared name is no conflict."""
+    config = CodeLinksConfig(
+        set_remote_url=set_remote_url,
+        set_local_url=set_local_url,
+        remote_url_field=remote,
+        local_url_field=local,
+    )
+
+    assert codelinks_config.url_fields_warning(config) == warning
+    assert codelinks_config.effective_local_url_field(config) == local_field

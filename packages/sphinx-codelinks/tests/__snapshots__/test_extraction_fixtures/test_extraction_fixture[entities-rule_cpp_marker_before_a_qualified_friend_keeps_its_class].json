@@ -1,0 +1,336 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 8
+      },
+      "end": {
+        "row": 8,
+        "column": 57
+      }
+    },
+    "tagged_scope": "struct W {\n    // @Its own namespace written out, IMPL_R_FRQ_1, impl\n    friend void ns::self(W&);\n    // @need-ids: IMPL_R_FRQ_2\n    friend void ns2::q(int);\n    // @The global namespace, IMPL_R_FRQ_3, impl\n    friend void ::gl(int);\n    // @A member of a class of another namespace, IMPL_R_FRQ_4, impl\n    friend void ns2::M::m();\n    // @A nested namespace, IMPL_R_FRQ_5, impl\n    friend void detail::help(W&);\n    // @A conversion operator of another class, IMPL_R_FRQ_6, impl\n    friend X::operator int() const;\n    // @A destructor of another class, IMPL_R_FRQ_7, impl\n    friend X::~X();\n    // @A constructor of another class, IMPL_R_FRQ_8, impl\n    friend X::X();\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 8,
+      "end": 25,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "Its own namespace written out",
+      "id": "IMPL_R_FRQ_1",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 18
+      },
+      "end": {
+        "row": 10,
+        "column": 30
+      }
+    },
+    "tagged_scope": "struct W {\n    // @Its own namespace written out, IMPL_R_FRQ_1, impl\n    friend void ns::self(W&);\n    // @need-ids: IMPL_R_FRQ_2\n    friend void ns2::q(int);\n    // @The global namespace, IMPL_R_FRQ_3, impl\n    friend void ::gl(int);\n    // @A member of a class of another namespace, IMPL_R_FRQ_4, impl\n    friend void ns2::M::m();\n    // @A nested namespace, IMPL_R_FRQ_5, impl\n    friend void detail::help(W&);\n    // @A conversion operator of another class, IMPL_R_FRQ_6, impl\n    friend X::operator int() const;\n    // @A destructor of another class, IMPL_R_FRQ_7, impl\n    friend X::~X();\n    // @A constructor of another class, IMPL_R_FRQ_8, impl\n    friend X::X();\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 8,
+      "end": 25,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need_ids": [
+      "IMPL_R_FRQ_2"
+    ],
+    "marker": "@need-ids:",
+    "type": "need-id-refs",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 12,
+        "column": 8
+      },
+      "end": {
+        "row": 12,
+        "column": 48
+      }
+    },
+    "tagged_scope": "struct W {\n    // @Its own namespace written out, IMPL_R_FRQ_1, impl\n    friend void ns::self(W&);\n    // @need-ids: IMPL_R_FRQ_2\n    friend void ns2::q(int);\n    // @The global namespace, IMPL_R_FRQ_3, impl\n    friend void ::gl(int);\n    // @A member of a class of another namespace, IMPL_R_FRQ_4, impl\n    friend void ns2::M::m();\n    // @A nested namespace, IMPL_R_FRQ_5, impl\n    friend void detail::help(W&);\n    // @A conversion operator of another class, IMPL_R_FRQ_6, impl\n    friend X::operator int() const;\n    // @A destructor of another class, IMPL_R_FRQ_7, impl\n    friend X::~X();\n    // @A constructor of another class, IMPL_R_FRQ_8, impl\n    friend X::X();\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 8,
+      "end": 25,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "The global namespace",
+      "id": "IMPL_R_FRQ_3",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 14,
+        "column": 8
+      },
+      "end": {
+        "row": 14,
+        "column": 68
+      }
+    },
+    "tagged_scope": "struct W {\n    // @Its own namespace written out, IMPL_R_FRQ_1, impl\n    friend void ns::self(W&);\n    // @need-ids: IMPL_R_FRQ_2\n    friend void ns2::q(int);\n    // @The global namespace, IMPL_R_FRQ_3, impl\n    friend void ::gl(int);\n    // @A member of a class of another namespace, IMPL_R_FRQ_4, impl\n    friend void ns2::M::m();\n    // @A nested namespace, IMPL_R_FRQ_5, impl\n    friend void detail::help(W&);\n    // @A conversion operator of another class, IMPL_R_FRQ_6, impl\n    friend X::operator int() const;\n    // @A destructor of another class, IMPL_R_FRQ_7, impl\n    friend X::~X();\n    // @A constructor of another class, IMPL_R_FRQ_8, impl\n    friend X::X();\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 8,
+      "end": 25,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A member of a class of another namespace",
+      "id": "IMPL_R_FRQ_4",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 16,
+        "column": 8
+      },
+      "end": {
+        "row": 16,
+        "column": 46
+      }
+    },
+    "tagged_scope": "struct W {\n    // @Its own namespace written out, IMPL_R_FRQ_1, impl\n    friend void ns::self(W&);\n    // @need-ids: IMPL_R_FRQ_2\n    friend void ns2::q(int);\n    // @The global namespace, IMPL_R_FRQ_3, impl\n    friend void ::gl(int);\n    // @A member of a class of another namespace, IMPL_R_FRQ_4, impl\n    friend void ns2::M::m();\n    // @A nested namespace, IMPL_R_FRQ_5, impl\n    friend void detail::help(W&);\n    // @A conversion operator of another class, IMPL_R_FRQ_6, impl\n    friend X::operator int() const;\n    // @A destructor of another class, IMPL_R_FRQ_7, impl\n    friend X::~X();\n    // @A constructor of another class, IMPL_R_FRQ_8, impl\n    friend X::X();\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 8,
+      "end": 25,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A nested namespace",
+      "id": "IMPL_R_FRQ_5",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 18,
+        "column": 8
+      },
+      "end": {
+        "row": 18,
+        "column": 66
+      }
+    },
+    "tagged_scope": "struct W {\n    // @Its own namespace written out, IMPL_R_FRQ_1, impl\n    friend void ns::self(W&);\n    // @need-ids: IMPL_R_FRQ_2\n    friend void ns2::q(int);\n    // @The global namespace, IMPL_R_FRQ_3, impl\n    friend void ::gl(int);\n    // @A member of a class of another namespace, IMPL_R_FRQ_4, impl\n    friend void ns2::M::m();\n    // @A nested namespace, IMPL_R_FRQ_5, impl\n    friend void detail::help(W&);\n    // @A conversion operator of another class, IMPL_R_FRQ_6, impl\n    friend X::operator int() const;\n    // @A destructor of another class, IMPL_R_FRQ_7, impl\n    friend X::~X();\n    // @A constructor of another class, IMPL_R_FRQ_8, impl\n    friend X::X();\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 8,
+      "end": 25,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A conversion operator of another class",
+      "id": "IMPL_R_FRQ_6",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 20,
+        "column": 8
+      },
+      "end": {
+        "row": 20,
+        "column": 57
+      }
+    },
+    "tagged_scope": "struct W {\n    // @Its own namespace written out, IMPL_R_FRQ_1, impl\n    friend void ns::self(W&);\n    // @need-ids: IMPL_R_FRQ_2\n    friend void ns2::q(int);\n    // @The global namespace, IMPL_R_FRQ_3, impl\n    friend void ::gl(int);\n    // @A member of a class of another namespace, IMPL_R_FRQ_4, impl\n    friend void ns2::M::m();\n    // @A nested namespace, IMPL_R_FRQ_5, impl\n    friend void detail::help(W&);\n    // @A conversion operator of another class, IMPL_R_FRQ_6, impl\n    friend X::operator int() const;\n    // @A destructor of another class, IMPL_R_FRQ_7, impl\n    friend X::~X();\n    // @A constructor of another class, IMPL_R_FRQ_8, impl\n    friend X::X();\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 8,
+      "end": 25,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A destructor of another class",
+      "id": "IMPL_R_FRQ_7",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 22,
+        "column": 8
+      },
+      "end": {
+        "row": 22,
+        "column": 58
+      }
+    },
+    "tagged_scope": "struct W {\n    // @Its own namespace written out, IMPL_R_FRQ_1, impl\n    friend void ns::self(W&);\n    // @need-ids: IMPL_R_FRQ_2\n    friend void ns2::q(int);\n    // @The global namespace, IMPL_R_FRQ_3, impl\n    friend void ::gl(int);\n    // @A member of a class of another namespace, IMPL_R_FRQ_4, impl\n    friend void ns2::M::m();\n    // @A nested namespace, IMPL_R_FRQ_5, impl\n    friend void detail::help(W&);\n    // @A conversion operator of another class, IMPL_R_FRQ_6, impl\n    friend X::operator int() const;\n    // @A destructor of another class, IMPL_R_FRQ_7, impl\n    friend X::~X();\n    // @A constructor of another class, IMPL_R_FRQ_8, impl\n    friend X::X();\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 8,
+      "end": 25,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::W",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "W"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "A constructor of another class",
+      "id": "IMPL_R_FRQ_8",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  }
+]

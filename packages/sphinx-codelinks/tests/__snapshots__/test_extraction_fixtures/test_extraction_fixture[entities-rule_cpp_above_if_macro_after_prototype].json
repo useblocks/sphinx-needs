@@ -1,0 +1,494 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 65
+      }
+    },
+    "tagged_scope": "int linkage( int a, char b )",
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "linkage",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "linkage"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Linkage and a long macro",
+      "id": "IMPL_R_COND_CPP_AFTER_LINKAGE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 4
+      },
+      "end": {
+        "row": 4,
+        "column": 69
+      }
+    },
+    "tagged_scope": "int templated( T a, char b )",
+    "scope": {
+      "kind": "declaration",
+      "start": 7,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "templated",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "templated"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A template and a long macro",
+      "id": "IMPL_R_COND_CPP_AFTER_TEMPLATE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 4
+      },
+      "end": {
+        "row": 8,
+        "column": 76
+      }
+    },
+    "tagged_scope": "void templated_short(T a) EXPORT;",
+    "scope": {
+      "kind": "declaration",
+      "start": 11,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "templated_short",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "templated_short"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A template and a short macro",
+      "id": "IMPL_R_COND_CPP_AFTER_TEMPLATE_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 4
+      },
+      "end": {
+        "row": 13,
+        "column": 57
+      }
+    },
+    "tagged_scope": "int inside( int a, char b ) noexcept",
+    "scope": {
+      "kind": "declaration",
+      "start": 16,
+      "end": 16,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "lib::inside",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "function",
+          "name": "inside"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "In a namespace",
+      "id": "IMPL_R_COND_CPP_AFTER_NAMESPACE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 20,
+        "column": 8
+      },
+      "end": {
+        "row": 20,
+        "column": 74
+      }
+    },
+    "tagged_scope": "int open( int a, char b )",
+    "scope": {
+      "kind": "field_declaration",
+      "start": 23,
+      "end": 23,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Port::open",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Port"
+        },
+        {
+          "kind": "method",
+          "name": "open"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A method and a long macro",
+      "id": "IMPL_R_COND_CPP_AFTER_METHOD_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 24,
+        "column": 8
+      },
+      "end": {
+        "row": 24,
+        "column": 74
+      }
+    },
+    "tagged_scope": "int open_plain( int a, char b )",
+    "scope": {
+      "kind": "field_declaration",
+      "start": 26,
+      "end": 26,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Port::open_plain",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Port"
+        },
+        {
+          "kind": "method",
+          "name": "open_plain"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "The same with no if",
+      "id": "IMPL_R_COND_CPP_AFTER_METHOD_LONG_PLAIN",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 26,
+        "column": 8
+      },
+      "end": {
+        "row": 26,
+        "column": 76
+      }
+    },
+    "tagged_scope": "void shut(int a) const EXPORT;",
+    "scope": {
+      "kind": "field_declaration",
+      "start": 29,
+      "end": 29,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Port::shut",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Port"
+        },
+        {
+          "kind": "method",
+          "name": "shut"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A method and a short macro",
+      "id": "IMPL_R_COND_CPP_AFTER_METHOD_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 30,
+        "column": 8
+      },
+      "end": {
+        "row": 30,
+        "column": 73
+      }
+    },
+    "tagged_scope": "void redo(int a) EXPORT override;",
+    "scope": {
+      "kind": "field_declaration",
+      "start": 33,
+      "end": 33,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Port::redo",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Port"
+        },
+        {
+          "kind": "method",
+          "name": "redo"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "An override after the macro",
+      "id": "IMPL_R_COND_CPP_AFTER_OVERRIDE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 34,
+        "column": 8
+      },
+      "end": {
+        "row": 34,
+        "column": 63
+      }
+    },
+    "tagged_scope": "virtual void pure(int a) EXPORT = 0;",
+    "scope": {
+      "kind": "field_declaration",
+      "start": 37,
+      "end": 37,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Port::pure",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Port"
+        },
+        {
+          "kind": "method",
+          "name": "pure"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A pure virtual method",
+      "id": "IMPL_R_COND_CPP_AFTER_PURE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "field_declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 38,
+        "column": 8
+      },
+      "end": {
+        "row": 38,
+        "column": 62
+      }
+    },
+    "tagged_scope": "Port( int a, char b )",
+    "scope": {
+      "kind": "declaration",
+      "start": 41,
+      "end": 41,
+      "language": "cpp",
+      "entity_kind": "constructor",
+      "qualified_name": "Port::Port",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Port"
+        },
+        {
+          "kind": "constructor",
+          "name": "Port"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A constructor",
+      "id": "IMPL_R_COND_CPP_AFTER_CONSTRUCTOR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 42,
+        "column": 8
+      },
+      "end": {
+        "row": 42,
+        "column": 69
+      }
+    },
+    "tagged_scope": "operator bool() const EXPORT;",
+    "scope": {
+      "kind": "declaration",
+      "start": 45,
+      "end": 45,
+      "language": "cpp",
+      "entity_kind": "operator",
+      "qualified_name": "Port::operator bool",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Port"
+        },
+        {
+          "kind": "operator",
+          "name": "operator bool"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A conversion operator",
+      "id": "IMPL_R_COND_CPP_AFTER_CONVERSION",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 46,
+        "column": 8
+      },
+      "end": {
+        "row": 46,
+        "column": 73
+      }
+    },
+    "tagged_scope": "int spread( int a,\n                char b,\n                int c )",
+    "scope": {
+      "kind": "field_declaration",
+      "start": 49,
+      "end": 51,
+      "language": "cpp",
+      "entity_kind": "method",
+      "qualified_name": "Port::spread",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Port"
+        },
+        {
+          "kind": "method",
+          "name": "spread"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A method over three rows",
+      "id": "IMPL_R_COND_CPP_AFTER_METHOD_ROWS",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "field_declaration"
+  }
+]

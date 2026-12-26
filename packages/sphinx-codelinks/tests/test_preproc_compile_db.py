@@ -794,3 +794,244 @@ def test_is_translation_unit_source():
     assert not compile_db.is_translation_unit_source(Path("a.hh"))
     assert not compile_db.is_translation_unit_source(Path("a.ci"))
     assert not compile_db.is_translation_unit_source(Path("a.ihl"))
+
+
+# THE SHARED SPLIT TABLE: a compilation database's ``command`` string and the arguments
+# it splits into. ubCode's reader (``shlex_split`` in its ``compile_db.rs``) carries the
+# same rows, row for row: one splitter, one rule (#2692). A backslash escapes a quote, a
+# backslash or a whitespace character and is kept before any other character (a Windows
+# path separator); quotes group; inside single quotes everything is literal; a word made
+# only of empty quotes is no argument; a trailing backslash escapes nothing and is
+# dropped; an unclosed quote runs to the end of the string.
+SHARED_SPLIT_TABLE = [
+    pytest.param(
+        r"C:\gnu\bin\arm-none-eabi-gcc.exe -IC:\inc -c f.c",
+        [r"C:\gnu\bin\arm-none-eabi-gcc.exe", r"-IC:\inc", "-c", "f.c"],
+        id="windows_compiler_path",
+    ),
+    pytest.param(
+        r'"C:\Program Files\gnu\bin\arm-none-eabi-gcc.exe" -I"C:\My Inc" -c f.c',
+        [
+            r"C:\Program Files\gnu\bin\arm-none-eabi-gcc.exe",
+            r"-IC:\My Inc",
+            "-c",
+            "f.c",
+        ],
+        id="quoted_path_with_spaces",
+    ),
+    pytest.param(
+        r"gcc -DNAME=\"x\" -c f.c",
+        ["gcc", '-DNAME="x"', "-c", "f.c"],
+        id="escaped_double_quotes",
+    ),
+    pytest.param(
+        r'gcc "-DMSG=\"a b\"" -c f.c',
+        ["gcc", '-DMSG="a b"', "-c", "f.c"],
+        id="escaped_quotes_inside_quotes",
+    ),
+    pytest.param(
+        r"gcc -DP=a\\b -IC:\\inc -c f.c",
+        ["gcc", r"-DP=a\b", r"-IC:\inc", "-c", "f.c"],
+        id="double_backslash",
+    ),
+    pytest.param(
+        "gcc -c f.c\\",
+        ["gcc", "-c", "f.c"],
+        id="trailing_backslash",
+    ),
+    pytest.param(
+        r"gcc '-DX=a b' -DP='a\b' '-DQ=\"' -c f.c",
+        ["gcc", "-DX=a b", r"-DP=a\b", r"-DQ=\"", "-c", "f.c"],
+        id="single_quotes",
+    ),
+    pytest.param(
+        "gcc -DE=\"\" -DF='' '' \"\" -c f.c",
+        ["gcc", "-DE=", "-DF=", "-c", "f.c"],
+        id="empty_quotes",
+    ),
+    pytest.param(
+        'gcc "-DX=1 -c f.c',
+        ["gcc", "-DX=1 -c f.c"],
+        id="unclosed_quote",
+    ),
+    pytest.param(
+        "gcc -DX=a\u00a0b -DY=c\u3000d -DZ=e\u2003f -DV=g\vh -DF=i\fj -c f.c",
+        [
+            "gcc",
+            "-DX=a\u00a0b",
+            "-DY=c\u3000d",
+            "-DZ=e\u2003f",
+            "-DV=g\vh",
+            "-DF=i\fj",
+            "-c",
+            "f.c",
+        ],
+        id="only_ascii_whitespace_splits",
+    ),
+    pytest.param(
+        "gcc -IC:\\My\u00a0Docs\\inc -c f.c",
+        ["gcc", "-IC:\\My\u00a0Docs\\inc", "-c", "f.c"],
+        id="a_path_holding_a_no_break_space",
+    ),
+    pytest.param(
+        "clang++ -DB=2 -c b.cpp",
+        ["clang++", "-DB=2", "-c", "b.cpp"],
+        id="posix_plain",
+    ),
+    pytest.param(
+        "gcc  -I'inc dir'\t-DMSG=\"hello world\"\n-c a.c ",
+        ["gcc", "-Iinc dir", "-DMSG=hello world", "-c", "a.c"],
+        id="posix_quotes_and_whitespace",
+    ),
+    pytest.param(
+        r'gcc -Ipath\ with\ space -DQ="a\"b" -DR=a\'b -c a.c',
+        ["gcc", "-Ipath with space", '-DQ=a"b', "-DR=a'b", "-c", "a.c"],
+        id="posix_escapes",
+    ),
+    pytest.param(
+        "/opt/gcc-arm/bin/arm-none-eabi-gcc -mcpu=cortex-m4 -I../inc -c ../src/a.c",
+        [
+            "/opt/gcc-arm/bin/arm-none-eabi-gcc",
+            "-mcpu=cortex-m4",
+            "-I../inc",
+            "-c",
+            "../src/a.c",
+        ],
+        id="posix_compiler_path",
+    ),
+]
+
+
+@pytest.mark.parametrize(("command", "argv"), SHARED_SPLIT_TABLE)
+def test_split_command(command: str, argv: list[str]) -> None:
+    """Every row of the shared split table (#2692): a ``command`` written on Windows
+    keeps its backslashes, and POSIX input splits as POSIX ``shlex`` splits it."""
+    assert compile_db.split_command(command) == argv
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "clang++ -DB=2 -c b.cpp",
+        "clang++ -iquote q -DB=1 -c b.cpp",
+        "clang++ -DX=1 -c -- a.cpp",
+        "gcc -c b.c",
+        "gcc  -I'inc dir'\t-DMSG=\"hello world\"\n-c a.c ",
+        r'gcc -Ipath\ with\ space -DQ="a\"b" -DR=a\'b -c a.c',
+        "/opt/gcc-arm/bin/arm-none-eabi-gcc -mcpu=cortex-m4 -I../inc -c ../src/a.c",
+        r"gcc -DP=a\\b -c f.c",
+        r"gcc '-DX=a b' -DP='a\b' -c f.c",
+    ],
+)
+def test_split_command_posix_input_is_split_as_before(command: str) -> None:
+    """POSIX input without an empty argument or a lone backslash splits exactly as
+    POSIX ``shlex`` split it before the splitter changed: the command strings of the
+    suite's own databases among them."""
+    import shlex
+
+    assert compile_db.split_command(command) == shlex.split(command)
+
+
+def test_windows_command_names_its_compiler(tmp_path: Path) -> None:
+    """A ``command``-form entry written on Windows: its compiler's backslashed path is
+    read for the target its name carries, and its ``-I`` value keeps its backslashes
+    (POSIX ``shlex`` read ``C:gnubinarm-none-eabi-gcc.exe``, no target)."""
+    (tmp_path / "f.c").write_text("")
+    db = tmp_path / "compile_commands.json"
+    db.write_text(
+        json.dumps(
+            [
+                {
+                    "directory": str(tmp_path),
+                    "command": r"C:\gnu\bin\arm-none-eabi-gcc.exe -IC:\inc -c f.c",
+                    "file": "f.c",
+                }
+            ]
+        )
+    )
+    [(_path, entry)] = compile_db.load_entries(db)
+    assert entry.compiler_target == "arm-none-eabi"
+    assert entry.args[1:] == [r"-IC:\inc"]
+
+
+def test_the_loader_keeps_whether_the_words_as_written_refuse_a_derivation(
+    tmp_path: Path,
+) -> None:
+    """The refusal of a derived sysroot reads the entry's words AS THE DATABASE WRITES
+    THEM (GCC saw those words), not the arguments the compile-command filter keeps: that
+    drops an ``@file`` word, which GCC expands, and long options it does not know; and
+    the words before the compiler word, which only a known launcher may be. The loader
+    keeps the verdict, one boolean, rather than the words."""
+    (tmp_path / "f.c").write_text("")
+    db = tmp_path / "compile_commands.json"
+    words = [
+        ["arm-none-eabi-gcc", "@nano.rsp", "-c", "f.c"],
+        "arm-none-eabi-gcc -c f.c @more.rsp",
+        ["arm-none-eabi-gcc", "--spec", "nano.specs", "-c", "f.c"],
+        ["arm-none-eabi-gcc", "-iprefix", "p/", "-Wp,-iwithprefix,inc", "-c", "f.c"],
+        "arm-none-eabi-gcc -iprefix p/ --include-with-prefix inc -c f.c",
+        ["arm-none-eabi-gcc", "-isystem", "-B", "-c", "f.c"],
+        ["arm-none-eabi-gcc", "-D", "@x.rsp", "-c", "f.c"],
+        ["env", "CPATH=pico/include", "arm-none-eabi-gcc", "-c", "f.c"],
+        "ccache arm-none-eabi-gcc -c f.c",
+        ["arm-none-eabi-gcc", "-c", "f.c"],
+    ]
+    db.write_text(
+        json.dumps(
+            [
+                {
+                    "directory": str(tmp_path),
+                    ("command" if isinstance(w, str) else "arguments"): w,
+                    "file": "f.c",
+                }
+                for w in words
+            ]
+        )
+    )
+    entries = [entry for _path, entry in compile_db.load_entries(db)]
+    assert "@nano.rsp" not in entries[0].args
+    assert [entry.derivation_refused for entry in entries] == [
+        True,
+        True,
+        True,
+        True,
+        True,
+        True,
+        True,
+        True,
+        False,
+        False,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("command", "now", "posix"),
+    [
+        pytest.param(r'gcc "a\ b"', ["gcc", "a b"], ["gcc", r"a\ b"], id="dq_bs_space"),
+        pytest.param(
+            r'''gcc "a\'b"''', ["gcc", "a'b"], ["gcc", r"a\'b"], id="dq_bs_quote"
+        ),
+        pytest.param(
+            "gcc '' \"\" -c", ["gcc", "-c"], ["gcc", "", "", "-c"], id="empty"
+        ),
+        pytest.param(r"gcc a\b", ["gcc", r"a\b"], ["gcc", "ab"], id="bs_kept"),
+        pytest.param("gcc a\\", ["gcc", "a"], None, id="trailing_bs"),
+        pytest.param('gcc "a b', ["gcc", "a b"], None, id="unclosed"),
+    ],
+)
+def test_where_a_posix_command_splits_differently(
+    command: str, now: list[str], posix: list[str] | None
+) -> None:
+    """Every way the splitter departs from POSIX ``shlex`` on input a POSIX shell could
+    have written, as the changelog states them: a backslash inside double quotes before
+    a space or a single quote escapes it, a backslash before any other character is kept,
+    a word of empty quotes is no argument, and a trailing backslash or an unclosed quote
+    is read rather than an error (``None``: ``shlex`` raises)."""
+    import shlex
+
+    assert compile_db.split_command(command) == now
+    if posix is None:
+        with pytest.raises(ValueError):
+            shlex.split(command)
+    else:
+        assert shlex.split(command) == posix

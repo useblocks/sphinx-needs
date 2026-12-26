@@ -1,0 +1,40 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 65
+      }
+    },
+    "tagged_scope": "void active(int a);",
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "active",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "active"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "The name in a comment",
+      "id": "IMPL_R_COND_CPP_NAMED_IN_COMMENT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]

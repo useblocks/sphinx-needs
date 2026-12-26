@@ -1,0 +1,388 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 8
+      },
+      "end": {
+        "row": 2,
+        "column": 51
+      }
+    },
+    "tagged_scope": "struct Inner { int x; }",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::Outer::Inner",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "Outer"
+        },
+        {
+          "kind": "struct",
+          "name": "Inner"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Nested struct",
+      "id": "IMPL_R_DATA_CPP_NESTED",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 8
+      },
+      "end": {
+        "row": 4,
+        "column": 54
+      }
+    },
+    "tagged_scope": "enum class Mode : int { On, Off }",
+    "scope": {
+      "kind": "enum_specifier",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "enum",
+      "qualified_name": "ns::Outer::Mode",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "Outer"
+        },
+        {
+          "kind": "enum",
+          "name": "Mode"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Nested enum",
+      "id": "IMPL_R_DATA_CPP_NESTED_ENUM",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "enum_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 8
+      },
+      "end": {
+        "row": 6,
+        "column": 49
+      }
+    },
+    "tagged_scope": "struct Outer {\n    // @Nested struct, IMPL_R_DATA_CPP_NESTED, impl\n    struct Inner { int x; };\n    // @Nested enum, IMPL_R_DATA_CPP_NESTED_ENUM, impl\n    enum class Mode : int { On, Off };\n    // @Data member, IMPL_R_DATA_CPP_MEMBER, impl\n    int x;\n    int y; // @Trailing data member, IMPL_R_DATA_CPP_MEMBER_TRAIL, impl\n    // @Static data member, IMPL_R_DATA_CPP_STATIC_MEMBER, impl\n    static int count;\n    // @Member alias, IMPL_R_DATA_CPP_MEMBER_ALIAS, impl\n    using size_type = unsigned;\n    // @Member typedef, IMPL_R_DATA_CPP_MEMBER_TYPEDEF, impl\n    typedef int value_type;\n    void f();\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 2,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::Outer",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "Outer"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "Data member",
+      "id": "IMPL_R_DATA_CPP_MEMBER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 15
+      },
+      "end": {
+        "row": 8,
+        "column": 71
+      }
+    },
+    "tagged_scope": "struct Outer {\n    // @Nested struct, IMPL_R_DATA_CPP_NESTED, impl\n    struct Inner { int x; };\n    // @Nested enum, IMPL_R_DATA_CPP_NESTED_ENUM, impl\n    enum class Mode : int { On, Off };\n    // @Data member, IMPL_R_DATA_CPP_MEMBER, impl\n    int x;\n    int y; // @Trailing data member, IMPL_R_DATA_CPP_MEMBER_TRAIL, impl\n    // @Static data member, IMPL_R_DATA_CPP_STATIC_MEMBER, impl\n    static int count;\n    // @Member alias, IMPL_R_DATA_CPP_MEMBER_ALIAS, impl\n    using size_type = unsigned;\n    // @Member typedef, IMPL_R_DATA_CPP_MEMBER_TYPEDEF, impl\n    typedef int value_type;\n    void f();\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 2,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::Outer",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "Outer"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "Trailing data member",
+      "id": "IMPL_R_DATA_CPP_MEMBER_TRAIL",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 8
+      },
+      "end": {
+        "row": 9,
+        "column": 63
+      }
+    },
+    "tagged_scope": "struct Outer {\n    // @Nested struct, IMPL_R_DATA_CPP_NESTED, impl\n    struct Inner { int x; };\n    // @Nested enum, IMPL_R_DATA_CPP_NESTED_ENUM, impl\n    enum class Mode : int { On, Off };\n    // @Data member, IMPL_R_DATA_CPP_MEMBER, impl\n    int x;\n    int y; // @Trailing data member, IMPL_R_DATA_CPP_MEMBER_TRAIL, impl\n    // @Static data member, IMPL_R_DATA_CPP_STATIC_MEMBER, impl\n    static int count;\n    // @Member alias, IMPL_R_DATA_CPP_MEMBER_ALIAS, impl\n    using size_type = unsigned;\n    // @Member typedef, IMPL_R_DATA_CPP_MEMBER_TYPEDEF, impl\n    typedef int value_type;\n    void f();\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 2,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::Outer",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "Outer"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "Static data member",
+      "id": "IMPL_R_DATA_CPP_STATIC_MEMBER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 8
+      },
+      "end": {
+        "row": 11,
+        "column": 56
+      }
+    },
+    "tagged_scope": "struct Outer {\n    // @Nested struct, IMPL_R_DATA_CPP_NESTED, impl\n    struct Inner { int x; };\n    // @Nested enum, IMPL_R_DATA_CPP_NESTED_ENUM, impl\n    enum class Mode : int { On, Off };\n    // @Data member, IMPL_R_DATA_CPP_MEMBER, impl\n    int x;\n    int y; // @Trailing data member, IMPL_R_DATA_CPP_MEMBER_TRAIL, impl\n    // @Static data member, IMPL_R_DATA_CPP_STATIC_MEMBER, impl\n    static int count;\n    // @Member alias, IMPL_R_DATA_CPP_MEMBER_ALIAS, impl\n    using size_type = unsigned;\n    // @Member typedef, IMPL_R_DATA_CPP_MEMBER_TYPEDEF, impl\n    typedef int value_type;\n    void f();\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 2,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::Outer",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "Outer"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "Member alias",
+      "id": "IMPL_R_DATA_CPP_MEMBER_ALIAS",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 8
+      },
+      "end": {
+        "row": 13,
+        "column": 60
+      }
+    },
+    "tagged_scope": "struct Outer {\n    // @Nested struct, IMPL_R_DATA_CPP_NESTED, impl\n    struct Inner { int x; };\n    // @Nested enum, IMPL_R_DATA_CPP_NESTED_ENUM, impl\n    enum class Mode : int { On, Off };\n    // @Data member, IMPL_R_DATA_CPP_MEMBER, impl\n    int x;\n    int y; // @Trailing data member, IMPL_R_DATA_CPP_MEMBER_TRAIL, impl\n    // @Static data member, IMPL_R_DATA_CPP_STATIC_MEMBER, impl\n    static int count;\n    // @Member alias, IMPL_R_DATA_CPP_MEMBER_ALIAS, impl\n    using size_type = unsigned;\n    // @Member typedef, IMPL_R_DATA_CPP_MEMBER_TYPEDEF, impl\n    typedef int value_type;\n    void f();\n}",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 2,
+      "end": 17,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "ns::Outer",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "struct",
+          "name": "Outer"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "Member typedef",
+      "id": "IMPL_R_DATA_CPP_MEMBER_TYPEDEF",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 18,
+        "column": 8
+      },
+      "end": {
+        "row": 18,
+        "column": 52
+      }
+    },
+    "tagged_scope": "enum Colour {\n    // @Enumerator, IMPL_R_DATA_CPP_ENUMERATOR, impl\n    RED,\n    GREEN, // @Trailing enumerator, IMPL_R_DATA_CPP_ENUMERATOR_TRAIL, impl\n    BLUE\n}",
+    "scope": {
+      "kind": "enum_specifier",
+      "start": 18,
+      "end": 23,
+      "language": "cpp",
+      "entity_kind": "enum",
+      "qualified_name": "ns::Colour",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "enum",
+          "name": "Colour"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "Enumerator",
+      "id": "IMPL_R_DATA_CPP_ENUMERATOR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "enum_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 20,
+        "column": 15
+      },
+      "end": {
+        "row": 20,
+        "column": 74
+      }
+    },
+    "tagged_scope": "enum Colour {\n    // @Enumerator, IMPL_R_DATA_CPP_ENUMERATOR, impl\n    RED,\n    GREEN, // @Trailing enumerator, IMPL_R_DATA_CPP_ENUMERATOR_TRAIL, impl\n    BLUE\n}",
+    "scope": {
+      "kind": "enum_specifier",
+      "start": 18,
+      "end": 23,
+      "language": "cpp",
+      "entity_kind": "enum",
+      "qualified_name": "ns::Colour",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "enum",
+          "name": "Colour"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "Trailing enumerator",
+      "id": "IMPL_R_DATA_CPP_ENUMERATOR_TRAIL",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "enum_specifier"
+  }
+]

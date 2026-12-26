@@ -6,9 +6,11 @@ from os import linesep
 from string import Template
 from typing import Any, NotRequired, TypedDict, cast
 
-from jsonschema import ValidationError, validate
-
 from sphinx_codelinks.analyse.models import MarkedContentType, SourceMap
+
+# jsonschema is imported in each `check_schema`, where a configuration is checked, and not
+# here: it is a third of what importing the analysis layer costs, and a process that only
+# analyses (the libclang audit's children, `codelinks --help`) checks nothing
 
 NEEDEXTEND_TEMPLATE = Template(""".. needextend:: $need_id
    :$remote_url_field: $remote_url
@@ -119,6 +121,8 @@ class MarkedContentSchema:
         return None
 
     def check_schema(self) -> list[str]:
+        from jsonschema import ValidationError, validate
+
         errors = []
         for _field_name in self.field_names():
             schema = self.get_schema(_field_name)

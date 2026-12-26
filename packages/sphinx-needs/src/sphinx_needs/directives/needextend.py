@@ -32,6 +32,7 @@ from sphinx_needs.needs_schema import (
     LinksFunctionArray,
     LinksLiteralValue,
     TypeFieldsSchema,
+    UnclosedCallback,
 )
 from sphinx_needs.utils import (
     DummyOptionSpec,
@@ -95,6 +96,15 @@ class NeedextendDirective(SphinxDirective):
             code,
             location=self.get_location(),
         )
+
+    def _unclosed_reporter(self, option: str) -> UnclosedCallback:
+        """Report, at the directive, that *option*'s value opens a function it does
+        not close; the option is applied, its value kept as text."""
+
+        def report(message: str) -> None:
+            self._log_warning(f"Option {option!r}: {message}", "unclosed_function")
+
+        return report
 
     def run(self) -> Sequence[nodes.Node]:
         needs_config = NeedsSphinxConfig(self.env.app.config)
@@ -215,7 +225,8 @@ class NeedextendDirective(SphinxDirective):
                 if isinstance(field_schema, LinkSchema):
                     try:
                         converted_link_value = field_schema.convert_directive_option(
-                            value or ""
+                            value or "",
+                            on_unclosed=self._unclosed_reporter(f"{etype.value}{key}"),
                         )
                     except (
                         ValueError,
@@ -230,7 +241,8 @@ class NeedextendDirective(SphinxDirective):
                 else:
                     try:
                         converted_field_value = field_schema.convert_directive_option(
-                            value or ""
+                            value or "",
+                            on_unclosed=self._unclosed_reporter(f"{etype.value}{key}"),
                         )
                     except (
                         ValueError,
@@ -357,12 +369,9 @@ def extend_needs_data(
     for current_needextend, need_ids in targets:
         for need_id in need_ids:
             need = all_needs[need_id]
-            need.add_modification(
-                NeedModification(
-                    docname=current_needextend["docname"],
-                    lineno=current_needextend["lineno"],
-                )
-            )
+            # an extend is a modification of the need when it applies at least one
+            # option to it, whether or not the value changes (#2123)
+            applied = False
 
             location = (
                 current_needextend["docname"],
@@ -381,10 +390,11 @@ def extend_needs_data(
                     continue
                 if option_name == PARENT_NEEDS and not need["is_external"]:
                     # a need has one parent: decided here, as the extends apply
-                    extend_parent(
+                    applied |= extend_parent(
                         need, etype, link_value, f"{location[0]}:{location[1]}"
                     )
                     continue
+                applied = True
                 match (etype, link_value):
                     case (ExtendType.APPEND, LinksLiteralValue()):
                         if (df := _computed_links(need, option_name)) is not None:
@@ -532,6 +542,15 @@ def extend_needs_data(
                         raise RuntimeError(
                             f"Unhandled case {other_field} for {option_name!r}"
                         )
+                applied = True
+
+            if applied:
+                need.add_modification(
+                    NeedModification(
+                        docname=current_needextend["docname"],
+                        lineno=current_needextend["lineno"],
+                    )
+                )
 
     for (location, need_type, option), ids in refused.items():
         log_warning(

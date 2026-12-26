@@ -6,8 +6,276 @@ Changelog
 Unreleased
 ----------
 
+New and Improved
+................
+
+- ✨ C/C++: a comment directly above an ``#if`` that wraps one declaration documents that declaration
+  (rule 7 of :ref:`attachment`). A one-line need, a multi-line need or a ``@need-ids:`` reference directly above an
+  ``#if``, ``#ifdef`` or ``#ifndef`` whose first arm holds one function, type, ``typedef``, variable or ``#define``,
+  and whose ``#elif`` and ``#else`` arms declare nothing else, is attached to it, as if the ``#`` line were not there.
+  **This changes what existing projects record**: such a marker was attached to no entity, with a
+  ``codelinks.marker_above_conditional`` warning. The warning is gone, and its ``scope``, its ``tagged_scope`` and its
+  need's code location now name the declaration. Above one data member or enumerator, they name the class, struct,
+  union or enum around it, as without the ``#if``. The need's ID, title, type, links and URL fields do not change.
+  To keep a comment off the declaration, leave a blank line between it and the ``#if``: it is then about the namespace
+  or class around it, or about none, as before.
+  Above an include guard (or a flag's default written as one, ``#ifndef X`` then ``#define X`` with no value), a
+  condition that names ``__cplusplus``, several declarations, a nested ``#if`` or ``#include``, or an ``#else`` that
+  declares something else, a marker is still attached to nothing, with the warning. So is one above a declaration the
+  grammar cannot read, with one exception: a function prototype with one macro the grammar does not know between its
+  parameters and the ``;``, on the same row or the next (``void f(int a) EXPORT;``, FreeRTOS's
+  ``... PRIVILEGED_FUNCTION;``), is one declaration, and the marker is attached to it, unless the function's name and
+  parameters take at most ten characters and the macro is longer, or the function has a trailing return type. Two such
+  macros, a macro with arguments, or a macro after a variable are still refused. The libclang engine attaches no
+  marker to any entity, as before. An environment of an earlier version is read again once after the upgrade.
+
+- ✨ C/C++: a marker above a macro, a ``typedef`` or ``using`` alias, a variable or a type nested in a class is
+  attached to it (rule 9 of :ref:`attachment`). A one-line need, a multi-line need or a ``@need-ids:`` reference
+  directly above (or after it on its line) a ``#define``, a ``typedef``, a ``using`` alias,
+  a variable outside every function body
+  (``extern``, ``static``, ``const``, an array, a function pointer, a variable template, a static member's definition),
+  or a struct, class, union or enum nested in a class now records that entity as its ``scope``:
+  kind ``macro``, ``typedef``, ``variable``, or the nested type's own kind,
+  named as its declaration writes it, inside its namespaces and classes (a macro by its name alone).
+  **This changes what existing projects record**: such a marker used to be attached to nothing (at file level)
+  or to the namespace or class around it,
+  so its ``scope``, its ``tagged_scope`` and its need's code location
+  (the entity a need's source names, ``semantic``) now name the variable, macro or typedef instead -- for example
+  ``variable ns::counter`` where it read ``namespace ns``. The need's ID, title, type, links and URL fields do not
+  change, and nor does any reference's target need. A marker on a data member (a static one too), a member
+  ``typedef`` or ``using`` alias or an enumerator stays with the class, struct or enum around it, as before, and so
+  does one inside a function's body. The libclang engine attaches no marker to any entity, as before. An environment
+  of an earlier version is read again once after the upgrade.
+
+- ✨ C/C++: a bare-metal GNU toolchain's C library is found with no configuration
+  (:ref:`preprocessor_sysroot_derived`). An entry of ``compile_commands.json`` whose compiler is named with a
+  directory (``/opt/gcc-arm/bin/arm-none-eabi-gcc``, or a path relative to the entry's ``directory``), with no
+  ``[preprocessor] sysroot`` setting, is now read with the C library beside its compiler, where GCC finds it:
+  ``<bin>/../<triple>`` (Arm's GNU toolchain) or ``<bin>/../lib/<triple>`` (Debian's and Ubuntu's
+  ``gcc-arm-none-eabi``), the compiler's links resolved, the first that holds ``include/stdio.h``. On upgrade, such
+  a project sees more ``#if`` branches decided: an ``#ifdef __NEWLIB__`` that read the ``#else`` branch (no
+  ``<stdio.h>`` found) now reads the branch the build compiles. Only for a bare-metal target (its name's last part
+  starts with ``eabi`` or ``elf``, and the loaded libclang reads a bare-metal sysroot for it: ``arm-none-eabi``,
+  ``aarch64-none-elf``, ``riscv64-unknown-elf``, ``powerpc-eabi``; not generic ELF such as ``x86_64-elf``) and a GNU
+  driver (``<triple>-gcc``, ``-g++``, ``-c++`` or ``-cpp``, with a version or ``.exe``; not ``<triple>-clang``, which
+  reads another directory); never for a compiler named without a directory (``PATH`` is not read), an entry passing
+  a word before the compiler other than ``ccache``, ``sccache`` or ``distcc`` (``env CPATH=<dir>``, ``time``, a
+  wrapper), a word after it that selects other headers, each word judged on its own, also as another option's value
+  (one starting with ``-specs``, ``-B``, ``-iwithprefix`` but not ``-iwithprefixbefore``, or
+  ``-no-canonical-prefixes``; a response file, ``@file``, in any position; any long option but ``--std``,
+  ``--param``, ``--coverage``, ``--pedantic``, ``--pedantic-errors``, ``--sysroot``, ``--target`` and ``--``, since
+  GCC reads ``--spec`` as ``--specs`` and ``--include-with-prefix`` as ``-iwithprefix``; the items of a ``-Wp,``
+  list read alike), an entry whose target is not its compiler's (its own ``--target``), a header no entry includes
+  or a file no entry applies to; such an entry is read as before. The
+  ``sysroot`` setting, when set, and an entry's own ``--sysroot`` always win. An entry's ``--specs`` words are read
+  as the next entry says. What a build's environment selects (``CPATH``,
+  ``C_INCLUDE_PATH``, ``COMPILER_PATH``, ``GCC_EXEC_PREFIX``) is not seen.
+  ``sphinx-build -v`` (``codelinks analyse --verbose``) logs each one derived, at least once per build (each
+  parallel worker may repeat it). A
+  toolchain installed, removed or moved there reads the documents it changes again. Not found still: the C++
+  standard library, Linux cross and MinGW toolchains' headers.
+
+- ✨ C/C++: an entry with ``--specs=NAME`` (or ``-specs=NAME``) words derives its C library as above when each spec
+  file ships with the toolchain and does not change which headers GCC reads, or changes them only as
+  ``nano.specs`` does (:ref:`preprocessor_sysroot_derived`), for an Arm EABI toolchain (``arm-none-eabi``) only:
+  GCC's own spec names were measured for that target with GCC 13. The file is read from the directories GCC 13.2
+  searches for it (``<sysroot>/lib``, ``<bin>/../lib/gcc``, ``<bin>/../lib/gcc/<triple>/<version>``, ...), every
+  copy there the same, with exactly one ``<version>`` directory, never from the project. ``nosys.specs``,
+  ``rdimon.specs`` and the other link-time files of the Arm GNU toolchain and of Debian derive as an entry without
+  them; with ``nano.specs`` the toolchain's ``include/newlib-nano`` is read first, as GCC reads it, so an STM32
+  project built with ``--specs=nano.specs --specs=nosys.specs`` now sees newlib-nano's ``newlib.h``
+  (``_NANO_FORMATTED_IO``, ``_NANO_MALLOC``). Anything else in a spec file (``%include``, a compile-time spec such
+  as ``cpp`` or ``cc1``, ``picolibc.specs``), a spec file found only in the project, the two-word spelling
+  ``--specs nano.specs``, a ``nano.specs`` word right after an option that may take it as its value
+  (``-Xlinker --specs=nano.specs``), a ``nano.specs`` entry that also names an ``-isysroot``, and a second spec file
+  that defines or renames ``nano.specs``' own names still derive nothing. A spec file edited between builds reads the documents it
+  changes again.
+
+- ‼️ A reference marker's ids are read by one ID-list grammar (:ref:`need_id_refs_ids`), the one ubCode is to read
+  them by, in every language and comment form, where the text after the marker was split on commas and whitespace alone.
+  Brackets separate the ids: ``\satisfies [REQ_1, REQ_2]`` gives ``REQ_1`` and ``REQ_2``, where it gave ``[REQ_1`` and
+  ``REQ_2]``, two unknown needs. A span in parentheses or braces is no id: Doxygen's ``(short description)``
+  (``\satisfies REQ_1 (stops the motor)``) and a ``{type}`` after a space were read as ids and warned as unknown needs.
+  Braces right after the marker hold the ids, a Doxygen alias's arguments: ``@implements{REQ_1,REQ_2} REQ_3`` gives
+  ``REQ_1`` and ``REQ_2``, where it gave ``{REQ_1``, ``REQ_2}`` and ``REQ_3``. Fewer ids than before: nothing after an
+  alias's ``}`` is read; a ``(``, or a ``{`` after a space, that is never closed hides every id after it
+  (``REQ_1 (stops REQ_2`` and ``REQ_1 {see REQ_2`` give ``REQ_1``); a whole list in parentheses, or in braces after a
+  space, is no reference and warns of nothing (``\satisfies (REQ_1, REQ_2)``); an id that holds a ``(`` is cut there --
+  write it in braces right after the marker, ``@need-ids:{REQ(1)}`` -- and one that holds a ``[`` or ``]``, or a
+  ``{`` and the ``}`` that closes it, can no longer be referenced at all (``@need-ids:{REQ_{1}}`` gives ``REQ_{1``). A
+  one-line need written after the ids on the same line is still read as ids, but without its brackets:
+  ``\verifies REQ_2 [[A title, IMPL_1]]`` now gives ``IMPL_1`` rather than ``IMPL_1]]``, so the one-line need's own id
+  (or a need of that id) gets the marker's reference, flagged only by the warning below, while ``A`` and ``title``
+  still warn; write the one-line need on a line of its own.
+  A ``)`` or ``}`` that closes no span, a namespaced ``ns::REQ_1`` and a part
+  ``REQ_1.p1`` are still one id each. ``env_version`` is 21, so the first build after the upgrade reads every document
+  again.
+
+  Each marker whose ids are now read differently warns at its line, for each analysis that reads its file, naming
+  the ids read now and the ids read before (``codelinks.id_list_changed``; ``codelinks analyse`` prints it too),
+  including a marker that now gives no id: ``reference ids now read as REQ_1 (before: REQ_1, (stops, REQ_2; see how
+  the ids are read in the codelinks documentation)``. Only text holding a parenthesis, a bracket or a brace can read
+  differently, and only that text is read the old way too. It is a migration aid: a line written for the grammar
+  (``[REQ_1, REQ_2]``, a ``(description)``) warns too, so check each warned line,
+  rewrite those whose ids are not the ones meant, and then add ``codelinks.id_list_changed`` to ``suppress_warnings``.
+  Under ``-W`` it fails the build until then. It is to be removed in a later release, with the old reading.
+
+- 👌 ``comment_type = "csharp"`` is accepted for C#, as ubCode writes it, and is the same as ``"cs"``
+  (:ref:`discover_config`): one ``ubproject.toml`` with a C# project serves both tools, where it stopped the build and
+  ``codelinks analyse``. ``codelinks discover --comment-type csharp`` is accepted too. Any other spelling is still
+  refused, by a message whose list of accepted values now holds ``csharp``.
+
+- 👌 Importing ``sphinx_codelinks`` no longer imports Sphinx, Sphinx-Needs, typer or jsonschema: the extension's
+  ``setup`` is loaded when Sphinx asks for it, so ``extensions = ["sphinx_codelinks"]`` and
+  ``from sphinx_codelinks import setup`` work as before. The ``codelinks`` command starts faster: ``codelinks --help``
+  took 0.42 s and takes 0.19 s, and importing the libclang engine 0.46 s and 0.09 s (one Linux machine, medians of three).
+
 Fixes
 .....
+
+- 🐛 C/C++: a marker directly above a stray ``#endif`` or ``#else`` is no longer attached to the one declaration
+  wrapped by the ``#if`` after it, but to nothing, with the ``codelinks.marker_above_conditional`` warning (rule 7 of
+  :ref:`attachment`), where the grammar leaves that line as a bare token, as it can in unfinished source. Only a
+  development version with the ``#if`` rule above attached it so; no release did.
+
+- 🐛 ``get_oneline_needs = false`` is honoured (:ref:`get_oneline_needs`). **A project that wrote** ``false`` **and still
+  relied on its one-line needs loses them**: the value was overwritten with ``true`` on every path, so its needs were
+  created all the same; remove the key, or set ``true``, to keep them. A project that does not set the key, or sets
+  ``true``, sees no change: one-line needs are read, as they were (the documentation gave ``False`` as the default).
+  With ``false``, in ``ubproject.toml`` or in ``conf.py``, ``codelinks analyse`` and a build read no one-line need and
+  give none of the one-line parser's warnings (``codelinks.oneline``), nor any other warning about a one-line marker
+  (``codelinks.duplicate_need``, ``codelinks.marker_above_conditional``), while multi-line needs and ``@need-ids:``
+  references are read as before. The rules of ``oneline_comment_style`` are then not checked, and its start and end
+  sequences are no markers of the project. The first build after the upgrade reads the documents of a project that
+  wrote ``false`` again, by itself (#1889).
+
+  **A value that is no boolean** (``"false"``, ``0``, ``1``), which was overwritten unread, **now stops the build and**
+  ``codelinks analyse`` (exit code 2) with a configuration error, as for ``get_need_id_refs`` and
+  ``get_multiline_needs``: ``Schema validation error in field 'get_oneline_needs': 0 is not of type 'boolean'``.
+  Write ``true`` or ``false``.
+
+  **A project that wrote** ``false`` **for both** ``get_need_id_refs`` **and** ``get_oneline_needs`` had its one-line
+  needs traced all the same, and now traces nothing (unless ``get_multiline_needs`` is on), without a warning.
+
+- 🐛 No list is written into a references field that a project declares as something else. Where a project declares
+  the field of its ``@need-ids:`` references itself, its declaration wins, and ``needs_fields = {"code_url": {}}``
+  makes ``code_url`` a string field: the list of links was written into it all the same, and every referenced need
+  failed the schema validation (an ``ERROR`` each). Nothing is written now into a field that is not a list of strings
+  on the need's type, such as a string or a list of integers. The need keeps the value it has, its references do not
+  count as attached, and one ``codelinks.config`` warning per need type and field says so, beside the one that names
+  the cure (:ref:`need_id_refs_in_build`). **Is this breaking for you?** Only if a project declares the field as
+  anything but a list of strings and reads the links from it all the same, in ``needs.json``, in a filter or on the
+  need's card: they are no longer there. Remove your declaration of the field, and the extension's own, a list of
+  strings, holds them.
+  (`#2730 <https://github.com/useblocks/sphinx-needs/issues/2730>`__)
+
+- 🐛 A ``src-trace`` whose ``:directory:`` names no directory below ``src_dir``, or whose project's ``src_dir``
+  does not exist, now warns once at the directive, where it traced nothing and said nothing, so every need of that
+  scope was lost without a finding (:ref:`directive`): ``codelinks.missing_directory`` ("src-trace: :directory:
+  '<directory>' does not exist below the src_dir of project '<project>'") and ``codelinks.src_dir`` ("src-trace:
+  project '<project>': src_dir '<src_dir>' (in ubproject.toml) does not exist"), each naming the path as it is
+  written. A ``:file:`` scope under a missing ``src_dir`` gets the ``codelinks.src_dir`` warning too, where it named
+  the file below the missing directory (``codelinks.missing_file``). A build with ``-W`` that has one fails until
+  the path is fixed or ``suppress_warnings`` lists the code. A project no directive traces already warned when its
+  references are scanned, a URL setting on (``codelinks.need_id_ref``). The remote links play no part: neither case
+  warns about git.
+
+- 🐛 The git root of a ``src_dir`` that is itself the root of a work tree inside another repository's -- a
+  submodule, a nested repository, a linked worktree placed inside the main checkout -- is that work tree
+  (:ref:`git_root`). The search for the nearest ``.git`` tested ``src_dir`` itself after all its parents, so the
+  enclosing repository won: every remote link of such a project named the outer repository's commit and a path
+  relative to it (``ext/src/lib.cpp``), which the submodule does not have, and its references' root was the outer
+  work tree. A ``src_dir`` below the nested root was already right. A ``.git`` directory with no ``HEAD`` at
+  ``src_dir`` (an interrupted ``git init``) is now that project's git root too, so it gets no remote links, warned
+  as a ``HEAD`` (``codelinks.git_head``) and a ``config`` (``codelinks.git_config``) that do not exist, where the
+  enclosing repository's commit used to be taken: a directory with a
+  ``.git`` but no ``HEAD`` is no work tree, never the enclosing repository's, as Sphinx-Needs' own git reader rules.
+  ``env_version`` is 22, so the first build after the upgrade reads every document again.
+  (`#2706 <https://github.com/useblocks/sphinx-needs/issues/2706>`__)
+- 🐛 A ``remote_url_pattern`` that cannot be filled -- an unknown placeholder (``{rev}``, ``{end_line}``), an
+  unbalanced brace, or a format specification the values do not take (``{commit:d}``) -- is a
+  ``codelinks.remote_url_pattern`` warning when the configuration is read, naming the project and the placeholder or
+  the error, and the project's remote links are left out, as without a commit: its references fall back to the local
+  URL, where ``local_url_field`` is a field of its own (:ref:`remote_url_pattern`). It used to stop the Sphinx build at the first link with a ``KeyError`` crash
+  report, and ``codelinks analyse`` with a traceback; ``codelinks analyse`` now warns the same way and writes
+  ``remote_url`` as ``null`` for the project, with :ref:`set_remote_url` on or off (no link derived from ``origin``
+  in its place). Every other pattern is filled as before, except one whose fill depends on the line's type:
+  ``{line}`` is text in a created need's link (``3``, or ``3-L5`` for a marker spanning lines) and a number in a
+  reference's, so ``{line:d}`` (which failed for every created need), ``{commit:{line}}`` (for a spanning one) and
+  ``{line:03}`` (which wrote ``#L300`` for a need and ``#L003`` for a reference) are flagged now.
+  (`#2707 <https://github.com/useblocks/sphinx-needs/issues/2707>`__)
+- 🐛 A git file the build cannot read -- the git directory, a ``.git`` file, ``commondir``, ``HEAD``, a branch ref or
+  ``packed-refs``, at a mode the user may not read, or a directory where a file belongs -- is one warning naming it and
+  the error (``codelinks.git_head``, or ``codelinks.git_ref`` for the ref), and the project gets no remote links, as an
+  unreadable ``config`` already was a warning (:ref:`git_root`). It stopped the Sphinx build and ``codelinks analyse``
+  with a ``PermissionError``; with ``src_dir`` at or above the repository's root, discovery stopped first, at the
+  unreadable ``.git``. Discovery now never descends into a ``.git`` directory (:ref:`src_dir <source_dir>`), so it
+  stops nothing, and a source-suffixed file git keeps there is no longer traced. One case still stops discovery: a
+  ``.git`` FILE that cannot be read (a linked worktree's or a submodule's) above ``src_dir``, that is for a
+  ``src_dir`` below that work tree's root, with ``gitignore`` on. Each project's git warning, ``git root is not
+  found`` included, is made once per project in a build rather than once per ``src-trace`` directive (under
+  ``-j N``, once per reading process that analyses the project).
+  (`#2708 <https://github.com/useblocks/sphinx-needs/issues/2708>`__)
+- 🐛 ``remote_url_field`` equal to ``local_url_field`` with both URL kinds on is one ``codelinks.config`` warning naming
+  both settings, and the field holds the remote URL; the local URL is not written (``local_url_field``). The build
+  used to stop at start-up with Sphinx-Needs' "Duplicate need field" error, which named neither setting;
+  ``codelinks analyse`` now gives the warning too.
+  (`#2709 <https://github.com/useblocks/sphinx-needs/issues/2709>`__)
+- 🐛 C++: a marker before a ``friend`` declaration or definition of a function documents that function, as Doxygen
+  documents a friend (:ref:`attachment`). A one-line need, a multi-line need or a need-id reference directly above
+  a friend function, operator or template whose name is a plain identifier or operator name
+  (``friend void swap(Widget&, Widget&);``, a hidden friend defined in its class, ``friend bool operator==(…)``,
+  ``friend std::ostream& operator<<(std::ostream&, const Widget&);``,
+  ``template <typename T> friend void visit(Widget&, T);``), or after it on its line, is now attached to that
+  function, named as the compiler names it: in its namespace, whatever classes are around it (``ns::swap``,
+  ``ns::operator==``). Such a marker was attached to the class around the friend, and a marker before any other
+  friend still is: a friend class (``friend class Other;``), which is no entity; a friend whose name is qualified
+  (``friend void ns2::q(int);``, ``friend void ::g(int);``, a member of another class such as
+  ``friend void Other::g();``), whose lookup is not resolved; a friend whose name carries an attribute or
+  parentheses (``friend void f [[maybe_unused]] (W&);``, ``friend void (f)(W&);``); a friend whose head the grammar
+  misreads (a conversion operator, constructor or destructor of another class such as
+  ``friend X::operator int() const;``, a macro before the return type; a parse error in a hidden friend's body does
+  not count while the grammar still reads a body); a hidden friend whose body is only macro statements without
+  ``;`` (``{ M(w) }``), which the grammar reads as a declaration running on to the next ``;``, so a marker after it,
+  before the next member, stays with the class too; a defaulted or deleted friend operator (``= default``,
+  ``= delete``); a specialisation (``friend void f<>(W);``, ``operator== <>`` in a class template); and a friend
+  returning a pointer to a function or to a member function.
+  ``env_version`` is 23, so the first build after the upgrade reads every document again.
+  After lennard-ub's prototype in `#2600 <https://github.com/useblocks/sphinx-needs/pull/2600>`__.
+- 🐛 Multi-line needs: a ``*`` followed by a tab is a block comment's line leader, as a ``*`` followed by a space is
+  (:ref:`multiline_needs`). A ``/* … */``, ``/** … */`` or ``/*! … */`` comment whose lines start with a star and a
+  tab, as tab-indented C writes them, kept its leaders, so its open word sat behind a star and drew a
+  ``multiline_need_header`` warning instead of producing the need. Such a block, and one mixing the two leaders line
+  by line, now produces the need, each leader taking the star and one tab (a second tab is the line's indentation).
+  A block in which one line lacks the leader still keeps every leader, and its ``multiline_need_unterminated``
+  message now names the missing leader as the likely cause when its other lines carry tab leaders. One-line needs
+  and ``@need-ids:`` references in such comments are found as before. ``env_version`` is 24, so the first build
+  after the upgrade reads every document again. After lennard-ub's prototype in
+  `#2600 <https://github.com/useblocks/sphinx-needs/pull/2600>`__.
+
+- 🐛 C, C++, C# and Go: a Doxygen command line holding a comma in a ``/**``, ``/*!``, ``///`` or ``//!`` comment
+  (``* @param a First operand, the augend``) is a ``doxygen_tag`` warning rather than a need with the id
+  ``the augend``, under the default start sequence ``@``: the rule ``--!`` comments in VHDL follow, with the same
+  command list (:ref:`oneline_invalid`). So a marker whose title starts with a Doxygen command in such a comment
+  is now that warning, and no need: ``@brief Does a, IMPL_1``, and also ``@test the parser, TEST_1`` or
+  ``@todo …, ID``, since ``test``, ``todo``, ``note`` and the one-letter ``a``, ``b``, ``c``, ``e``, ``n`` and ``p``
+  are Doxygen commands. The commands are matched with their case, so a title that starts with a capital letter
+  (``@Test the parser, TEST_1``) is still a need, as is the marker in a ``//`` or ``/* */`` comment or under
+  another start sequence (``[[``): those, Go's ``//`` documentation comment included, are read as before.
+  (`#2171 <https://github.com/useblocks/sphinx-needs/issues/2171>`__)
+
+- 🐛 C/C++: a ``compile_commands.json`` entry in the ``command`` form written on Windows is read with its
+  backslashes. Its ``command`` string was split by POSIX shell rules, which remove every backslash, so a
+  compiler's path such as ``C:\gnu\bin\arm-none-eabi-gcc.exe`` lost the target its name carries and every
+  ``-I``, ``-isystem`` or ``-include`` path holding one named a directory that does not exist. The string is now
+  split by one rule on every machine: words are separated by ASCII space, tab, line feed and carriage return
+  only, and a backslash escapes a quote, a backslash or one of those four and is kept before any
+  other character. A command written by a POSIX shell splits as before, but in these ways: a backslash before any
+  other character is kept (``a\b`` stays ``a\b``, was ``ab``); inside double quotes a backslash before a single
+  quote or whitespace escapes it (``"a\ b"`` is ``a b``, was ``a\ b``); a word made only of empty quotes (``''``)
+  is no argument (was an empty one); and a trailing backslash or an unclosed quote is read rather than making the
+  whole database unreadable.
+  (`#2692 <https://github.com/useblocks/sphinx-needs/issues/2692>`__)
 
 - 🐛 C/C++: which parses take the ``[preprocessor] sysroot`` setting
   (:ref:`preprocessor_sysroot`). Two corrections, measured with libclang 18.1.1 and against GCC:
@@ -189,6 +457,16 @@ Fixes
   the remote URL at all: a repository whose ``origin`` is on Bitbucket warned ``codelinks.git_host`` once per marker,
   remote URLs on or off, and failed a ``-W`` build.
   (`#2653 <https://github.com/useblocks/sphinx-needs/issues/2653>`__)
+
+Internal changes
+................
+
+- 🧪 With :ref:`set_local_url` on, the extension names its local-link field to Sphinx-Needs, through a private call
+  that a Sphinx-Needs without it (9.4.0) is left alone by, so that Sphinx-Needs' unreleased needs.json draft
+  ``"2a3"`` leaves the field out of every record it writes: its value is a path into the writing project's own
+  output. Nothing a released build writes changes. A project that imports such a file and declares no field of that
+  name no longer sees the field in its ``needs.unknown_import_keys`` warning.
+  (`#2717 <https://github.com/useblocks/sphinx-needs/pull/2717>`__)
 
 .. _`release:2.3.0`:
 

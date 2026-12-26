@@ -104,6 +104,7 @@ from sphinx_needs.derive import (
 from sphinx_needs.directives.list2need import List2Need, List2NeedDirective
 from sphinx_needs.directives.need import (
     NEED_DIRECTIVE_OPTIONS,
+    NeedLabels,
     analyse_need_locations,
     html_depart,
     html_visit,
@@ -207,6 +208,7 @@ from sphinx_needs.needs_schema import (
     LinkTargetTypes,
     TypedCountDirection,
     TypedCountSchema,
+    UnclosedCallback,
     _inherit_keywords,
     create_inherited_field,
     narrowing_problems,
@@ -503,6 +505,8 @@ def setup(app: Sphinx) -> dict[str, Any]:
     app.connect("env-purge-doc", stash_purged_doc, priority=400)
     app.connect("env-purge-doc", purge_needs)
 
+    # a label written directly before a need: an anchor on the need (#2126)
+    app.add_transform(NeedLabels)
     app.connect("doctree-read", analyse_need_locations)
 
     app.connect("env-merge-info", merge_data)
@@ -3443,6 +3447,18 @@ def _read_derive_by_type(
 _SchemaT = TypeVar("_SchemaT", FieldSchema, LinkSchema)
 
 
+def _config_unclosed_reporter(where: str) -> UnclosedCallback:
+    """Report that the value the configuration gives at *where* opens a function it
+    does not close, and is kept as text: once, when the declaration is read, not for
+    each need it applies to (no location, as for the configuration's other
+    findings)."""
+
+    def report(message: str) -> None:
+        log_warning(LOGGER, f"{where}: {message}", "unclosed_function", None)
+
+    return report
+
+
 def _with_off_type_default(
     field: _SchemaT, value: Any, config_name: str
 ) -> tuple[_SchemaT, bool]:
@@ -3457,7 +3473,13 @@ def _with_off_type_default(
     if value is None:
         return field, False
     try:
-        converted = field.convert_or_type_check(value, allow_coercion=True)
+        converted = field.convert_or_type_check(
+            value,
+            allow_coercion=True,
+            on_unclosed=_config_unclosed_reporter(
+                f"{config_name}[{field.name!r}]['default']"
+            ),
+        )
     except Exception as exc:
         log_warning(
             LOGGER,
@@ -4741,7 +4763,11 @@ def _declare_for_type(
         if key not in keys:
             continue
         try:
-            set_value(keys[key], allow_coercion=True)
+            set_value(
+                keys[key],
+                allow_coercion=True,
+                on_unclosed=_config_unclosed_reporter(f"{where} sets {named}"),
+            )
         except ValueError as exc:
             log_warning(
                 LOGGER,
@@ -5321,7 +5347,13 @@ def _set_default_on_field(
     """Set default value on field, with errors turned into warnings; once set, record
     it as written in *authored* (:func:`_record_authored`), if given."""
     try:
-        field._set_default(value, allow_coercion=allow_coercion)
+        field._set_default(
+            value,
+            allow_coercion=allow_coercion,
+            on_unclosed=_config_unclosed_reporter(
+                f"{config_name}[{field.name!r}]['default']"
+            ),
+        )
     except Exception as exc:
         log_warning(
             LOGGER,
@@ -5346,7 +5378,13 @@ def _set_predicates_on_field(
     """Set predicate defaults on field, with errors turned into warnings; once set,
     record them as written in *authored* (:func:`_record_authored`), if given."""
     try:
-        field._set_predicate_defaults(predicates, allow_coercion=allow_coercion)
+        field._set_predicate_defaults(
+            predicates,
+            allow_coercion=allow_coercion,
+            on_unclosed=_config_unclosed_reporter(
+                f"{config_name}[{field.name!r}]['predicates']"
+            ),
+        )
     except Exception as exc:
         log_warning(
             LOGGER,

@@ -1,0 +1,44 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 8
+      },
+      "end": {
+        "row": 2,
+        "column": 50
+      }
+    },
+    "tagged_scope": "auto tr(W&) -> int;",
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ns::tr",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "function",
+          "name": "tr"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A trailing return type",
+      "id": "IMPL_R_FRA_2",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]

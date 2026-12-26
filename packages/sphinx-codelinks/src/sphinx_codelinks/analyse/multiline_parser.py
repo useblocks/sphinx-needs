@@ -27,7 +27,7 @@ block comment ``/* … */``, ``/** … */``,  a first row holding only the opene
 ``/*! … */``                              any stars, or ``/*!``) and a last row holding only
                                           the closer (stars then ``*/``) are dropped; the
                                           delimiters are removed; then a ``*`` leader (``*``
-                                          and one space, or a lone ``*``) only if EVERY
+                                          and one space or tab, or a lone ``*``) only if EVERY
                                           remaining non-blank line after the opener's row
                                           carries one (the doxygen rule)
 Python docstring                          the quotes and any string prefix; the interior      Python
@@ -71,8 +71,9 @@ LINE_DELIMITERS: tuple[str, ...] = ("///", "//!", "//", "---", "--!", "--", "#")
 POWERSHELL_BLOCK_OPENER = "<#"
 POWERSHELL_BLOCK_CLOSER = "#>"
 
-_LEADER = re.compile(r"^[ \t]*\*(?: |$)")
-"""A doxygen leader: optional whitespace, ``*``, then one space or the line end."""
+_LEADER = re.compile(r"^[ \t]*\*(?:[ \t]|$)")
+"""A doxygen leader: optional whitespace, ``*``, then one space, one tab or the line end
+(a tab after the ``*`` is as common as a space in tab-indented C)."""
 
 _OPENER_ONLY = re.compile(r"^/\*+!?\s*$")
 """A block comment's first row holding nothing but its opener (``/*``, ``/*****``, ``/*!``)."""

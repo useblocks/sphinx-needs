@@ -1,0 +1,154 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 4
+      },
+      "end": {
+        "row": 3,
+        "column": 37
+      }
+    },
+    "tagged_scope": "int add(int a, int b);",
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "add",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "add"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_CPP_JAVADOC",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 9,
+        "column": 4
+      },
+      "end": {
+        "row": 9,
+        "column": 32
+      }
+    },
+    "tagged_scope": "int sub(int a, int b);",
+    "scope": {
+      "kind": "declaration",
+      "start": 12,
+      "end": 12,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "sub",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "sub"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_CPP_QT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 14,
+        "column": 5
+      },
+      "end": {
+        "row": 14,
+        "column": 41
+      }
+    },
+    "tagged_scope": "int mul(int a, int b);",
+    "scope": {
+      "kind": "declaration",
+      "start": 16,
+      "end": 16,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "mul",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "mul"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need": {
+      "title": "add the operands",
+      "id": "IMPL_CPP_ADD",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 18,
+        "column": 5
+      },
+      "end": {
+        "row": 18,
+        "column": 35
+      }
+    },
+    "tagged_scope": "int quo(int a, int b);",
+    "scope": {
+      "kind": "declaration",
+      "start": 20,
+      "end": 20,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "quo",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "quo"
+        }
+      ],
+      "mechanism": "doc_comment"
+    },
+    "need": {
+      "title": "Real Need",
+      "id": "IMPL_CPP_BANG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]

@@ -1,0 +1,126 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 8
+      },
+      "end": {
+        "row": 6,
+        "column": 67
+      }
+    },
+    "tagged_scope": "void e1(W& w) {\n        Q_UNUSED(w)\n        int x = 0;\n    }",
+    "scope": {
+      "kind": "function_definition",
+      "start": 8,
+      "end": 11,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ns::e1",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "function",
+          "name": "e1"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A macro statement without its semicolon",
+      "id": "IMPL_R_FRB_1",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 11,
+        "column": 18
+      },
+      "end": {
+        "row": 11,
+        "column": 30
+      }
+    },
+    "tagged_scope": "void e2(W& w) {\n        foreach (int v, w.items) { (void)v; }\n    }",
+    "scope": {
+      "kind": "function_definition",
+      "start": 13,
+      "end": 15,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ns::e2",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "function",
+          "name": "e2"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need_ids": [
+      "IMPL_R_FRB_2"
+    ],
+    "marker": "@need-ids:",
+    "type": "need-id-refs",
+    "tagged_scope_type": "function_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 8
+      },
+      "end": {
+        "row": 15,
+        "column": 45
+      }
+    },
+    "tagged_scope": "int e3(W&) {\n        LOG_ENTER\n        return 0;\n    }",
+    "scope": {
+      "kind": "function_definition",
+      "start": 17,
+      "end": 20,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "ns::e3",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "ns"
+        },
+        {
+          "kind": "function",
+          "name": "e3"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A bare macro line",
+      "id": "IMPL_R_FRB_3",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_definition"
+  }
+]

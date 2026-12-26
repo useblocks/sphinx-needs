@@ -5,9 +5,10 @@ The directive converts each option value through its field's
 malformed ``[[...]]`` and ``VariantParsingException`` for a malformed ``<<...>>``.
 Either is one ``needs.needextend`` warning at the directive, naming the option and
 the parse error, and that option is skipped -- as for a value that cannot be
-converted -- while the directive's other options still apply. The directive itself is
-still recorded and applied, so the need counts it as a modification, as it does for an
-extend whose every option was skipped for a value that cannot be converted.
+converted -- while the directive's other options still apply. An extend counts as a
+modification of a need only when it applied at least one option to it (#2123), so an
+extend whose every option was skipped, for a function that cannot be parsed or a value
+that cannot be converted, leaves the need unmodified.
 
 A ``need.<attr>`` argument was such a parse error until 9.0.0, which admits it in
 field and link values, a ``needextend``'s included: the value is applied, and the call
@@ -106,7 +107,10 @@ def recorded_modifications(app: Sphinx) -> list[tuple[list[Any], list[Any]]]:
 def test_unparsable_function_is_reported_and_not_applied(
     test_app: Sphinx, option: str, message: str
 ):
-    """The option is one ``needs.needextend`` warning, and the need keeps its value."""
+    """The option is one ``needs.needextend`` warning, and the need keeps its value.
+
+    The extend applied nothing to the need, so it is no modification of it.
+    """
     app = test_app
     app.build()
     assert app.statuscode == 0
@@ -119,8 +123,8 @@ def test_unparsable_function_is_reported_and_not_applied(
     need = needs_by_id(app)["REQ_C"]
     assert need["status"] == "open"
     assert need["links"] == []
-    assert need["is_modified"] is True
-    assert need["modifications"] == 1
+    assert need["is_modified"] is False
+    assert need["modifications"] == 0
 
 
 @pytest.mark.parametrize(

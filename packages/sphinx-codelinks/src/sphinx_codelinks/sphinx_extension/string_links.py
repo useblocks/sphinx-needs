@@ -22,6 +22,7 @@ from sphinx.config import Config as _SphinxConfig
 from sphinx_codelinks.config import (
     CodeLinksConfig,
     declared_link_types,
+    effective_local_url_field,
     is_back_link_name,
     need_id_refs_field_names,
 )
@@ -106,10 +107,10 @@ def register_string_links(_app: Sphinx, config: _SphinxConfig) -> None:
     """
     codelinks_config = CodeLinksConfig.from_sphinx(config)
     entries: dict[str, dict[str, Any]] = {}
-    if codelinks_config.set_local_url:
-        entries[codelinks_config.local_url_field] = local_url_string_link(
-            codelinks_config.local_url_field
-        )
+    # none when the local field shares the remote one's name: the remote URL is written
+    local_url_field = effective_local_url_field(codelinks_config)
+    if local_url_field is not None:
+        entries[local_url_field] = local_url_string_link(local_url_field)
     projects = codelinks_config.projects
     # a malformed ``projects`` is reported by ``check_sphinx_configuration``, later
     if (

@@ -267,12 +267,19 @@ class FieldSchema:
             return self.schema["items"]["type"]
         return None
 
-    def _set_default(self, value: Any, *, allow_coercion: bool) -> None:
+    def _set_default(
+        self,
+        value: Any,
+        *,
+        allow_coercion: bool,
+        on_unclosed: UnclosedCallback | None = None,
+    ) -> None:
         """Set the default value for this field.
 
         :param value: The default value to set.
         :param allow_coercion: Whether to allow coercion of string values to the correct type.
             This will also allow dynamic and variant functions if the field allows them.
+        :param on_unclosed: Told that the value opens a function it does not close.
 
         :raises ValueError: if defaults are not allowed or value is of the wrong type
         """
@@ -282,7 +289,9 @@ class FieldSchema:
         from sphinx_needs.exceptions import FunctionParsingException
 
         try:
-            default = self.convert_or_type_check(value, allow_coercion=allow_coercion)
+            default = self.convert_or_type_check(
+                value, allow_coercion=allow_coercion, on_unclosed=on_unclosed
+            )
         except ValueError:
             raise
         except FunctionParsingException as exc:
@@ -302,12 +311,15 @@ class FieldSchema:
         ],
         *,
         allow_coercion: bool,
+        on_unclosed: UnclosedCallback | None = None,
     ) -> None:
         """Set the predicate defaults for this field.
 
         :param defaults: The list of (need filter, value) pairs to set.
         :param allow_coercion: Whether to allow coercion of string values to the correct type.
             This will also allow dynamic and variant functions if the field allows them.
+        :param on_unclosed: Told, for each value, that it opens a function it does not
+            close.
 
         :raises ValueError: if defaults are not allowed or any value is of the wrong type
         """
@@ -326,7 +338,7 @@ class FieldSchema:
 
             try:
                 converted_value = self.convert_or_type_check(
-                    value, allow_coercion=allow_coercion
+                    value, allow_coercion=allow_coercion, on_unclosed=on_unclosed
                 )
             except ValueError:
                 raise
@@ -407,10 +419,17 @@ class FieldSchema:
                 raise RuntimeError(f"Unknown item type '{other}'.")
 
     def convert_directive_option(
-        self, value: str
+        self, value: str, *, on_unclosed: UnclosedCallback | None = None
     ) -> FieldLiteralValue | FieldFunctionArray:
         """Convert a string to the correct type for this field.
 
+        In a string or array field, an opener (``[[``, ``<<``, ``<{``) with no closer
+        after it is text, not a function: the value is kept as written, and
+        *on_unclosed* is called once with a message saying so (after the conversion
+        succeeded). A boolean, integer or number value is a function only if it
+        starts with an opener and ends with its closer.
+
+        :param on_unclosed: Told that the value opens a function it does not close.
         :raises TypeError: if value is not a string
         :raises ValueError: if value cannot be converted to the correct type
         :raises FunctionParsingException: if a dynamic function is malformed
@@ -458,11 +477,18 @@ class FieldSchema:
                 else:
                     return FieldLiteralValue(_from_string_item(value, self.type))
             case "string":
+                unclosed: list[str] = []
                 parsed_items = _split_string(
-                    value, self.parse_dynamic_functions, self.parse_variants
+                    value,
+                    self.parse_dynamic_functions,
+                    self.parse_variants,
+                    on_unclosed=unclosed.append,
                 )
-                if len(parsed_items) == 1 and parsed_items[0][1] == ListItemType.STD:
-                    return FieldLiteralValue(parsed_items[0][0])
+                if all(item_type is ListItemType.STD for _, item_type in parsed_items):
+                    # no function: the text as written
+                    if unclosed and on_unclosed is not None:
+                        on_unclosed(unclosed_message(unclosed, value))
+                    return FieldLiteralValue(value.strip())
                 result: list[
                     DynamicFunctionParsed
                     | VariantFunctionParsed
@@ -473,17 +499,16 @@ class FieldSchema:
                     match item_type:
                         case ListItemType.STD:
                             result.append(item)
-                        case ListItemType.DF | ListItemType.DF_U:
-                            # TODO warn on unclosed dynamic function
+                        case ListItemType.DF:
                             result.append(
                                 DynamicFunctionParsed.from_string(item, allow_need=True)
                             )
-                        case ListItemType.VF | ListItemType.VF_U:
-                            # TODO warn on unclosed variant function
+                        case ListItemType.VF:
                             result.append(VariantFunctionParsed.from_string(item))
-                        case ListItemType.VD | ListItemType.VD_U:
-                            # TODO warn on unclosed variant data
+                        case ListItemType.VD:
                             result.append(VariantDataParsed.from_string(item))
+                if unclosed and on_unclosed is not None:
+                    on_unclosed(unclosed_message(unclosed, value))
                 return FieldFunctionArray(tuple(result))
             case "array":
                 if self.item_type is None:
@@ -499,8 +524,12 @@ class FieldSchema:
                     | VariantFunctionParsed
                     | VariantDataParsed
                 ] = []
+                unclosed = []
                 for parsed in _split_list(
-                    value, self.parse_dynamic_functions, self.parse_variants
+                    value,
+                    self.parse_dynamic_functions,
+                    self.parse_variants,
+                    on_unclosed=unclosed.append,
                 ):
                     if len(parsed) != 1:
                         raise ValueError(
@@ -510,14 +539,12 @@ class FieldSchema:
                     match item_type:
                         case ListItemType.STD:
                             array.append(_from_string_item(item, self.item_type))
-                        case ListItemType.DF | ListItemType.DF_U:
-                            # TODO warn on unclosed dynamic function
+                        case ListItemType.DF:
                             has_df_or_vf = True
                             array.append(
                                 DynamicFunctionParsed.from_string(item, allow_need=True)
                             )
-                        case ListItemType.VF | ListItemType.VF_U:
-                            # TODO warn on unclosed variant function
+                        case ListItemType.VF:
                             has_df_or_vf = True
                             array.append(
                                 VariantFunctionParsed.from_string(
@@ -527,11 +554,12 @@ class FieldSchema:
                                     ),
                                 )
                             )
-                        case ListItemType.VD | ListItemType.VD_U:
-                            # TODO warn on unclosed variant data
+                        case ListItemType.VD:
                             has_df_or_vf = True
                             array.append(VariantDataParsed.from_string(item))
 
+                if unclosed and on_unclosed is not None:
+                    on_unclosed(unclosed_message(unclosed, value))
                 if has_df_or_vf:
                     return FieldFunctionArray(tuple(array))
                 else:
@@ -540,13 +568,20 @@ class FieldSchema:
                 raise RuntimeError(f"Unknown field type '{other}'.")
 
     def convert_or_type_check(
-        self, value: Any, *, allow_coercion: bool
+        self,
+        value: Any,
+        *,
+        allow_coercion: bool,
+        on_unclosed: UnclosedCallback | None = None,
     ) -> FieldLiteralValue | FieldFunctionArray | None:
         """Convert a value to the correct type for this field, or check if it is of the correct type.
 
         :param value: The value to convert or check.
         :param allow_coercion: Whether to allow coercion of string values to the correct type.
             This will also allow dynamic and variant functions if the field allows them.
+        :param on_unclosed: Given to :meth:`convert_directive_option` for a string
+            value; a list's items are data, a function only when closed, and never
+            reported.
 
         :returns: True if the value is of the correct type, False otherwise.
 
@@ -555,7 +590,7 @@ class FieldSchema:
         :raises VariantParsingException: if a variant function is malformed
         """
         if allow_coercion and isinstance(value, str):
-            return self.convert_directive_option(value)
+            return self.convert_directive_option(value, on_unclosed=on_unclosed)
         else:
             if not self.type_check(value):
                 raise ValueError(f"Invalid value for field {self.name!r}: {value!r}")
@@ -1051,12 +1086,19 @@ class LinkSchema:
     def nullable(self) -> Literal[False]:
         return False
 
-    def _set_default(self, value: Any, *, allow_coercion: bool) -> None:
+    def _set_default(
+        self,
+        value: Any,
+        *,
+        allow_coercion: bool,
+        on_unclosed: UnclosedCallback | None = None,
+    ) -> None:
         """Set the default value for this field.
 
         :param value: The default value to set.
         :param allow_coercion: Whether to allow coercion of string values to the correct type.
             This will also allow dynamic and variant functions if the field allows them.
+        :param on_unclosed: Told that the value opens a function it does not close.
 
         :raises ValueError: if defaults are not allowed or value is of the wrong type
         """
@@ -1065,7 +1107,9 @@ class LinkSchema:
         from sphinx_needs.exceptions import FunctionParsingException
 
         try:
-            default = self.convert_or_type_check(value, allow_coercion=allow_coercion)
+            default = self.convert_or_type_check(
+                value, allow_coercion=allow_coercion, on_unclosed=on_unclosed
+            )
         except ValueError:
             raise
         except (FunctionParsingException, VariantParsingException) as exc:
@@ -1078,12 +1122,15 @@ class LinkSchema:
         defaults: list[tuple[str, str | list[str]]],
         *,
         allow_coercion: bool,
+        on_unclosed: UnclosedCallback | None = None,
     ) -> None:
         """Set the predicate defaults for this field.
 
         :param defaults: The list of (need filter, value) pairs to set.
         :param allow_coercion: Whether to allow coercion of string values to the correct type.
             This will also allow dynamic and variant functions if the field allows them.
+        :param on_unclosed: Told, for each value, that it opens a function it does not
+            close.
 
         :raises ValueError: if defaults are not allowed or any value is of the wrong type
         """
@@ -1103,7 +1150,7 @@ class LinkSchema:
 
             try:
                 converted_value = self.convert_or_type_check(
-                    value, allow_coercion=allow_coercion
+                    value, allow_coercion=allow_coercion, on_unclosed=on_unclosed
                 )
             except ValueError:
                 raise
@@ -1141,9 +1188,16 @@ class LinkSchema:
         return isinstance(value, str | NeedLink)
 
     def convert_directive_option(
-        self, value: str
+        self, value: str, *, on_unclosed: UnclosedCallback | None = None
     ) -> LinksLiteralValue | LinksFunctionArray:
         """Convert a string to the correct type for this field.
+
+        An opener (``[[``, ``<<``, ``<{``) at the start of an item with no closer
+        after it is text, not a function: the item is a link written as it reads, and
+        *on_unclosed* is called once with a message saying so (after the conversion
+        succeeded).
+
+        :param on_unclosed: Told that the value opens a function it does not close.
 
         :raises TypeError: if value is not a string
         :raises ValueError: if value cannot be converted to the correct type
@@ -1158,11 +1212,13 @@ class LinkSchema:
         array: list[
             NeedLink | DynamicFunctionParsed | VariantFunctionParsed | VariantDataParsed
         ] = []
+        unclosed: list[str] = []
         for item in _split_link_list(
             value,
             self.parse_dynamic_functions,
             self.parse_variants,
             parse_conditions=self.parse_conditions,
+            on_unclosed=unclosed.append,
         ):
             if isinstance(item, LinkSplitWarning):
                 # TODO bubble up as warning?
@@ -1173,19 +1229,28 @@ class LinkSchema:
                 has_df_or_vf = True
                 array.append(item)
 
+        if unclosed and on_unclosed is not None:
+            on_unclosed(unclosed_message(unclosed, value))
         if has_df_or_vf:
             return LinksFunctionArray(tuple(array))
         else:
             return LinksLiteralValue(array)  # ty: ignore[invalid-argument-type]
 
     def convert_or_type_check(
-        self, value: Any, *, allow_coercion: bool
+        self,
+        value: Any,
+        *,
+        allow_coercion: bool,
+        on_unclosed: UnclosedCallback | None = None,
     ) -> LinksLiteralValue | LinksFunctionArray:
         """Convert a value to the correct type for this field, or check if it is of the correct type.
 
         :param value: The value to convert or check.
         :param allow_coercion: Whether to allow coercion of string values to the correct type.
             This will also allow dynamic and variant functions if the field allows them.
+        :param on_unclosed: Given to :meth:`convert_directive_option` for a string
+            value; a list's items are data, a function only when closed, and never
+            reported.
 
         :returns: True if the value is of the correct type, False otherwise.
 
@@ -1194,7 +1259,7 @@ class LinkSchema:
         :raises VariantParsingException: if a variant function is malformed
         """
         if allow_coercion and isinstance(value, str):
-            return self.convert_directive_option(value)
+            return self.convert_directive_option(value, on_unclosed=on_unclosed)
         else:
             if not self.type_check(value):
                 raise ValueError(f"Invalid value for field {self.name!r}: {value!r}")
@@ -2295,11 +2360,58 @@ class TypeFieldsSchema(FieldsSchema):
 class ListItemType(enum.Enum):
     STD = "std"
     DF = "df"
-    DF_U = "df_unclosed"
     VF = "vf"
-    VF_U = "vf_unclosed"
     VD = "vd"
-    VD_U = "vd_unclosed"
+
+
+UnclosedCallback: TypeAlias = Callable[[str], None]
+"""Told, once per value, that the value opens a function it does not close.
+
+It is given a message naming the value and each opener left open; the value is
+kept as text all the same (the converter does not raise for it).
+"""
+
+#: each opener, what it opens, and the closer it needs
+_OPENERS: Final = {
+    "[[": ("a dynamic function", "]]"),
+    "<<": ("a variant function", ">>"),
+    "<{": ("a variant data reference", "}>"),
+}
+
+
+def unclosed_message(openers: Sequence[str], value: str) -> str:
+    """The message for *value*, which opens each of *openers* without closing it."""
+    opened = [
+        f"{_OPENERS[opener][0]} with {opener!r} that is not closed by "
+        f"{_OPENERS[opener][1]!r}"
+        for opener in dict.fromkeys(openers)
+    ]
+    return f"the value {value!r} opens {' and '.join(opened)}; it is kept as text"
+
+
+def _opener_at(
+    text: str, parse_dynamic_functions: bool, parse_variants: bool
+) -> tuple[str, str, ListItemType] | None:
+    """The opener *text* starts with, its closer and its kind, if parsing it is on."""
+    if parse_dynamic_functions and text.startswith("[["):
+        return "[[", "]]", ListItemType.DF
+    if parse_variants and text.startswith("<{"):
+        return "<{", "}>", ListItemType.VD
+    if parse_variants and text.startswith("<<"):
+        return "<<", ">>", ListItemType.VF
+    return None
+
+
+def _closed_content(text: str, end: int, kind: ListItemType) -> str:
+    """The content of the function *text* opens, whose closer starts at *end*.
+
+    A variant data reference keeps the brace before its closer out of its content
+    (``<{ var.x }}>`` reads ``var.x``), as it always has.
+    """
+    content = text[2:end]
+    if kind is ListItemType.VD and content.endswith("}"):
+        content = content[:-1]
+    return content
 
 
 def _split_list(
@@ -2307,10 +2419,16 @@ def _split_list(
     parse_dynamic_functions: bool,
     parse_variants: bool,
     allow_delimiters: bool = True,
+    on_unclosed: Callable[[str], None] | None = None,
 ) -> Iterator[list[tuple[str, ListItemType]]]:
     """Split a ``;|,`` delimited string that may contain ``[[...]]`` dynamic functions, ``<<...>>`` variant functions, or ``<{...}>`` variant data.
 
+    An opener (``[[``, ``<<``, ``<{``) with no closer (``]]``, ``>>``, ``}>``) anywhere
+    after it opens nothing: it is two characters of text, and the scan goes on after
+    it, so a delimiter after it still ends the item.
+
     :param text: The string to split.
+    :param on_unclosed: Called with each opener that is kept as text.
 
     :yields: A list of tuples.
         Each tuple contains the string (unparsed), an enum of the type.
@@ -2321,65 +2439,20 @@ def _split_list(
     _current_element = ""
     _current_elements: list[tuple[str, ListItemType]] = []
     while text:
-        if parse_dynamic_functions and text.startswith("[["):
+        opener = _opener_at(text, parse_dynamic_functions, parse_variants)
+        if opener is not None and (end := text.find(opener[1], 2)) != -1:
             if not _current_elements:
                 _current_element = _current_element.lstrip()
             if _current_element:
                 _current_elements.append((_current_element, ListItemType.STD))
+            _current_elements.append((_closed_content(text, end, opener[2]), opener[2]))
             _current_element = ""
-            text = text[2:]
-            while text and not text.startswith("]]"):
-                _current_element += text[0]
-                text = text[1:]
-            if _current_element.endswith("]"):
-                _current_element = _current_element[:-1]
-            _current_elements.append(
-                (
-                    _current_element,
-                    ListItemType.DF if text.startswith("]]") else ListItemType.DF_U,
-                )
-            )
-            _current_element = ""
-            text = text[2:]
-        elif parse_variants and text.startswith("<{"):
-            if not _current_elements:
-                _current_element = _current_element.lstrip()
-            if _current_element:
-                _current_elements.append((_current_element, ListItemType.STD))
-            _current_element = ""
-            text = text[2:]
-            while text and not text.startswith("}>"):
-                _current_element += text[0]
-                text = text[1:]
-            if _current_element.endswith("}"):
-                _current_element = _current_element[:-1]
-            _current_elements.append(
-                (
-                    _current_element,
-                    ListItemType.VD if text.startswith("}>") else ListItemType.VD_U,
-                )
-            )
-            _current_element = ""
-            text = text[2:]
-        elif parse_variants and text.startswith("<<"):
-            if not _current_elements:
-                _current_element = _current_element.lstrip()
-            if _current_element:
-                _current_elements.append((_current_element, ListItemType.STD))
-            _current_element = ""
-            text = text[2:]
-            while text and not text.startswith(">>"):
-                _current_element += text[0]
-                text = text[1:]
-            if _current_element.endswith(">"):
-                _current_element = _current_element[:-1]
-            _current_elements.append(
-                (
-                    _current_element,
-                    ListItemType.VF if text.startswith(">>") else ListItemType.VF_U,
-                )
-            )
-            _current_element = ""
+            text = text[end + 2 :]
+        elif opener is not None:
+            # not closed: not a function, but two characters of text
+            if on_unclosed is not None:
+                on_unclosed(opener[0])
+            _current_element += opener[0]
             text = text[2:]
         elif allow_delimiters and text[0] in ";|,":
             if not _current_elements:
@@ -2416,6 +2489,7 @@ def _split_link_list(
     parse_variants: bool,
     *,
     parse_conditions: bool = True,
+    on_unclosed: Callable[[str], None] | None = None,
 ) -> Iterator[
     NeedLink
     | DynamicFunctionParsed
@@ -2436,6 +2510,10 @@ def _split_link_list(
     4. ``;|,`` → flush accumulated text as a ``NeedLink``
     5. Otherwise → accumulate character
 
+    The first three only at the start of an item, and only when the closer comes
+    somewhere after the opener: an opener with no closer after it is two characters of
+    the link's text (the scan goes on after it).
+
     Plain link items support the format ``ID``, ``ID.part``,
     ``ID[condition]``, or ``ID.part[condition]``, read by
     :meth:`NeedLink.from_string_with_warnings`: the condition runs to as many closing
@@ -2447,6 +2525,7 @@ def _split_link_list(
     :param parse_dynamic_functions: Whether to parse ``[[...]]`` dynamic functions.
     :param parse_variants: Whether to parse ``<<...>>`` variant functions and ``<{...}>`` variant data.
     :param parse_conditions: Whether to parse ``[condition]`` brackets.
+    :param on_unclosed: Called with each opener that is kept as text.
     :yields: Parsed link items, or ``LinkSplitWarning`` for non-fatal issues
         (e.g. text adjacent to a dynamic/variant function, unclosed brackets).
     """
@@ -2470,51 +2549,31 @@ def _split_link_list(
         return link
 
     while text:
-        if parse_dynamic_functions and text.startswith("[[") and not _current.strip():
-            # [[ at start of slot (no preceding non-whitespace text) → dynamic function
+        opener = (
+            None
+            if _current.strip()
+            else _opener_at(text, parse_dynamic_functions, parse_variants)
+        )
+        if opener is not None and (end := text.find(opener[1], 2)) != -1:
+            # an opener at the start of a slot (no preceding non-whitespace text),
+            # closed after it: a dynamic function, a variant function or variant data
             _current = ""  # discard any leading whitespace
             _has_special = True
-            # Consume until closing ]]
+            content = _closed_content(text, end, opener[2])
+            text = text[end + 2 :]
+            match opener[2]:
+                case ListItemType.DF:
+                    yield DynamicFunctionParsed.from_string(content, allow_need=True)
+                case ListItemType.VF:
+                    yield VariantFunctionParsed.from_string(content)
+                case _:
+                    yield VariantDataParsed.from_string(content)
+        elif opener is not None:
+            # not closed: not a function, but two characters of the link's text
+            if on_unclosed is not None:
+                on_unclosed(opener[0])
+            _current += opener[0]
             text = text[2:]
-            content = ""
-            while text and not text.startswith("]]"):
-                content += text[0]
-                text = text[1:]
-            if content.endswith("]"):
-                content = content[:-1]
-            yield DynamicFunctionParsed.from_string(content, allow_need=True)
-            if text.startswith("]]"):
-                text = text[2:]
-        elif parse_variants and text.startswith("<<") and not _current.strip():
-            # << at start of slot (no preceding non-whitespace text) → variant function
-            _current = ""  # discard any leading whitespace
-            _has_special = True
-            # Consume until closing >>
-            text = text[2:]
-            content = ""
-            while text and not text.startswith(">>"):
-                content += text[0]
-                text = text[1:]
-            if content.endswith(">"):
-                content = content[:-1]
-            yield VariantFunctionParsed.from_string(content)
-            if text.startswith(">>"):
-                text = text[2:]
-        elif parse_variants and text.startswith("<{") and not _current.strip():
-            # <{ at start of slot (no preceding non-whitespace text) → variant data
-            _current = ""  # discard any leading whitespace
-            _has_special = True
-            # Consume until closing }>
-            text = text[2:]
-            content = ""
-            while text and not text.startswith("}>"):
-                content += text[0]
-                text = text[1:]
-            if content.endswith("}"):
-                content = content[:-1]
-            yield VariantDataParsed.from_string(content)
-            if text.startswith("}>"):
-                text = text[2:]
         elif text[0] in ";|,":
             # Delimiter: flush current item
             if not _has_special:
@@ -2545,11 +2604,17 @@ def _split_link_list(
 
 
 def _split_string(
-    text: str, parse_dynamic_functions: bool, parse_variants: bool
+    text: str,
+    parse_dynamic_functions: bool,
+    parse_variants: bool,
+    on_unclosed: Callable[[str], None] | None = None,
 ) -> list[tuple[str, ListItemType]]:
     """Split a string that may contain ``[[...]]`` dynamic functions or ``<<...>>`` variant functions.
 
+    An opener with no closer after it is text, as in :func:`_split_list`.
+
     :param text: The string to split.
+    :param on_unclosed: Called with each opener that is kept as text.
 
     :returns: A list of tuples.
         Each tuple contains the string (unparsed), an enum of the type.
@@ -2566,6 +2631,7 @@ def _split_string(
                 parse_dynamic_functions,
                 parse_variants,
                 allow_delimiters=False,
+                on_unclosed=on_unclosed,
             )
         )
     )

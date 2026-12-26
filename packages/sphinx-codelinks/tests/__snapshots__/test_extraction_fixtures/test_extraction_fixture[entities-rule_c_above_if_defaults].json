@@ -1,0 +1,240 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 59
+      }
+    },
+    "tagged_scope": "#define LIMIT 1",
+    "scope": {
+      "kind": "preproc_def",
+      "start": 3,
+      "end": 3,
+      "language": "c",
+      "entity_kind": "macro",
+      "qualified_name": "LIMIT",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "LIMIT"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A default with a value",
+      "id": "IMPL_R_COND_C_NOT_DEFINED",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "preproc_def"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 4
+      },
+      "end": {
+        "row": 4,
+        "column": 54
+      }
+    },
+    "tagged_scope": "#define DEBUG 0",
+    "scope": {
+      "kind": "preproc_def",
+      "start": 7,
+      "end": 7,
+      "language": "c",
+      "entity_kind": "macro",
+      "qualified_name": "DEBUG",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "DEBUG"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A default of zero",
+      "id": "IMPL_R_COND_C_IFNDEF_ZERO",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "preproc_def"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 8,
+        "column": 4
+      },
+      "end": {
+        "row": 8,
+        "column": 46
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A flag's default",
+      "id": "IMPL_R_COND_C_FLAG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 12,
+        "column": 4
+      },
+      "end": {
+        "row": 12,
+        "column": 68
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A flag's default and a comment",
+      "id": "IMPL_R_COND_C_FLAG_COMMENT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 16,
+        "column": 4
+      },
+      "end": {
+        "row": 16,
+        "column": 58
+      }
+    },
+    "tagged_scope": "#define CACHE",
+    "scope": {
+      "kind": "preproc_def",
+      "start": 19,
+      "end": 19,
+      "language": "c",
+      "entity_kind": "macro",
+      "qualified_name": "CACHE",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "CACHE"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Another flag's default",
+      "id": "IMPL_R_COND_C_FLAG_OTHER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "preproc_def"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 20,
+        "column": 4
+      },
+      "end": {
+        "row": 20,
+        "column": 63
+      }
+    },
+    "tagged_scope": "#define HOOK()",
+    "scope": {
+      "kind": "preproc_function_def",
+      "start": 23,
+      "end": 23,
+      "language": "c",
+      "entity_kind": "macro",
+      "qualified_name": "HOOK",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "HOOK"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "An empty function-like default",
+      "id": "IMPL_R_COND_C_FLAG_FN",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "preproc_function_def"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 24,
+        "column": 4
+      },
+      "end": {
+        "row": 24,
+        "column": 64
+      }
+    },
+    "tagged_scope": "#define WIDE",
+    "scope": {
+      "kind": "preproc_def",
+      "start": 27,
+      "end": 27,
+      "language": "c",
+      "entity_kind": "macro",
+      "qualified_name": "WIDE",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "WIDE"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A flag's default with an else",
+      "id": "IMPL_R_COND_C_FLAG_ELSE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "preproc_def"
+  }
+]

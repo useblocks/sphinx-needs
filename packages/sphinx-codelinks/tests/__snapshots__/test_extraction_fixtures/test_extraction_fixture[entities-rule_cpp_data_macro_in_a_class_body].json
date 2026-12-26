@@ -1,0 +1,40 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 8
+      },
+      "end": {
+        "row": 1,
+        "column": 66
+      }
+    },
+    "tagged_scope": "#define INCL 1",
+    "scope": {
+      "kind": "preproc_def",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "macro",
+      "qualified_name": "INCL",
+      "semantic": [
+        {
+          "kind": "macro",
+          "name": "INCL"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A macro in a class body",
+      "id": "IMPL_R_DATA_CPP_CLASS_MACRO",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "preproc_def"
+  }
+]

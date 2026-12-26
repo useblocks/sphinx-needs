@@ -74,6 +74,7 @@ from sphinx_needs.needs_schema import (
     LinksFunctionArray,
     LinksLiteralValue,
     TypeFieldsSchema,
+    UnclosedCallback,
 )
 from sphinx_needs.nodes import Need
 from sphinx_needs.roles.need_part import (
@@ -431,7 +432,11 @@ def _generate_need(
             core_converted[_name] = (
                 None
                 if _raw is None
-                else _fs.convert_or_type_check(_raw, allow_coercion=allow_type_coercion)
+                else _fs.convert_or_type_check(
+                    _raw,
+                    allow_coercion=allow_type_coercion,
+                    on_unclosed=_unclosed_reporter("Field", _name, need_id, location),
+                )
             )
         except Exception as err:
             raise InvalidNeedException(
@@ -491,7 +496,11 @@ def _generate_need(
                     None
                     if values[extra_field.name] is None
                     else extra_field.convert_or_type_check(
-                        values[extra_field.name], allow_coercion=allow_type_coercion
+                        values[extra_field.name],
+                        allow_coercion=allow_type_coercion,
+                        on_unclosed=_unclosed_reporter(
+                            "Field", extra_field.name, need_id, location
+                        ),
                     )
                 )
             except Exception as err:
@@ -531,7 +540,11 @@ def _generate_need(
                     None
                     if values[link_field.name] is None
                     else link_field.convert_or_type_check(
-                        values[link_field.name], allow_coercion=allow_type_coercion
+                        values[link_field.name],
+                        allow_coercion=allow_type_coercion,
+                        on_unclosed=_unclosed_reporter(
+                            "Link type", link_field.name, need_id, location
+                        ),
                     )
                 )
             except Exception as err:
@@ -771,6 +784,26 @@ def _generate_need(
             location,
         )
     return needs_info
+
+
+def _unclosed_reporter(
+    what: str,
+    name: str,
+    need_id: str,
+    location: tuple[str | None, int | None] | None,
+) -> UnclosedCallback:
+    """Report, where the need is written, that its value of the field (or link type)
+    *name* opens a function it does not close, and is kept as text."""
+
+    def report(message: str) -> None:
+        log_warning(
+            logger,
+            f"{what} {name!r} of need {need_id!r}: {message}",
+            "unclosed_function",
+            location,
+        )
+
+    return report
 
 
 def _refuse_authored(
@@ -1843,6 +1876,32 @@ def _remove_raw(node: nodes.Element) -> int:
     return len(raws)
 
 
+def _written_in(state: RSTState, data: NeedItem) -> str | None:
+    """The file docutils gives for the line of the need's directive, made absolute.
+
+    That is the file the need is written in, an included one included, or the source
+    docutils gives other text (a docstring autodoc reads), where ``data["lineno"]`` is
+    the line: the pair locates the need's node, and what is located at it (#2122).
+    ``None`` where the need has no directive line in the parser's count (``add_need``
+    at a line of its caller's own counting, which names no file), or the line is
+    outside the input the state machine is parsing.
+    """
+    source = data.source
+    line = source.parser_lineno if isinstance(source, NeedItemSource) else None
+    if not line:
+        return None
+    machine = state.state_machine
+    # as in ``_host_content_anchor``: a nested machine covers only part of the page,
+    # and a line outside its input would map to another line of it
+    if isinstance(state, RSTState) and not (
+        0 <= line - 1 - machine.input_offset < len(machine.input_lines or ())
+    ):
+        return None
+    path, _ = machine.get_source_and_line(line)
+    # docutils names an included file relative to the working directory (#2028)
+    return os.path.abspath(path) if path else None
+
+
 def _host_content_anchor(
     state: RSTState, input_offset: int, host_source: str, need_line: int | None
 ) -> tuple[str, int]:
@@ -1966,7 +2025,10 @@ def _create_need_node(
         style_classes.append(data["style"])
 
     node_need = Need("", classes=style_classes, ids=[data["id"]], refid=data["id"])
-    node_need.source, node_need.line = source, data["lineno"]
+    # the file the need is written in, with its line in that file (#2122); ``source``
+    # stays the page, for the text parsed below
+    node_need.source = _written_in(state, data) or source
+    node_need.line = data["lineno"]
     # the document whose need this node renders: under ``-j N`` two documents read by
     # different workers can each create a need with the same id, and the merge keeps
     # only one of them, so ``format_need_nodes`` renders a node only if its need is

@@ -1421,8 +1421,8 @@ NEEDS_JSON_ROWS = (
 
 #: The length and sha256 of the project's ``needs.json``, less its ``creator``.
 NEEDS_JSON_DIGEST = (
-    142077,
-    "4ad380e02e4bcadd1ad8288f6d4174633bd730dc70d30aac70fc3cd670cab46d",
+    142133,
+    "abf03cff2a23757eedfcbbeb9a12dbceefaf6718e6b9c1d98dfdfad6e3044dcb",
 )
 
 
@@ -1449,7 +1449,8 @@ def test_needs_json_is_as_it_was(test_app: SphinxTestApp) -> None:
     """A link type's look is not in ``needs.json``: a project of the older keys and
     ``color`` writes the bytes it wrote. The digest was taken before ``line`` and
     ``arrow`` existed and ``color`` was drawn, of the file less its ``creator`` (which
-    names the release)."""
+    names the release), and taken again when the schema's descriptions of
+    ``is_modified`` and ``modifications`` changed (#2123), which moved nothing else."""
     test_app.build()
     text = Path(test_app.outdir, "needs.json").read_text(encoding="utf-8")
     text, count = re.subn(r'"creator": \{[^{}]*\}, ', "", text)

@@ -12,8 +12,26 @@
         "column": 58
       }
     },
-    "tagged_scope": null,
-    "scope": null,
+    "tagged_scope": "void active() {}",
+    "scope": {
+      "kind": "function_definition",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "lib::active",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "function",
+          "name": "active"
+        }
+      ],
+      "mechanism": "leading"
+    },
     "need": {
       "title": "First above",
       "id": "IMPL_CPP_COND_TWO_A",
@@ -23,7 +41,7 @@
       ]
     },
     "type": "need",
-    "tagged_scope_type": null
+    "tagged_scope_type": "function_definition"
   },
   {
     "filepath": "case.cpp",
@@ -38,8 +56,26 @@
         "column": 59
       }
     },
-    "tagged_scope": null,
-    "scope": null,
+    "tagged_scope": "void active() {}",
+    "scope": {
+      "kind": "function_definition",
+      "start": 5,
+      "end": 5,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "lib::active",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "lib"
+        },
+        {
+          "kind": "function",
+          "name": "active"
+        }
+      ],
+      "mechanism": "leading"
+    },
     "need": {
       "title": "Second above",
       "id": "IMPL_CPP_COND_TWO_B",
@@ -49,6 +85,6 @@
       ]
     },
     "type": "need",
-    "tagged_scope_type": null
+    "tagged_scope_type": "function_definition"
   }
 ]

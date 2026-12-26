@@ -41,7 +41,13 @@ writer's own entry and the entries of its upstreams that the hops it writes name
 each upstream hop's ``origin`` as that table keys it. The writer's and the two readers'
 ``"2a3"`` branches (this module's writer, ``needimport`` and ``needs_external_needs``) are
 the only routes to ub-needs-exchange's private ``_origins``, each importing it inside that
-branch alone.
+branch alone. Its second slice reads the work tree's git facts only where the project asks
+(``needs_json_origin``'s ``git = true``), and leaves sphinx-codelinks' local-link field,
+which that extension names through :func:`_name_local_link_field`, out of every record.
+Its third slice asks, where those facts are read, which work tree the file of each hop of
+this build is really in, and writes the hop under a root naming that repository, or
+``local``: a choice of the FILE written, made in :meth:`NeedsFileDraft._rooted`, that
+changes nothing the build holds.
 """
 
 from __future__ import annotations
@@ -62,6 +68,7 @@ from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsCoreFields, SphinxNeedsData
 from sphinx_needs.logging import get_logger, log_warning
 from sphinx_needs.need_item import NeedItem, NeedItemSource, NeedLink
+from sphinx_needs.needsfile import _version_text
 
 LOGGER = get_logger(__name__)
 
@@ -102,9 +109,39 @@ _ORIGIN_FINDINGS: Final = {
         "needs_json_origin: facts are told and no commit is read or told "
         "(json_origin_no_commit); no repository is written"
     ),
+    "json_origin_remote_unsure": (
+        "needs_json_origin: the remote is not written: the repository's git "
+        "configuration {cause} (json_origin_remote_unsure); to write one, tell it: "
+        "the key 'remote' of needs_json_origin (conf.py) or of [needs.json_origin] "
+        "(ubproject.toml)"
+    ),
+    "json_origin_root_ambiguous": (
+        "needs_json_origin: the root {key!r} is not written: that repository is found "
+        "at more than one commit, a told one counted (json_origin_root_ambiguous); the "
+        "steps that would have it are written as {root!r}; to have the root written, "
+        "check it out at one commit"
+    ),
 }
 """``"2a3"``: the warning of each finding of the told table (``v2a3-draft.md`` rule 17),
-naming the key and never the told value."""
+naming the key and never the told value; ``json_origin_remote_unsure`` names its cause
+(:data:`_REMOTE_UNSURE_CAUSES`) instead, and the way out in both spellings of the table;
+``json_origin_root_ambiguous`` (rule 31) names the root, the root its steps are written
+with and the way out, and no path.
+Each is given ONCE per build (Sphinx's ``once``), however many files the build writes."""
+
+_REMOTE_UNSURE_CAUSES: Final = {
+    "include": "includes another file ([include] or [includeIf])",
+    "insteadOf": "rewrites the origin url (an insteadOf value is a prefix of it)",
+}
+"""``"2a3"``: what ``json_origin_remote_unsure`` says of each cause rule 16.9 names,
+where rule 16 gives a url."""
+
+_REMOTE_UNSURE_INCLUDE_NO_URL: Final = (
+    "has no origin url that can be read and includes another file ([include] or "
+    "[includeIf]), which may hold it"
+)
+"""``"2a3"``: what ``json_origin_remote_unsure`` says of an include where rule 16 gives
+no url (none, or one that is not UTF-8): the included file may hold the remote."""
 
 
 def read_drafts() -> tuple[str, ...]:
@@ -184,6 +221,26 @@ def check_json_format_config(needs_config: NeedsSphinxConfig) -> None:
 _WARNED: Final = "_sphinx_needs_draft_warned"
 """The attribute of the ``Sphinx`` application that says its build has said what a draft
 file is (never of the environment, which is pickled)."""
+
+_LOCAL_LINK_FIELD: Final = "_sphinx_needs_draft_local_link_field"
+"""The attribute of the ``Sphinx`` application that names the field holding a link into
+the build's own output (never of the environment or its configuration, which are
+pickled, and never module state, which would outlive the application)."""
+
+
+def _name_local_link_field(app: Sphinx, name: str, /) -> None:
+    """``"2a3"`` (PRIVATE, for sphinx-codelinks alone): ``name`` is the field of
+    ``app``'s project that holds a link into the build's own html output (a path, dead
+    for every reader of the file), so a ``"2a3"`` file leaves it out of every record it
+    writes. sphinx-codelinks calls it where it registers its local-link field; nothing
+    public changes while ``"2a3"`` is a draft."""
+    setattr(app, _LOCAL_LINK_FIELD, name)
+
+
+def _local_link_field(app: Sphinx, /) -> str | None:
+    """The field :func:`_name_local_link_field` named for ``app``; ``None`` for none."""
+    name = getattr(app, _LOCAL_LINK_FIELD, None)
+    return name if isinstance(name, str) else None
 
 
 def warn_on_write(app: Sphinx, env: BuildEnvironment) -> None:
@@ -314,9 +371,18 @@ def source_hops(need: NeedItem, /) -> tuple[NeedSourceHop, ...]:
 
 
 class NeedsFileDraft:
-    """The records and the envelope of a draft document, for one build's configuration."""
+    """The records and the envelope of a draft document, for one build's configuration.
 
-    def __init__(self, env: BuildEnvironment) -> None:
+    :param local_link_field: ``"2a3"``: the field that holds a link into the build's own
+        output (:func:`_local_link_field` of the application), left out of every
+        record's ``fields`` -- its own needs' and those it copies alike -- and nowhere
+        else: never through ``needs_json_exclude_fields``, whose names also select
+        record keys and the table. ``None``: nothing is left out.
+    """
+
+    def __init__(
+        self, env: BuildEnvironment, *, local_link_field: str | None = None
+    ) -> None:
         self._config = env.config
         self._needs_config = NeedsSphinxConfig(env.config)
         self._schema = SphinxNeedsData(env).get_schema()
@@ -328,15 +394,27 @@ class NeedsFileDraft:
         # "2a3": the writer's own entry, read once per writer (a per-id build writes
         # many files of one build)
         self._own_entry: dict[str, Any] | None = None
+        # "2a3": what this writer found of the files its hops name (_git.FileTrees)
+        self._file_trees: Any = None
+        # "2a3" only: format 1 and "2a2" write the field as before
+        self._left_out = local_link_field if self._format == UNRELEASED_DRAFT else None
 
     def record(
-        self, need: NeedItem, /, *, upstream_keys: Sequence[str] = ()
+        self,
+        need: NeedItem,
+        /,
+        *,
+        upstream_keys: Sequence[str] = (),
+        own_roots: Sequence[tuple[str | None, str | None]] = (),
     ) -> dict[str, Any]:
         """The draft record of ``need``.
 
         :param upstream_keys: ``"2a3"``: the ``origin`` each of the need's upstream hops is
             written with (rules 21 to 24 of ``v2a3-draft.md``), innermost first; empty for
             ``"2a2"``, which writes each as the need holds it.
+        :param own_roots: ``"2a3"``: the root and the path each of the need's hops of
+            this build is written with (rules 28 to 31), innermost first; empty where
+            each is written as the need holds it.
         """
         exclude = self._exclude
         declared = self._schema.for_type(need["type"])
@@ -351,6 +429,9 @@ class NeedsFileDraft:
             for name, value in need.iter_extra_items()
             if name not in exclude and declared.declares(name) and value is not None
         )
+        if self._left_out is not None:
+            # "2a3": a link into the writing build's own output is dead for a reader
+            fields.pop(self._left_out, None)
         links = {
             name: [_link_to_json(link, conditions=self._conditions) for link in items]
             for name, items in need.iter_links_items(as_str=False)
@@ -376,6 +457,16 @@ class NeedsFileDraft:
             # filled on read, so its place in the hop is kept)
             for hop, key in zip(hops, upstream_keys, strict=False):
                 hop["origin"] = key
+            # "2a3": the root and the path of a hop of this build, of its JSON alone
+            for hop, (root, path) in zip(
+                hops[len(hops) - len(own_roots) :], own_roots, strict=True
+            ):
+                if "physical" in hop:
+                    hop["physical"].update(
+                        (key, value)
+                        for key, value in (("root", root), ("path", path))
+                        if value is not None
+                    )
             record["source"] = hops
         return record
 
@@ -384,12 +475,17 @@ class NeedsFileDraft:
         from sphinx_needs import __version__
 
         # a project left unnamed writes no name: Sphinx's placeholder would name every
-        # such project alike, where a reader names the file instead
+        # such project alike, where a reader names the file instead; for "2a3", whose
+        # table is keyed by the name, an empty one is no name either
         name = self._config.project
+        unnamed = (
+            not isinstance(name, str)
+            or name == _project_name_placeholder()
+            or (name == "" and self._format == UNRELEASED_DRAFT)
+        )
+        version = _version_text(self._config.version)
         project = (
-            {"version": self._config.version}
-            if not isinstance(name, str) or name == _project_name_placeholder()
-            else {"name": name, "version": self._config.version}
+            {"version": version} if unnamed else {"name": name, "version": version}
         )
         document: dict[str, Any] = {
             "format_version": self._format,
@@ -400,11 +496,15 @@ class NeedsFileDraft:
             document["created"] = datetime.now().isoformat()
         written = sorted(needs, key=lambda need: need["id"])
         if self._format == UNRELEASED_DRAFT:
-            table, keys = self._origins(project, written)
+            table, keys, roots = self._origins(project, written)
             if table is not None:
                 document["origins"] = table
             document["needs"] = [
-                self.record(need, upstream_keys=keys.get(need["id"], ()))
+                self.record(
+                    need,
+                    upstream_keys=keys.get(need["id"], ()),
+                    own_roots=roots.get(need["id"], ()),
+                )
                 for need in written
             ]
             return document
@@ -413,16 +513,21 @@ class NeedsFileDraft:
 
     def _origins(
         self, project: dict[str, Any], written: Sequence[NeedItem]
-    ) -> tuple[dict[str, Any] | None, dict[str, list[str]]]:
-        """``"2a3"``: the table a file of ``written`` carries, and each written need's
-        upstream hops' written origins (``v2a3-draft.md`` rules 20 to 24). Reached from
+    ) -> tuple[
+        dict[str, Any] | None,
+        dict[str, list[str]],
+        dict[str, list[tuple[str | None, str | None]]],
+    ]:
+        """``"2a3"``: the table a file of ``written`` carries, each written need's
+        upstream hops' written origins (``v2a3-draft.md`` rules 20 to 24), and the root
+        and path of each need's hops of this build (:meth:`_rooted`). Reached from
         the ``"2a3"`` branch only: the writer's and the two readers' ``"2a3"`` branches
         are the only routes to ub-needs-exchange's private rules."""
         from ub_needs_exchange import _origins
 
         if "source" in self._exclude:
             # a file written without source names no origin, and writes no table
-            return None, {}
+            return None, {}, {}
         parsed: dict[str, Any] = {}
 
         def entry(text: str | None) -> Any:
@@ -452,49 +557,141 @@ class NeedsFileDraft:
                 )
             )
         if not any(hops or own for _, hops, own in records):
-            return None, {}
+            return None, {}, {}
         own_key = project.get("name")
-        own = self._own(project) if own_key is not None else None
+        own: Mapping[str, Any] | None = None
+        roots: dict[str, list[tuple[str | None, str | None]]] = {}
+        if own_key is not None:
+            own, roots = self._rooted(self._own(project), written)
         # rule 10 needs the RESOLVED srcdir; Sphinx already resolves it (sphinx/application.py,
         # v7.4.7:176, v8.2.3:206, v9.1.0:212), and this call keeps the rule for any other caller
-        return _origins.copy_origins(
+        table, keys = _origins.copy_origins(
             own_key, own, records, Path(self._srcdir).resolve().as_posix()
         )
+        return table, keys, roots
+
+    def _rooted(
+        self, own: dict[str, Any], written: Sequence[NeedItem]
+    ) -> tuple[Mapping[str, Any], dict[str, list[tuple[str | None, str | None]]]]:
+        """``"2a3"``: the writer's own entry as ONE file of ``written`` carries it, and
+        the root and path of each written need's hops of this build, none where they are
+        written as held (rules 27 to 31). The files are looked for only where the project
+        asks for git facts, by ``_git.FileTrees``, one per writer; the choice is
+        ``_origins``' alone. Nothing the needs hold is changed. An ambiguous name is
+        warned of once per build, however many files the build writes."""
+        from ub_needs_exchange import _origins
+
+        reads = _origins.reads_the_work_tree(self._told())
+        if not reads:
+            return own, {}
+        hops: list[dict[str, Any]] = []
+        counts: list[tuple[str, int]] = []
+        for need in written:
+            source = need.source
+            if isinstance(source, NeedItemSource):
+                hops += [self._placed(hop) for hop in source.hops]
+                counts.append((need["id"], len(source.hops)))
+        chosen, entry, findings = _origins.root_hops(own, reads, hops)
+        written_as = "local" if "repo" in own["roots"]["srcdir"] else "srcdir"
+        for code, key in findings:
+            log_warning(
+                LOGGER,
+                _ORIGIN_FINDINGS[code].format(key=key, root=written_as),
+                "config",
+                None,
+                once=True,
+            )
+        roots: dict[str, list[tuple[str | None, str | None]]] = {}
+        start = 0
+        for need_id, count in counts:
+            roots[need_id] = chosen[start : start + count]
+            start += count
+        return entry or own, roots
+
+    def _placed(self, hop: NeedSourceHop) -> dict[str, Any]:
+        """``"2a3"``: a hop of this build as ``_origins.root_hops`` takes it: its origin,
+        root and path, and, where rule 28 lets its root be chosen, what rule 29 finds for
+        its file."""
+        from sphinx_needs._git import FileTree, FileTrees
+        from ub_needs_exchange import _origins
+
+        placed: dict[str, Any] = {}
+        if hop.origin is not None:
+            placed["origin"] = hop.origin
+        if (physical := hop.physical) is not None:
+            if physical.root is not None:
+                placed["root"] = physical.root
+            if physical.path is not None:
+                placed["path"] = physical.path
+        if not _origins.names_a_file(placed):
+            return placed
+        if self._file_trees is None:
+            self._file_trees = FileTrees(os.fspath(self._srcdir))
+        # the source directory as the hop's path was made relative to it, never resolved
+        # (_need_source.physical_for), each ".." folded by text
+        found = self._file_trees.find(
+            os.path.abspath(os.path.join(self._srcdir, placed["path"]))
+        )
+        if isinstance(found, FileTree):
+            placed["found"] = {
+                "tree": found.identity,
+                **({} if found.tree is None else found.tree.facts()),
+                **({} if found.path is None else {"path": found.path}),
+            }
+        else:
+            placed["found"] = found
+        return placed
+
+    def _told(self) -> Mapping[str, Any]:
+        """``"2a3"``: the table ``needs_json_origin``; empty where it is no table."""
+        told = self._needs_config.json_origin
+        return told if isinstance(told, Mapping) else {}
 
     def _own(self, project: dict[str, Any]) -> dict[str, Any]:
         """``"2a3"``: the writer's own entry (rules 14 to 17), read once per writer, its
-        configuration's findings warned about then."""
+        configuration's findings warned about then, each once per build: a build that
+        writes ``needs.json`` and the per-id files makes a writer for each. The files
+        reader ``_git``, imported only where git facts are read, reads a ``config`` file
+        with ``_origins``' grammar (rule 16)."""
         if self._own_entry is not None:
             return self._own_entry
         from sphinx_needs._git import NoWorkTree, read_work_tree
         from ub_needs_exchange import _origins
 
-        told = self._needs_config.json_origin
-        if not isinstance(told, Mapping):
-            told = {}
+        told = self._told()
         read: dict[str, Any] | None = None
-        # rule 17: only a VALID told false reads nothing; any other value is not told
-        if _origins._told_boolean(told.get("git")) is not False:
+        # rule 17: git facts on request only, a valid told true
+        if _origins.reads_the_work_tree(told):
             found = read_work_tree(self._srcdir)
             if isinstance(found, NoWorkTree):
                 if found.reason is not None:
                     log_warning(
-                        LOGGER, f"needs_json_origin: {found.reason}", "config", None
+                        LOGGER,
+                        f"needs_json_origin: {found.reason}",
+                        "config",
+                        None,
+                        once=True,
                     )
             else:
-                read = {"commit": found.commit, "shallow": found.shallow}
+                read = found.facts()
                 # rule 15: a repo_path that is not UTF-8 is not written
                 if found.repo_path is not None:
                     read["repo_path"] = found.repo_path
-                if found.branch is not None:
-                    read["branch"] = found.branch
-                if found.config is not None and (
-                    url := _origins.config_remote_url(found.config)
-                ):
-                    read["origin_url"] = url
         own, findings = _origins.own_entry(project, read, told)
+        dropped = (read or {}).get("origin_dropped")
+        cause = (
+            _REMOTE_UNSURE_INCLUDE_NO_URL
+            if dropped == "include" and "origin_url" not in (read or {})
+            else _REMOTE_UNSURE_CAUSES.get(dropped or "", "")
+        )
         for code, key in findings:
-            log_warning(LOGGER, _ORIGIN_FINDINGS[code].format(key=key), "config", None)
+            log_warning(
+                LOGGER,
+                _ORIGIN_FINDINGS[code].format(key=key, cause=cause),
+                "config",
+                None,
+                once=True,
+            )
         self._own_entry = own
         return own
 

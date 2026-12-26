@@ -1,6 +1,6 @@
 # Conformance corpus for the DRAFT needs.json format version "2a3": reading a draft file, and
 # the pure rules of its origins table (the remote read from a git `config`, the writer's own
-# entry, the copy of upstream entries).
+# entry, the copy of upstream entries, the root each hop is written with).
 #
 # Repository of record: useblocks/sphinx-needs (public)
 # Canonical path:       packages/ub-needs-exchange/tests/fixtures/needs_json_2a3_draft_conformance.toml
@@ -19,7 +19,7 @@
 # input or an expected value of a case, so a formatter touching one silently changes what the
 # case tests.
 #
-# Four LAYERS:
+# Six LAYERS:
 #
 #   document    - what the shared reader owns, with no project: parse the text, check the
 #                 draft's envelope, select its one version, and hand out its records with
@@ -27,14 +27,28 @@
 #                 the "2a2" corpus are here, their format moved to "2a3": everything
 #                 `v2a2-draft.md` says holds for "2a3".
 #   git-config  - rule 16 and rule 6: the url of the remote `origin` in the bytes of a git
-#                 `config` file, and that url reduced to `{host, path}`. No `git` is run.
-#   entry       - rules 5 to 7 and 17 on what rule 15 read, and rule 15's last sentence
-#                 (the rest of rule 15, reading the files, is pinned per tool): the
+#                 `config` file (and of a `config.worktree` after it), that url reduced
+#                 to `{host, path}`, whether rule 16.9 leaves it out, and what rule
+#                 15.8 reads of those files. No `git` is run.
+#   entry       - rules 5 to 7 and 17 on what rule 15 read (no work tree: no
+#                 repository), and rule 16.9's remote left out (the rest of rule
+#                 15, reading the files, is pinned per tool): the
 #                 writer's own entry, from what the files reader found and what the
-#                 configuration tells. The writer's `project` is {"name": "fw",
-#                 "version": "1.0"} in every case.
+#                 configuration tells. What was read is used only where the told
+#                 table asks for it (`git = true`, rule 17). The writer's `project` is
+#                 {"name": "fw", "version": "1.0"} in every case.
+#   decision    - rule 17: whether the writer reads the work tree at all, from the told
+#                 table alone (only a valid told `git = true` reads it).
 #   copy        - rules 10, 13, 14 and 20 to 24: what a writer writes when it re-exports
 #                 records of upstream files, its table and each upstream hop's `origin`.
+#   root        - rules 24, 27, 28, 30 and 31 on what rules 29 and 15 found for the file
+#                 of each hop (finding it, on real repositories, is pinned per tool): the
+#                 root and the path each hop of the writer's own build is written with, the
+#                 writer's own entry with every repository and root those hops name, and
+#                 one finding per ambiguous name, `json_origin_root_ambiguous`: a name
+#                 that stands for more than one commit, so that no hop is written with
+#                 it (the source directory's own commit counts for the name of its
+#                 repository). One case is ONE written file.
 #
 # Rules for every runner:
 #   - a `document` case's `json` is the whole file, as UTF-8 text; a runner reads it from that
@@ -50,7 +64,8 @@
 #   - KEY ORDER IS COMPARED. Every value whose key order a rule fixes is carried as JSON TEXT
 #     (a TOML string), because a TOML table has no key order: a `document` case's expected
 #     `origins`, an `entry` case's expected `entry`, a `copy` case's writer `entry`, its
-#     upstream `document`s and its expected `origins`. A runner parses each with its order
+#     upstream `document`s and its expected `origins`, a `root` case's `entry` and its
+#     expected `entry`. A runner parses each with its order
 #     kept and compares order-sensitively at every depth (the table's keys, each entry's
 #     keys, the git block's keys), and as JSON values: a boolean is not a number, nor an
 #     integer a float
@@ -66,7 +81,7 @@
 # Each `[[case]]` has:
 #   name         - unique, kebab-case
 #   why          - one line saying what the case pins
-#   layer        - "document", "git-config", "entry" or "copy"
+#   layer        - "document", "git-config", "entry", "decision", "copy" or "root"
 #
 # A `document` case has:
 #   json         - the file's text
@@ -99,21 +114,51 @@
 #                    table's key order is not part of its value)
 #
 # A `git-config` case has:
-#   config | config_bytes - the file (above); exactly one of them
+#   config | config_bytes - the common directory's `config` (above); exactly one of them
+#   config_worktree - optional; the TEXT of the git directory's `config.worktree`, read
+#                  (after `config`, starting outside any section) only when `config`
+#                  sets `extensions.worktreeConfig` (its last) to `true`. Absent: no
+#                  such file
+#   linked       - optional; true: the git directory has a `commondir` (a linked work
+#                  tree), whose work-tree configuration is `config` then
+#                  `config.worktree` under the extension, and NOTHING without it.
+#                  Absent: false (the main work tree: `config`, then `config.worktree`
+#                  under the extension)
 #   [case.expect]
-#     url        - the url rule 16 reads (before rule 6); absent: none
+#     url        - the url rule 16 reads from `config`, then `config.worktree` where it
+#                  is read, as one sequence of items (before rule 6); absent: none.
+#                  Without `config_worktree` it is the url of `config` alone
 #     remote     - that url reduced by rule 6, `{host, path}`; absent: none (also when
 #                  there is no url)
+#     dropped    - "include" or "insteadOf" when rule 16.9 hands that cause (an
+#                  include named first): "include" whether or not there is a url (the
+#                  included file may hold one), "insteadOf" only where there is one;
+#                  absent: no cause
+#     worktree   - the last `core.worktree` value of the work-tree configuration (rule
+#                  15, test 8), as text; absent: none set
+#     refused    - true when rule 15's test 8 gives no repository from these files
+#                  alone (a file breaks rule 16.1 to 16.4; `extensions.worktreeConfig`
+#                  is neither `true` nor `false`; the last `core.bare` is not `false`;
+#                  the last `core.worktree` has no value); absent: false
 #
 # An `entry` case has:
 #   [case.read]  - optional; what the files reader found: `commit`, and where known
 #                  `branch`, `origin_url` (the url rule 16 read from the work tree's
-#                  `config`), `shallow`, `repo_path`. Absent: no work tree
+#                  `config`, before 16.9; absent where rule 16 gives none),
+#                  `origin_dropped` (the cause rule 16.9 handed: "include" or
+#                  "insteadOf"), `shallow`, `repo_path`. Absent: no work tree. Used
+#                  only where the told table holds a valid `git = true`
 #   [case.told]  - optional; the `[needs.json_origin]` table, its values as TOML gives them
 #                  or as the text a command line gives (`"true"`). Absent: nothing told
 #   [case.expect]
 #     entry      - the entry, as JSON text (its key order compared)
 #     findings   - each configuration finding as [code, key], compared sorted
+#
+# A `decision` case has:
+#   [case.told]  - optional; the `[needs.json_origin]` table, as for `entry`. Absent:
+#                  nothing told
+#   [case.expect]
+#     reads      - whether the writer reads the work tree (a boolean)
 #
 # A `copy` case has:
 #   own          - optional; the ids of records of the writer's own build it writes, each
@@ -140,6 +185,33 @@
 #   A written record is the prefixed id of each `write` entry, and each `own` id; records
 #   are written in the order of their ids. Each holds its upstream hops innermost first,
 #   then (unless `source` is false) one hop of the writer's own build.
+#
+# A `root` case has:
+#   entry        - optional; the writer's own entry as rules 14 to 17 give it, as JSON
+#                  text. Absent: the writer names no project, so it writes none
+#   reads        - whether the writer reads the work tree (rule 17: a valid told
+#                  `git = true`)
+#   hops         - the hops of the written file, in order, each as the build holds it:
+#     origin     - optional; the origin the hop states (an upstream's)
+#     root       - optional; its root
+#     path       - optional; its path
+#     found      - what rule 29 finds for its file: "source", it is in the source
+#                  directory's work tree; absent, it is in no work tree; or a table, the
+#                  other work tree it is in. It is stated also on a hop that rule 28
+#                  leaves alone, whose file a writer need not look for:
+#       tree        - the work tree's identity: two tables of one `tree` are one work tree
+#       commit      - optional; the commit rule 15 gives with that tree's root as the
+#                     start. Absent: rule 15 gives no repository
+#       branch, origin_url, origin_dropped, shallow - optional; as in an `entry` case's
+#                     `read`
+#       path        - optional; the file's path below the root, spelled as 30.2 says.
+#                     Absent: it cannot be spelled
+#   [case.expect]
+#     hops       - by hop, in order, the `root` and the `path` it is written with; one that
+#                  is absent is not written
+#     entry      - the finished entry, as JSON text (its key order compared); absent: none
+#     findings   - each finding as [code, root name], compared sorted: the code is
+#                  `json_origin_root_ambiguous`, the root name `git:<host>/<path>`
 #
 # Error codes (the file is refused):
 #   format_version_unsupported - `format_version` names a draft the reader was not asked to
@@ -181,11 +253,15 @@
 #   duplicate_part_id   - an entry of `parts` has the `id` of an earlier one; skipped, the
 #                         first read. Path `needs.<i>.parts.<j>.id`
 #
-# Configuration codes (an `entry` case's findings; each tool's own warning, naming the key
+# Configuration codes (an `entry` or a `root` case's findings; each tool's own warning, naming the key
 # and never the told value):
 #   json_origin_invalid      - a told value that is not valid (rule 17); it is not told
 #   json_origin_unknown_key  - a told key rule 17 does not name
 #   json_origin_no_commit    - told facts and no commit, read or told; key `commit`
+#   json_origin_remote_unsure - the work tree was read, rule 16.9 handed a cause and no
+#                              valid `remote` is told; key `remote`
+#   json_origin_root_ambiguous - a name of a root is ambiguous (rule 31); no hop is written
+#                              with it; key the root's name (a `root` case's finding)
 
 # --- the opt-in ---------------------------------------------------------------------
 
@@ -1310,6 +1386,7 @@ why = "an unknown escape gives no remote (rule 16)"
 layer = "git-config"
 config = "[remote \"origin\"]\n\turl = https://h.example.org/a\\xb/c.git\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "a-backslash-at-the-end-of-a-line-joins-the-next"
@@ -1326,6 +1403,7 @@ why = "a quote open at the end of a line gives no remote (rule 16)"
 layer = "git-config"
 config = "[remote \"origin\"]\n\turl = \"https://github.com/example-org/example-firmware.git\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "internal-whitespace-is-kept-and-trailing-whitespace-cut"
@@ -1452,6 +1530,7 @@ why = "no space before the subsection gives no remote (rule 16)"
 layer = "git-config"
 config = "[remote\"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "a-space-after-the-opening-bracket-gives-no-remote"
@@ -1459,6 +1538,7 @@ why = "a space after the opening bracket gives no remote (rule 16)"
 layer = "git-config"
 config = "[ remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "a-space-before-the-closing-bracket-gives-no-remote"
@@ -1466,6 +1546,7 @@ why = "a space before the closing bracket gives no remote (rule 16)"
 layer = "git-config"
 config = "[remote \"origin\" ]\n\turl = https://github.com/example-org/example-firmware.git\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "an-empty-section-name-with-a-subsection"
@@ -1516,6 +1597,7 @@ why = "a bad line anywhere gives no remote (rule 16)"
 layer = "git-config"
 config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[unterminated\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "a-bad-key-anywhere-gives-no-remote"
@@ -1523,6 +1605,7 @@ why = "a bad key anywhere gives no remote (rule 16)"
 layer = "git-config"
 config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[other]\n\tbad_key = x\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "a-byte-order-mark-at-the-start-is-skipped"
@@ -1551,10 +1634,11 @@ config = "[core]\n\tbare = false\n"
 
 [[case]]
 name = "include-is-not-applied"
-why = "include is not applied (rules 16 and 18)"
+why = "include is not applied (rules 16 and 18): no url is read from the included file, and the include is still handed as the cause (16.9), since that file may hold the remote"
 layer = "git-config"
 config = "[include]\n\tpath = remotes.cfg\n"
 [case.expect]
+dropped = "include"
 
 [[case]]
 name = "insteadof-is-not-applied"
@@ -1563,6 +1647,7 @@ layer = "git-config"
 config = "[url \"https://github.com/\"]\n\tinsteadOf = gh:\n[remote \"origin\"]\n\turl = gh:example-org/example-firmware\n"
 [case.expect]
 url = "gh:example-org/example-firmware"
+dropped = "insteadOf"
 
 [[case]]
 name = "bytes-that-are-not-utf-8-outside-the-url-are-read"
@@ -1586,6 +1671,7 @@ why = "a key letter outside ascii gives no remote (rule 16)"
 layer = "git-config"
 config_bytes = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[core]\n\tcaf\u00E9 = 1\n"
 [case.expect]
+refused = true
 
 [[case]]
 name = "a-https-remote-is-reduced"
@@ -1881,6 +1967,662 @@ why = "rule 16: a byte order mark is skipped at the very start only; anywhere el
 layer = "git-config"
 config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n\uFEFF[core]\n\tbare = false\n"
 [case.expect]
+refused = true
+
+# --- the work-tree configuration and the remote left out: layer `git-config` (slice 2) ----
+
+[[case]]
+name = "an-include-leaves-the-remote-out"
+why = "rule 16.9: an `[include]` section with a `path` gives no remote (the included file can set the url); the url is still read"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[include]\n\tpath = more.conf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-include-before-the-url-leaves-the-remote-out"
+why = "rule 16.9: where the include stands does not matter"
+layer = "git-config"
+config = "[include]\n\tpath = more.conf\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-includeif-leaves-the-remote-out"
+why = "rule 16.9: an `[includeIf \"...\"]` section with a `path` gives no remote; no condition is evaluated"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[includeIf \"gitdir:/home/runner/work/fw/fw/.git\"]\n\tpath = /home/runner/work/_temp/git-credentials-0001.config\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-include-section-names-ascii-case-insensitively"
+why = "rule 16.9: the section name is compared ASCII-case-insensitively (`IncludeIF`), as every section name"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[IncludeIF \"onbranch:main\"]\n\tPATH = x.conf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-include-with-a-subsection-leaves-the-remote-out"
+why = "rule 16.9: a section `include` with a subsection (`[include \"x\"]`) counts too: the rule names the section, whatever its subsection"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[include \"x\"]\n\tpath = more.conf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-old-form-include-leaves-the-remote-out"
+why = "rule 16.9: the old form `[includeIf.x]` is the section `includeif`"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[includeIf.x]\n\tpath = more.conf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-include-section-with-no-path-keeps-the-remote"
+why = "rule 16.9: only a `path` key counts; another key of the section keeps the remote"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[include]\n\tother = more.conf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-include-path-with-no-value-keeps-the-remote"
+why = "rule 16.7: a key with no value is skipped, `include.path` too"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[include]\n\tpath\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "a-path-key-outside-an-include-keeps-the-remote"
+why = "rule 16.9: a `path` key in another section (`[core]`) is no include"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[core]\n\tpath = more.conf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-insteadof-prefix-of-the-url-leaves-the-remote-out"
+why = "rule 16.9: an `insteadOf` value of a `url.<base>` section that is a byte prefix of the url gives no remote (git rewrites the url to `<base>`)"
+layer = "git-config"
+config = "[url \"https://mirror.example.org/\"]\n\tinsteadOf = https://github.com/\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "insteadOf"
+
+[[case]]
+name = "an-insteadof-equal-to-the-url-leaves-the-remote-out"
+why = "rule 16.9: the whole url is a prefix of itself"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://mirror.example.org/x.git\"]\n\tinsteadOf = https://github.com/example-org/example-firmware.git\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "insteadOf"
+
+[[case]]
+name = "an-insteadof-that-is-not-a-prefix-keeps-the-remote"
+why = "rule 16.9: GitHub's submodule line `insteadOf = git@github.com:` beside an https url changes nothing"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://github.com/\"]\n\tinsteadOf = git@github.com:\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-insteadof-that-is-not-utf8-is-compared-byte-for-byte"
+why = "rule 16.9: an `insteadOf` value is compared as its bytes, decoded never: `https:<FF>//` is not a prefix of the url (a reader that dropped the byte that is not UTF-8 would see `https://`)"
+layer = "git-config"
+config_bytes = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://mirror.example.org/\"]\n\tinsteadOf = https:\u00FF//\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-insteadof-prefix-is-compared-byte-for-byte"
+why = "rule 16.9: a byte prefix, case-sensitive: `https://GitHub.com/` is not a prefix of `https://github.com/...`"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://mirror.example.org/\"]\n\tinsteadOf = https://GitHub.com/\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-empty-insteadof-leaves-the-remote-out"
+why = "rule 16.9: an empty value is a byte prefix of every url"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://mirror.example.org/\"]\n\tinsteadOf =\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "insteadOf"
+
+[[case]]
+name = "an-insteadof-with-no-value-keeps-the-remote"
+why = "rule 16.7: a key with no value is skipped, `insteadOf` too"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://mirror.example.org/\"]\n\tinsteadOf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "a-pushinsteadof-keeps-the-remote"
+why = "rule 16.9: `pushInsteadOf` is not read (it never changes the url git fetches from)"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url \"https://mirror.example.org/\"]\n\tpushInsteadOf = https://github.com/\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-old-form-url-section-counts"
+why = "rule 16.9: the old form `[url.mirror]` is the section `url` with the subsection `mirror`"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url.mirror]\n\tinsteadOf = https://\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "insteadOf"
+
+[[case]]
+name = "a-url-section-with-no-base-keeps-the-remote"
+why = "rule 16.9: `insteadOf` counts only in a `url.<base>` section; `[url]` has no base"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[url]\n\tinsteadOf = https://\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-include-is-named-before-an-insteadof"
+why = "rule 16.9: with both, the cause named is the include"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[include]\n\tpath = x.conf\n[url \"https://mirror.example.org/\"]\n\tinsteadOf = https://\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-include-with-no-url-is-still-the-cause"
+why = "rule 16.9: an include is handed as the cause whether or not rule 16 gives a url: the included file may hold the remote"
+layer = "git-config"
+config = "[include]\n\tpath = more.conf\n"
+[case.expect]
+dropped = "include"
+
+[[case]]
+name = "an-includeif-with-no-url-is-the-cause"
+why = "rule 16.9: the same for an `includeIf` with no url"
+layer = "git-config"
+config = "[includeIf \"gitdir:/nowhere/\"]\n\tpath = /nowhere/remote.conf\n"
+[case.expect]
+dropped = "include"
+
+[[case]]
+name = "an-include-beside-a-url-that-is-not-utf8-is-the-cause"
+why = "rule 16.9: a url that is not UTF-8 is no url (16.8), and the include beside it is still handed as the cause"
+layer = "git-config"
+config_bytes = "[remote \"origin\"]\n\turl = https://github.com/example-org/\u00FF.git\n[include]\n\tpath = more.conf\n"
+[case.expect]
+dropped = "include"
+
+[[case]]
+name = "an-insteadof-with-no-url-is-no-cause"
+why = "rule 16.9: an `insteadOf` is a cause only where there is a url it is a prefix of: with none, nothing is handed"
+layer = "git-config"
+config = "[url \"https://mirror.example.org/\"]\n\tinsteadOf = gh:\n"
+[case.expect]
+
+[[case]]
+name = "an-insteadof-beside-a-url-that-is-not-utf8-is-no-cause"
+why = "rule 16.9: a url that is not UTF-8 is no url (16.8), so an `insteadOf`, even an empty one, is no cause beside it"
+layer = "git-config"
+config_bytes = "[remote \"origin\"]\n\turl = https://github.com/example-org/\u00FF.git\n[url \"https://mirror.example.org/\"]\n\tinsteadOf =\n"
+[case.expect]
+
+[[case]]
+name = "an-include-section-with-no-path-and-no-url-is-no-cause"
+why = "rule 16.9: only an include section with a `path` key that has a value is a cause, with no url as with one"
+layer = "git-config"
+config = "[include]\n\tother = x\n\tpath\n"
+[case.expect]
+
+[[case]]
+name = "actions-checkout-v6-writes-includeif"
+why = "rule 16.9, measured: `actions/checkout` v6 and v7 write four `includeIf` sections naming a credentials file into the local config; the remote is left out"
+layer = "git-config"
+config = "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[includeIf \"gitdir:/home/runner/work/fw/fw/.git\"]\n\tpath = /home/runner/work/_temp/git-credentials-0001.config\n[includeIf \"gitdir:/home/runner/work/fw/fw/.git/worktrees/*\"]\n\tpath = /home/runner/work/_temp/git-credentials-0001.config\n[includeIf \"gitdir:/github/workspace/.git\"]\n\tpath = /github/runner_temp/git-credentials-0001.config\n[includeIf \"gitdir:/github/workspace/.git/worktrees/*\"]\n\tpath = /github/runner_temp/git-credentials-0001.config\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "actions-checkout-v4-writes-a-header-only"
+why = "rule 16.9, measured: `actions/checkout` v4 and v5 write an `http.<url>.extraheader` key, which keeps the remote"
+layer = "git-config"
+config = "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n[http \"https://github.com/\"]\n\textraheader = AUTHORIZATION: basic eDpGQUtF\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "actions-checkout-submodule-insteadof-keeps-an-https-remote"
+why = "rule 16.9, measured: in each submodule's config `actions/checkout` v4 to v7 add `url.https://github.com/.insteadOf git@github.com:`, no prefix of an https url"
+layer = "git-config"
+config = "[core]\n\tbare = false\n\tworktree = ../../../sub\n[remote \"origin\"]\n\turl = https://github.com/example-org/sub.git\n[http \"https://github.com/\"]\n\textraheader = AUTHORIZATION: basic eDpGQUtF\n[url \"https://github.com/\"]\n\tinsteadOf = git@github.com:\n\tinsteadOf = org-123@github.com:\n"
+[case.expect]
+url = "https://github.com/example-org/sub.git"
+remote = { "host" = "github.com", "path" = "example-org/sub" }
+worktree = "../../../sub"
+
+[[case]]
+name = "gitlab-runner-writes-an-include"
+why = "rule 16.9, measured: GitLab runner from 18.6.0 writes `[include] path` to a file under the build's temporary directory into every checkout; the remote is left out"
+layer = "git-config"
+config = "[core]\n\tbare = false\n[include]\n\tpath = /builds/grp/proj.tmp/.gitlab-runner.ext.conf\n[remote \"origin\"]\n\turl = https://gitlab.example.org/grp/proj.git\n"
+[case.expect]
+url = "https://gitlab.example.org/grp/proj.git"
+remote = { "host" = "gitlab.example.org", "path" = "grp/proj" }
+dropped = "include"
+
+[[case]]
+name = "core-worktree-is-read"
+why = "rule 15 (8): the last `core.worktree` value is the work tree the reader checks against the root"
+layer = "git-config"
+config = "[core]\n\tworktree = ../../../sub\n"
+[case.expect]
+worktree = "../../../sub"
+
+[[case]]
+name = "the-last-core-worktree-wins"
+why = "rule 15 (8): the LAST `core.worktree` value counts"
+layer = "git-config"
+config = "[core]\n\tworktree = /x\n[core]\n\tworktree = ../y\n"
+[case.expect]
+worktree = "../y"
+
+[[case]]
+name = "core-worktree-in-a-subsection-is-not-read"
+why = "rule 15 (8): `[core \"x\"]` is another section (`core.x.worktree`)"
+layer = "git-config"
+config = "[core \"x\"]\n\tworktree = /x\n"
+[case.expect]
+
+[[case]]
+name = "core-worktree-with-no-value-is-refused"
+why = "rule 15 (8): a `core.worktree` with no value gives no repository (git refuses the file)"
+layer = "git-config"
+config = "[core]\n\tworktree\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "core-bare-false-in-any-case-is-a-work-tree"
+why = "rule 15 (8): `core.bare` must be `false`, ASCII-case-insensitively"
+layer = "git-config"
+config = "[core]\n\tbare = FaLsE\n"
+[case.expect]
+
+[[case]]
+name = "core-bare-true-is-refused"
+why = "rule 15 (8): `core.bare = true` in the work-tree configuration gives no repository"
+layer = "git-config"
+config = "[core]\n\tbare = true\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "core-bare-maybe-is-refused"
+why = "rule 15 (8): a `core.bare` that is neither `true` nor `false` gives no repository"
+layer = "git-config"
+config = "[core]\n\tbare = maybe\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "core-bare-yes-is-refused"
+why = "rule 15 (8): git's other spellings of a boolean (`yes`, `1`, `on`) are refused: only `false` is a work tree"
+layer = "git-config"
+config = "[core]\n\tbare = yes\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "core-bare-with-no-value-is-refused"
+why = "rule 15 (8): a `core.bare` with no value (git reads it as true) gives no repository"
+layer = "git-config"
+config = "[core]\n\tbare\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "the-last-core-bare-wins"
+why = "rule 15 (8): the LAST `core.bare` value counts"
+layer = "git-config"
+config = "[core]\n\tbare = true\n\tbare = false\n"
+[case.expect]
+
+[[case]]
+name = "core-bare-in-another-section-is-not-read"
+why = "rule 15 (8): `[core \"x\"] bare = true` is another key"
+layer = "git-config"
+config = "[core \"x\"]\n\tbare = true\n"
+[case.expect]
+
+[[case]]
+name = "worktree-config-reads-config-worktree"
+why = "rule 15 (8): with `extensions.worktreeConfig = true` in the common config, `config.worktree` is read after it"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n"
+config_worktree = "[core]\n\tworktree = ../elsewhere\n"
+[case.expect]
+worktree = "../elsewhere"
+
+[[case]]
+name = "worktree-config-in-any-case"
+why = "rule 15 (8): `extensions.worktreeConfig` is `true` ASCII-case-insensitively"
+layer = "git-config"
+config = "[extensions]\n\tworktreeconfig = TRUE\n"
+config_worktree = "[core]\n\tbare = true\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "worktree-config-false-does-not-read-config-worktree"
+why = "rule 15 (8): `false` selects nothing: `config.worktree` is not read"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = false\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "[core]\n\tbare = true\n[include]\n\tpath = x\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "no-worktree-config-does-not-read-config-worktree"
+why = "rule 15 (8): without the key, `config.worktree` is not read (git ignores it)"
+layer = "git-config"
+config = "[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "[core]\n\tbare = true\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "worktree-config-yes-is-refused"
+why = "rule 15 (8): `extensions.worktreeConfig` set to anything but `true` or `false` gives no repository"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = yes\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "worktree-config-with-no-value-is-refused"
+why = "rule 15 (8): `extensions.worktreeConfig` with no value (git reads it as true) gives no repository"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "the-last-worktree-config-counts"
+why = "rule 15 (8): the common config's LAST `extensions.worktreeConfig` counts: `false` then `true` selects `config.worktree`, whose `core.bare = true` gives no repository (git refuses it too)"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = false\n\tworktreeConfig = true\n"
+config_worktree = "[core]\n\tbare = true\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "the-last-worktree-config-counts-when-it-is-false"
+why = "rule 15 (8): `true` then `false` selects nothing: `config.worktree` is not read"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n\tworktreeConfig = false\n"
+config_worktree = "[core]\n\tbare = true\n"
+[case.expect]
+
+[[case]]
+name = "worktree-config-is-read-from-the-common-config-only"
+why = "rule 15 (8): `extensions.*` are read from the common config; one in `config.worktree` is not"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n"
+config_worktree = "[extensions]\n\tworktreeConfig = maybe\n"
+[case.expect]
+
+[[case]]
+name = "a-missing-config-worktree-is-an-empty-file"
+why = "rule 15 (8): selected and absent, `config.worktree` adds nothing"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "a-config-worktree-that-breaks-the-grammar-is-refused"
+why = "rule 15 (8): a selected `config.worktree` with a line that breaks rule 16 gives no repository, and no url"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "[core\n"
+[case.expect]
+refused = true
+
+[[case]]
+name = "the-url-is-read-on-into-config-worktree"
+why = "rule 16.9: the url is read from the common config then `config.worktree` as one sequence; an empty url there resets the list"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "[remote \"origin\"]\n\turl =\n\turl = https://gitlab.example.com/g/wt.git\n"
+[case.expect]
+url = "https://gitlab.example.com/g/wt.git"
+remote = { "host" = "gitlab.example.com", "path" = "g/wt" }
+
+[[case]]
+name = "the-first-url-of-the-sequence-is-the-common-one"
+why = "rule 16.9: with no reset, the first url of the sequence is the common config's"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "[remote \"origin\"]\n\turl = https://gitlab.example.com/g/wt.git\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "config-worktree-starts-outside-any-section"
+why = "rule 15 (8): `config.worktree` is read starting outside any section: a key before its first header is skipped, though the common config ended in `[remote \"origin\"]`"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "url = https://gitlab.example.com/g/wt.git\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "an-include-with-no-url-in-config-worktree-is-the-cause"
+why = "rule 16.9: an include in a selected `config.worktree`, with no url in either file, is handed as the cause"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n"
+config_worktree = "[include]\n\tpath = x.conf\n"
+[case.expect]
+dropped = "include"
+
+[[case]]
+name = "an-include-with-no-url-in-an-unselected-config-worktree-is-no-cause"
+why = "rule 16.9: a `config.worktree` the extension does not select is not read, so its include is no cause, with no url as with one"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = false\n"
+config_worktree = "[include]\n\tpath = x.conf\n"
+[case.expect]
+
+[[case]]
+name = "an-include-in-config-worktree-leaves-the-remote-out"
+why = "rule 16.9: an include in a selected `config.worktree` gives no remote"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "[include]\n\tpath = x.conf\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "include"
+
+[[case]]
+name = "an-insteadof-in-config-worktree-leaves-the-remote-out"
+why = "rule 16.9: a matching `insteadOf` in a selected `config.worktree` gives no remote"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+config_worktree = "[url \"https://mirror.example.org/\"]\n\tinsteadOf = https://\n"
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+dropped = "insteadOf"
+
+[[case]]
+name = "the-main-work-tree-reads-both-files"
+why = "rule 15 (8): a MAIN work tree's configuration is the common config then `config.worktree`: the later `core.worktree` wins"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tworktree = /common\n"
+config_worktree = "[core]\n\tworktree = ../wt\n"
+[case.expect]
+worktree = "../wt"
+
+[[case]]
+name = "the-main-work-tree-keeps-a-common-core-worktree"
+why = "rule 15 (8): a MAIN work tree reads `core.worktree` from the common config when `config.worktree` sets none"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tworktree = /common\n"
+config_worktree = "[core]\n\tsparseCheckout = true\n"
+[case.expect]
+worktree = "/common"
+
+[[case]]
+name = "a-linked-work-tree-ignores-the-common-core-bare"
+why = "rule 15 (8): without `extensions.worktreeConfig`, a LINKED work tree's configuration is nothing: the common `core.bare = true` of a bare repository's linked work tree is not read"
+layer = "git-config"
+config = "[core]\n\tbare = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+linked = true
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "a-linked-work-tree-ignores-the-common-core-worktree"
+why = "rule 15 (8): nor, without `extensions.worktreeConfig`, the common `core.worktree` (git ignores both there only without the extension)"
+layer = "git-config"
+config = "[core]\n\tworktree = /elsewhere\n"
+linked = true
+[case.expect]
+
+[[case]]
+name = "a-linked-work-tree-reads-core-worktree-from-config-worktree"
+why = "rule 15 (8): a linked work tree's `core.worktree` in its `config.worktree`"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n"
+config_worktree = "[core]\n\tworktree = ../../elsewhere\n"
+linked = true
+[case.expect]
+worktree = "../../elsewhere"
+
+[[case]]
+name = "a-linked-work-tree-reads-core-bare-from-config-worktree"
+why = "rule 15 (8): a linked work tree's `core.bare = true` in its `config.worktree` gives no repository"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n"
+config_worktree = "[core]\n\tbare = true\n"
+linked = true
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-linked-work-tree-still-reads-the-common-url"
+why = "rule 16.9: a linked work tree reads the url from the common config (then `config.worktree`)"
+layer = "git-config"
+config = "[core]\n\tbare = true\n[remote \"origin\"]\n\turl = https://github.com/example-org/example-firmware.git\n"
+linked = true
+[case.expect]
+url = "https://github.com/example-org/example-firmware.git"
+remote = { "host" = "github.com", "path" = "example-org/example-firmware" }
+
+[[case]]
+name = "a-linked-work-tree-is-refused-for-a-bad-worktree-config"
+why = "rule 15 (8): `extensions.worktreeConfig` is the common config's, for a linked work tree too"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = 1\n"
+linked = true
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-linked-work-tree-under-the-extension-reads-the-common-core-worktree"
+why = "rule 15 (8): under `extensions.worktreeConfig = true` a LINKED work tree's configuration is the common config then its own `config.worktree`: git applies the common `core.worktree` there"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tworktree = /elsewhere\n"
+linked = true
+[case.expect]
+worktree = "/elsewhere"
+
+[[case]]
+name = "a-linked-work-tree-under-the-extension-is-refused-for-a-common-core-bare"
+why = "rule 15 (8): under the extension the common `core.bare = true` applies to a linked work tree: no repository (git: \"must be run in a work tree\")"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tbare = true\n"
+linked = true
+[case.expect]
+refused = true
+
+[[case]]
+name = "a-linked-work-tree-s-config-worktree-overrides-the-common-core-worktree"
+why = "rule 15 (8): under the extension, the linked work tree's own `config.worktree` comes after the common config: its `core.worktree` is the last"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tworktree = /elsewhere\n"
+config_worktree = "[core]\n\tworktree = ../../../wt\n"
+linked = true
+[case.expect]
+worktree = "../../../wt"
+
+[[case]]
+name = "a-linked-work-tree-s-config-worktree-overrides-the-common-core-bare"
+why = "rule 15 (8): under the extension, `core.bare = false` in the linked work tree's own `config.worktree` is the last: a work tree"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = true\n[core]\n\tbare = true\n"
+config_worktree = "[core]\n\tbare = false\n"
+linked = true
+[case.expect]
+
+[[case]]
+name = "a-linked-work-tree-with-the-extension-false-ignores-the-common-configuration"
+why = "rule 15 (8): with `extensions.worktreeConfig = false` a linked work tree's configuration is nothing: the common `core.bare = true` and `core.worktree` are not read"
+layer = "git-config"
+config = "[extensions]\n\tworktreeConfig = false\n[core]\n\tbare = true\n\tworktree = /elsewhere\n"
+linked = true
+[case.expect]
+
+[[case]]
+name = "a-linked-work-tree-with-no-extension-ignores-the-common-configuration"
+why = "rule 15 (8): with no `extensions.worktreeConfig` a linked work tree's configuration is nothing: the common `core.bare = true` and `core.worktree` are not read"
+layer = "git-config"
+config = "[core]\n\tbare = true\n\tworktree = /elsewhere\n"
+linked = true
+[case.expect]
 
 # --- the writer's own entry: layer `entry` -----------------------------------------------
 
@@ -1902,6 +2644,8 @@ branch = "main"
 origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
+[case.told]
+git = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
 findings = []
@@ -1915,6 +2659,8 @@ commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
 origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
+[case.told]
+git = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
 findings = []
@@ -1929,6 +2675,8 @@ branch = "main"
 origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = true
 repo_path = "docs"
+[case.told]
+git = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": true}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
 findings = []
@@ -1942,6 +2690,8 @@ commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
 branch = "main"
 shallow = false
 repo_path = "docs"
+[case.told]
+git = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
 findings = []
@@ -1956,6 +2706,8 @@ branch = "main"
 origin_url = "file://localhost/srv/git/fw.git"
 shallow = false
 repo_path = "docs"
+[case.told]
+git = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
 findings = []
@@ -1970,6 +2722,8 @@ branch = "main"
 origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "."
+[case.told]
+git = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "."}}}'''
 findings = []
@@ -1985,6 +2739,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 dirty = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "dirty": true, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2001,6 +2756,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 commit = "0123456789abcdef0123456789abcdef01234567"
 branch = "release/1.0"
 [case.expect]
@@ -2063,6 +2819,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 commit = "HEAD"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2079,6 +2836,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 tag = "v1"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2121,6 +2879,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 dirty = "true"
 shallow = "true"
 [case.expect]
@@ -2129,7 +2888,7 @@ findings = []
 
 [[case]]
 name = "a-boolean-text-other-than-true-or-false-is-not-told"
-why = "a boolean text other than true or false is not told (rule 17)"
+why = "a boolean text other than true or false is not told (rule 17); `git` is then not told `true`, so the work tree is not read: no repository"
 layer = "entry"
 [case.read]
 commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
@@ -2141,7 +2900,7 @@ repo_path = "docs"
 dirty = "yes"
 git = "False"
 [case.expect]
-entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
 findings = [["json_origin_invalid", "dirty"], ["json_origin_invalid", "git"]]
 
 [[case]]
@@ -2155,6 +2914,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = "."
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "."}}}'''
@@ -2171,6 +2931,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = "a/b/docs"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "a/b/docs"}}}'''
@@ -2187,6 +2948,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = "./docs"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2203,6 +2965,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = "docs/"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2219,6 +2982,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = "docs//x"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2235,6 +2999,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = "a/../docs"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2251,6 +3016,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = "/docs"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2267,6 +3033,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 repo_path = ""
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2294,6 +3061,7 @@ origin_url = "https://github.com/example-org/example-firmware.git"
 shallow = false
 repo_path = "docs"
 [case.told]
+git = true
 remote = "file://localhost/srv/git/fw.git"
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
@@ -2318,6 +3086,310 @@ dirty = true
 [case.expect]
 entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
 findings = [["json_origin_no_commit", "commit"]]
+
+# --- git facts on request: layer `entry` (slice 2) ----------------------------------------
+
+[[case]]
+name = "a-read-with-nothing-told-is-not-used"
+why = "rule 17: only a valid told `git = true` reads the work tree; with nothing told, what the files reader found is not used: no repository"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+origin_url = "https://github.com/example-org/example-firmware.git"
+shallow = false
+repo_path = "docs"
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
+findings = []
+
+[[case]]
+name = "a-told-commit-alone-reads-nothing"
+why = "rule 17: told keys imply nothing: a told `commit` alone is the commit, and no branch, remote, `shallow` or `repo_path` is read"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+origin_url = "https://github.com/example-org/example-firmware.git"
+shallow = false
+repo_path = "docs"
+[case.told]
+commit = "0123456789abcdef0123456789abcdef01234567"
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "0123456789abcdef0123456789abcdef01234567"}}}, "roots": {"srcdir": {"repo": "srcdir"}}}'''
+findings = []
+
+[[case]]
+name = "a-left-out-remote-with-nothing-told-is-no-finding"
+why = "rule 17: with nothing told the work tree is not read, so nothing was left out: no json_origin_remote_unsure"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_dropped = "include"
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
+findings = []
+
+# --- a remote left out by rule 16.9: layer `entry` (slice 2) -----------------------------
+
+[[case]]
+name = "a-remote-left-out-for-an-include-is-a-finding"
+why = "rule 16.9 and 17: the reader left the remote out for an include: no remote is written, and a json_origin_remote_unsure finding at `remote` says to tell it"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_url = "https://github.com/example-org/example-firmware.git"
+origin_dropped = "include"
+[case.told]
+git = true
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
+findings = [["json_origin_remote_unsure", "remote"]]
+
+[[case]]
+name = "a-remote-left-out-for-an-insteadof-is-a-finding"
+why = "rule 16.9 and 17: the same for a matching `insteadOf`"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_url = "https://github.com/example-org/example-firmware.git"
+origin_dropped = "insteadOf"
+[case.told]
+git = true
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
+findings = [["json_origin_remote_unsure", "remote"]]
+
+[[case]]
+name = "a-told-remote-silences-the-finding"
+why = "rule 17: a valid told `remote` is written, and there is no finding"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_url = "https://github.com/example-org/example-firmware.git"
+origin_dropped = "include"
+[case.told]
+git = true
+remote = "https://github.com/example-org/example-firmware.git"
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "an-invalid-told-remote-does-not-silence-the-finding"
+why = "rule 17: a told `remote` that does not reduce is not told: its own finding, and the remote is still left out"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_url = "https://github.com/example-org/example-firmware.git"
+origin_dropped = "insteadOf"
+[case.told]
+git = true
+remote = "gh:example-org/example-firmware"
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
+findings = [["json_origin_invalid", "remote"], ["json_origin_remote_unsure", "remote"]]
+
+[[case]]
+name = "a-left-out-remote-ignores-an-origin-url"
+why = "rule 16.9: a url the reader left out is never written, even beside an `origin_url`"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_url = "https://github.com/example-org/example-firmware.git"
+origin_dropped = "include"
+[case.told]
+git = true
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
+findings = [["json_origin_remote_unsure", "remote"]]
+
+[[case]]
+name = "an-include-with-no-url-is-a-finding"
+why = "rules 16.9 and 17: the configuration includes another file and rule 16 gives no url (no `origin_url`): the included file may hold the remote, so the finding is given"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_dropped = "include"
+[case.told]
+git = true
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
+findings = [["json_origin_remote_unsure", "remote"]]
+
+[[case]]
+name = "a-told-remote-silences-the-finding-for-an-include-with-no-url"
+why = "rule 17: the way out holds with no url too: a valid told `remote` is written, and there is no finding"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_dropped = "include"
+[case.told]
+git = true
+remote = "https://github.com/example-org/example-firmware.git"
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "git-false-reads-nothing-and-finds-nothing"
+why = "rule 17: `git = false` reads nothing, so nothing was left out: no finding"
+layer = "entry"
+[case.read]
+commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81"
+branch = "main"
+shallow = false
+repo_path = "docs"
+origin_dropped = "include"
+[case.told]
+git = false
+[case.expect]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
+findings = []
+
+# --- whether the work tree is read: layer `decision` (slice 2) ---------------------------
+
+[[case]]
+name = "nothing-told-reads-nothing"
+why = "rule 17: with no `git` told, the work tree is not read"
+layer = "decision"
+[case.expect]
+reads = false
+
+[[case]]
+name = "git-true-reads"
+why = "rule 17: a told `git = true` reads the work tree"
+layer = "decision"
+[case.told]
+git = true
+[case.expect]
+reads = true
+
+[[case]]
+name = "the-text-true-reads"
+why = "rule 17: the text `\"true\"` exactly (what a command line gives) is `true`"
+layer = "decision"
+[case.told]
+git = "true"
+[case.expect]
+reads = true
+
+[[case]]
+name = "git-false-asks-for-no-read"
+why = "rule 17: a told `git = false` reads nothing"
+layer = "decision"
+[case.told]
+git = false
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-text-false-reads-nothing"
+why = "rule 17: the text `\"false\"` reads nothing"
+layer = "decision"
+[case.told]
+git = "false"
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-text-true-in-another-case-reads-nothing"
+why = "rule 17: `\"True\"` is not valid (only `\"true\"` exactly), so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = "True"
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-text-true-in-upper-case-reads-nothing"
+why = "rule 17: `\"TRUE\"` is not valid either (only `\"true\"` exactly), so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = "TRUE"
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-text-true-after-a-blank-reads-nothing"
+why = "rule 17: `\" true\"` is not valid (only `\"true\"` exactly, no blank dropped), so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = " true"
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-text-true-before-a-blank-reads-nothing"
+why = "rule 17: `\"true \"` is not valid (only `\"true\"` exactly, no blank dropped), so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = "true "
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-number-one-reads-nothing"
+why = "rule 17: `1` is not valid (a boolean, or the text `\"true\"` or `\"false\"`), so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = 1
+[case.expect]
+reads = false
+
+[[case]]
+name = "the-empty-text-reads-nothing"
+why = "rule 17: an empty text is not valid, so `git` is not told: nothing is read"
+layer = "decision"
+[case.told]
+git = ""
+[case.expect]
+reads = false
+
+[[case]]
+name = "a-told-commit-alone-asks-for-no-read"
+why = "rule 17: told keys imply nothing: a told `commit` with no `git` reads nothing"
+layer = "decision"
+[case.told]
+commit = "0123456789abcdef0123456789abcdef01234567"
+[case.expect]
+reads = false
+
+[[case]]
+name = "git-true-beside-other-keys-reads"
+why = "rule 17: `git = true` reads the work tree whatever else is told beside it, an unknown key and an invalid value included"
+layer = "decision"
+[case.told]
+git = true
+commit = "0123456789abcdef0123456789abcdef01234567"
+remote = "gh:example-org/example-firmware"
+tag = "v1"
+[case.expect]
+reads = true
 
 # --- the copy: layer `copy` ------------------------------------------------------------
 
@@ -3119,3 +4191,1018 @@ document = '''{"format_version": "2a3", "project": {"name": "fw", "version": "1"
 [case.expect]
 origins = '''{"fw": {"project": {"name": "fw", "version": "1"}, "roots": {"srcdir": {}}, "n": true}, "fw~2": {"project": {"name": "fw", "version": "1"}, "roots": {"srcdir": {}}, "n": 1}, "top": {"project": {"name": "top", "version": "1"}, "roots": {"srcdir": {}}}}'''
 hops = { "X_R" = ["fw"], "Y_R" = ["fw~2"] }
+
+[[case]]
+name = "an-entry-with-several-repositories-and-roots-keeps-its-order"
+why = "rule 24: only the writer's OWN entry is written in code point order; a copied one keeps its file's, of `repositories` and of `roots` too"
+layer = "copy"
+[case.writer]
+key = "top"
+entry = '''{"project": {"name": "top", "version": "1"}, "roots": {"srcdir": {}}}'''
+srcdir = "/w/docs"
+[[case.reads]]
+label = "fw.json"
+prefix = "U_"
+write = ["R"]
+document = '''{"format_version": "2a3", "project": {"name": "fw", "version": "1"}, "origins": {"fw": {"project": {"name": "fw", "version": "1"}, "repositories": {"github.com/example-org/z-lib": {"git": {"commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}, "github.com/example-org/example-firmware": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main"}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}, "local": {}, "git:github.com/example-org/z-lib": {"repo": "github.com/example-org/z-lib", "repo_path": "."}}}}, "needs": [{"id": "R", "source": [{"kind": "page"}]}]}'''
+[case.expect]
+origins = '''{"fw": {"project": {"name": "fw", "version": "1"}, "repositories": {"github.com/example-org/z-lib": {"git": {"commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}, "github.com/example-org/example-firmware": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main"}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}, "local": {}, "git:github.com/example-org/z-lib": {"repo": "github.com/example-org/z-lib", "repo_path": "."}}}, "top": {"project": {"name": "top", "version": "1"}, "roots": {"srcdir": {}}}}'''
+hops = { "U_R" = ["fw"] }
+
+# --- the roots of a written file: layer `root` (slice 3) ------------------------------------
+
+[[case]]
+name = "a-file-of-the-source-tree"
+why = "30.1: a file in the source directory's work tree is written as held, wherever it is in that tree, and the entry is the one of rules 14 to 17"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "index.rst", found = "source" },
+  { root = "srcdir", path = "../src/drv.c", found = "source" },
+]
+[case.expect]
+hops = [
+  { root = "srcdir", path = "index.rst" },
+  { root = "srcdir", path = "../src/drv.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-file-of-a-second-tree"
+why = "30.2 and 31: a file of another work tree whose remote reduces has that repository's root and its path below it, and the entry names the repository"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "index.rst", found = "source" },
+  { root = "srcdir", path = "../vendor/lib/src/x.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "src/x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "srcdir", path = "index.rst" },
+  { root = "git:github.com/example-org/example-lib", path = "src/x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "two-files-of-one-tree"
+why = "31: two files of one work tree have one root and one repository"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../vendor/lib/src/x.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "src/x.c" } },
+  { root = "srcdir", path = "../vendor/lib/docs/y.rst", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "docs/y.rst" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "src/x.c" },
+  { root = "git:github.com/example-org/example-lib", path = "docs/y.rst" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "two-trees-of-two-names-are-written-in-code-point-order"
+why = "24: the own entry's `repositories` and `roots` are written in code point order, whatever the order the hops name them in; `local` and `srcdir` take their place among them"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../tools/t.c", found = { tree = "tools", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "https://gitlab.example.com/example-group/example-tools.git", shallow = false, path = "t.c" } },
+  { root = "srcdir", path = "../vendor/lib/x.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../../plain/p.c" },
+]
+[case.expect]
+hops = [
+  { root = "git:gitlab.example.com/example-group/example-tools", path = "t.c" },
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+  { root = "local", path = "../../plain/p.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}, "gitlab.example.com/example-group/example-tools": {"git": {"commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "branch": "main", "remote": {"host": "gitlab.example.com", "path": "example-group/example-tools"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "git:gitlab.example.com/example-group/example-tools": {"repo": "gitlab.example.com/example-group/example-tools", "repo_path": "."}, "local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-tree-with-no-remote-is-local"
+why = "30.3: a work tree with no remote has no name, so its files are `local`, with no finding (15)"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../vendor/nr/src/n.c", found = { tree = "nr", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", shallow = false, path = "src/n.c" } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../vendor/nr/src/n.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-tree-whose-remote-does-not-reduce-is-local"
+why = "30.3: a work tree whose remote rule 6 does not reduce has no name"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../vendor/nr/src/n.c", found = { tree = "nr", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "/srv/git/nr.git", shallow = false, path = "src/n.c" } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../vendor/nr/src/n.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-tree-whose-remote-is-left-out-for-an-include-is-local"
+why = "30.2 and 15: a remote rule 16.9 leaves out names no root, though its url would reduce, and no `json_origin_remote_unsure` is given for a work tree other than the source directory's"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../vendor/lib/x.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", origin_dropped = "include", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../vendor/lib/x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-tree-whose-remote-is-left-out-for-an-insteadof-is-local"
+why = "30.2: as for an include, for an `insteadOf` that is a prefix of the url"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../vendor/lib/x.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", origin_dropped = "insteadOf", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../vendor/lib/x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-path-that-cannot-be-spelled-is-local"
+why = "30.2: a file whose path below its root cannot be spelled is `local`, its path as held, and its repository, which no hop names, is not written (31)"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../vendor/lib/x.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../vendor/lib/x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-file-in-no-tree-is-local"
+why = "30.3: a file in no work tree is `local` where the source directory's root has a `repo`: a reader would compose `srcdir`"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../plain/p.c" },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../../plain/p.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-file-in-no-tree-keeps-srcdir-where-srcdir-names-no-repository"
+why = "30.3: where the source directory's root has no `repo` a reader composes nothing from it, so the hop is unchanged and no `local` root is written"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../plain/p.c" },
+]
+[case.expect]
+hops = [
+  { root = "srcdir", path = "../../plain/p.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
+findings = []
+
+[[case]]
+name = "a-named-tree-beside-a-source-directory-in-no-repository"
+why = "31: the entry gains `repositories`, in its place (rules 4 to 7), where the source directory has none; `srcdir` stays `{}`"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "index.rst", found = "source" },
+  { root = "srcdir", path = "../lib/x.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "srcdir", path = "index.rst" },
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {}}}'''
+findings = []
+
+[[case]]
+name = "two-trees-one-name-two-commits"
+why = "31: one name for two work trees at two commits is ambiguous: no hop is written with it, no repository, one finding"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../a/x.c" },
+  { root = "local", path = "../b/x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-lib"]]
+
+[[case]]
+name = "two-trees-one-name-two-commits-beside-another-name"
+why = "31: only the ambiguous name is left out; another tree keeps its own"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../t/t.c", found = { tree = "tools", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "https://gitlab.example.com/example-group/example-tools.git", shallow = false, path = "t.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../a/x.c" },
+  { root = "git:gitlab.example.com/example-group/example-tools", path = "t.c" },
+  { root = "local", path = "../b/x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "gitlab.example.com/example-group/example-tools": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "gitlab.example.com", "path": "example-group/example-tools"}, "shallow": false}}}, "roots": {"git:gitlab.example.com/example-group/example-tools": {"repo": "gitlab.example.com/example-group/example-tools", "repo_path": "."}, "local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-lib"]]
+
+[[case]]
+name = "two-ambiguous-names-are-two-findings"
+why = "31: one finding per ambiguous name, however many hops and trees it has"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/y.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "y.c" } },
+  { root = "srcdir", path = "../t/t.c", found = { tree = "t", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "https://gitlab.example.com/example-group/example-tools.git", shallow = false, path = "t.c" } },
+  { root = "srcdir", path = "../u/t.c", found = { tree = "u", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "https://gitlab.example.com/example-group/example-tools.git", shallow = false, path = "t.c" } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../a/x.c" },
+  { root = "local", path = "../b/x.c" },
+  { root = "local", path = "../b/y.c" },
+  { root = "local", path = "../t/t.c" },
+  { root = "local", path = "../u/t.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-lib"], ["json_origin_root_ambiguous", "git:gitlab.example.com/example-group/example-tools"]]
+
+[[case]]
+name = "two-ambiguous-trees-where-srcdir-names-no-repository"
+why = "30.3 and 31: an ambiguous name's hops keep `srcdir` where that root has no `repo`; the finding is given all the same"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "srcdir", path = "../a/x.c" },
+  { root = "srcdir", path = "../b/x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "roots": {"srcdir": {}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-lib"]]
+
+[[case]]
+name = "two-trees-one-name-one-commit"
+why = "31: two work trees of one name at one commit share the root and the repository; what they agree on is written"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/y.c", found = { tree = "b", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "y.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+  { root = "git:github.com/example-org/example-lib", path = "y.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "two-trees-one-commit-two-branches"
+why = "31: `branch` is written only where every tree of the name has it and all are equal"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/y.c", found = { tree = "b", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "feat", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "y.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+  { root = "git:github.com/example-org/example-lib", path = "y.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "two-trees-one-commit-main-and-detached"
+why = "31: a detached tree has no branch, so not every tree has it: none is written"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/y.c", found = { tree = "b", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "y.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+  { root = "git:github.com/example-org/example-lib", path = "y.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "two-trees-one-commit-detached-and-main"
+why = "31: the same, the detached tree first"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/y.c", found = { tree = "b", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "y.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+  { root = "git:github.com/example-org/example-lib", path = "y.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "two-trees-one-commit-one-shallow"
+why = "31: `shallow` is written only where every tree of the name has it and all are equal"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = true, path = "x.c" } },
+  { root = "srcdir", path = "../b/y.c", found = { tree = "b", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "y.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+  { root = "git:github.com/example-org/example-lib", path = "y.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "two-trees-one-commit-one-with-no-shallow"
+why = "31: a tree that states no `shallow` does not agree with one that does: it is not written"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/y.c", found = { tree = "b", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", path = "y.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+  { root = "git:github.com/example-org/example-lib", path = "y.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "two-shallow-trees-one-commit"
+why = "31: two shallow trees agree, so `shallow` is written"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = true, path = "x.c" } },
+  { root = "srcdir", path = "../b/y.c", found = { tree = "b", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = true, path = "y.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+  { root = "git:github.com/example-org/example-lib", path = "y.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": true}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "three-trees-one-commit-the-odd-branch-last"
+why = "31: `branch` is written only where EVERY tree of the name has it and all are equal: two of three agree and the third, last, does not"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/a.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "a.c" } },
+  { root = "srcdir", path = "../b/b.c", found = { tree = "b", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "b.c" } },
+  { root = "srcdir", path = "../c/c.c", found = { tree = "c", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "feat", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "c.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "a.c" },
+  { root = "git:github.com/example-org/example-lib", path = "b.c" },
+  { root = "git:github.com/example-org/example-lib", path = "c.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-tree-whose-file-is-not-spelled-counts-for-the-branch"
+why = "31: the trees of a name are those a hop's file is in, spelled or not, for `branch` too"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/y.c", found = { tree = "b", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "feat", origin_url = "git@github.com:example-org/example-lib.git", shallow = false } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+  { root = "local", path = "../b/y.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-second-checkout-of-the-source-repository-at-another-commit"
+why = "31: the name of the source directory's own repository stands for that repository's commit too, so a second checkout of it at another commit is ambiguous, whatever other names the file has"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "index.rst", found = "source" },
+  { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false, path = "s.c" } },
+  { root = "srcdir", path = "../lib/x.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "srcdir", path = "index.rst" },
+  { root = "local", path = "../../fw2/s.c" },
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-firmware"]]
+
+[[case]]
+name = "a-second-checkout-of-the-source-repository-at-its-commit"
+why = "31: at the source directory's own commit a second checkout of its repository is that repository: its root, on the block the entry has, no finding"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81", branch = "main", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false, path = "s.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-firmware", path = "s.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-firmware": {"repo": "github.com/example-org/example-firmware", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-second-checkout-of-the-source-repository-on-another-branch-and-shallow"
+why = "31: the block is the source directory's own, never merged with a second checkout's: its `branch`, `shallow` and told `dirty` stay; a file of the source directory's work tree stays `srcdir` beside it"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "dirty": true, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "index.rst", found = "source" },
+  { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81", branch = "feat", origin_url = "https://github.com/example-org/example-firmware.git", shallow = true, path = "s.c" } },
+]
+[case.expect]
+hops = [
+  { root = "srcdir", path = "index.rst" },
+  { root = "git:github.com/example-org/example-firmware", path = "s.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "dirty": true, "shallow": false}}}, "roots": {"git:github.com/example-org/example-firmware": {"repo": "github.com/example-org/example-firmware", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-second-checkout-of-the-source-repository-at-its-commit-not-spelled"
+why = "30.2 and 31: a file that cannot be spelled is `local`, with no finding where the commits agree"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81", branch = "main", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../../fw2/s.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-second-checkout-of-the-source-repository-at-another-commit-not-spelled"
+why = "31: the source directory's commit counts whether or not a file of the name can be spelled: `local`, with the finding"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../../fw2/s.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-firmware"]]
+
+[[case]]
+name = "a-second-checkout-of-the-source-repository-at-its-commit-beside-an-ambiguous-name"
+why = "31: each name is judged by its own commits: another repository's two commits leave the source directory's name as it is"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81", branch = "main", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false, path = "s.c" } },
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-firmware", path = "s.c" },
+  { root = "local", path = "../a/x.c" },
+  { root = "local", path = "../b/x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-firmware": {"repo": "github.com/example-org/example-firmware", "repo_path": "."}, "local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-lib"]]
+
+[[case]]
+name = "two-further-checkouts-of-the-source-repository-one-at-another-commit"
+why = "31: the source directory's commit and those of every work tree of the name are not all one: neither gets the name, the one at the source directory's commit included"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81", branch = "main", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false, path = "s.c" } },
+  { root = "srcdir", path = "../../fw3/t.c", found = { tree = "fw3", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false, path = "t.c" } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../../fw2/s.c" },
+  { root = "local", path = "../../fw3/t.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-firmware"]]
+
+[[case]]
+name = "two-further-checkouts-of-the-source-repository-at-its-commit"
+why = "31: every commit of the name is the source directory's: both get it, and the block stays the source directory's, whatever branches the two are on"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81", branch = "feat", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false, path = "s.c" } },
+  { root = "srcdir", path = "../../fw3/t.c", found = { tree = "fw3", commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81", branch = "next", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false, path = "t.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-firmware", path = "s.c" },
+  { root = "git:github.com/example-org/example-firmware", path = "t.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-firmware": {"repo": "github.com/example-org/example-firmware", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "two-further-checkouts-of-the-source-repository-at-one-other-commit"
+why = "31: the source directory's commit counts beside theirs, though the two agree with each other"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false, path = "s.c" } },
+  { root = "srcdir", path = "../../fw3/t.c", found = { tree = "fw3", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false, path = "t.c" } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../../fw2/s.c" },
+  { root = "local", path = "../../fw3/t.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-firmware"]]
+
+[[case]]
+name = "a-told-commit-that-equals-a-second-checkout-s"
+why = "17 and 31: the source directory's commit is the one its entry holds, told here with the remote and nothing else: a checkout at it gets the name, and gives the block nothing (no `branch`, no `shallow`) and `srcdir` no `repo_path`"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "remote": {"host": "github.com", "path": "example-org/example-firmware"}}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81", branch = "main", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false, path = "s.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-firmware", path = "s.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "remote": {"host": "github.com", "path": "example-org/example-firmware"}}}}, "roots": {"git:github.com/example-org/example-firmware": {"repo": "github.com/example-org/example-firmware", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware"}}}'''
+findings = []
+
+[[case]]
+name = "a-told-commit-that-is-not-a-second-checkout-s"
+why = "17 and 31: the same with a checkout at another commit than the told one: ambiguous"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "remote": {"host": "github.com", "path": "example-org/example-firmware"}}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false, path = "s.c" } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../../fw2/s.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "remote": {"host": "github.com", "path": "example-org/example-firmware"}}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-firmware"]]
+
+[[case]]
+name = "a-source-repository-with-no-remote-and-a-tree-at-its-commit"
+why = "5 and 31: a source directory's repository with no remote has the key `srcdir`, which is no work tree's name: a tree at the same commit is another repository, with a block of its own"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "2f9e42e713d962a64610f7baa8e438d7edc55c81", branch = "feat", origin_url = "https://github.com/example-org/example-firmware.git", shallow = false, path = "s.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-firmware", path = "s.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "feat", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"git:github.com/example-org/example-firmware": {"repo": "github.com/example-org/example-firmware", "repo_path": "."}, "srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "three-trees-of-one-name-the-odd-one-first"
+why = "31: two of three trees of one name agree and the third, first, does not: ambiguous, whatever the order"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/a.c", found = { tree = "a", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "a.c" } },
+  { root = "srcdir", path = "../b/b.c", found = { tree = "b", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "b.c" } },
+  { root = "srcdir", path = "../c/c.c", found = { tree = "c", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "c.c" } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../a/a.c" },
+  { root = "local", path = "../b/b.c" },
+  { root = "local", path = "../c/c.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-lib"]]
+
+[[case]]
+name = "three-trees-of-one-name-the-odd-one-in-the-middle"
+why = "31: two of three trees of one name agree and the third, in the middle, does not: ambiguous, whatever the order"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/a.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "a.c" } },
+  { root = "srcdir", path = "../b/b.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "b.c" } },
+  { root = "srcdir", path = "../c/c.c", found = { tree = "c", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "c.c" } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../a/a.c" },
+  { root = "local", path = "../b/b.c" },
+  { root = "local", path = "../c/c.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-lib"]]
+
+[[case]]
+name = "three-trees-of-one-name-the-odd-one-last"
+why = "31: two of three trees of one name agree and the third, last, does not: ambiguous, whatever the order"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/a.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "a.c" } },
+  { root = "srcdir", path = "../b/b.c", found = { tree = "b", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "b.c" } },
+  { root = "srcdir", path = "../c/c.c", found = { tree = "c", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "c.c" } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../a/a.c" },
+  { root = "local", path = "../b/b.c" },
+  { root = "local", path = "../c/c.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-lib"]]
+
+[[case]]
+name = "a-told-remote-that-equals-another-tree-s"
+why = "17 and 31: the source directory's key is the one its entry has, told here (`remote`): another work tree of that name at another commit is ambiguous, and every key of its block stays, a told one (`dirty`) too"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-lib": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "dirty": true, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-lib", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../vendor/lib/x.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../vendor/lib/x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-lib": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "dirty": true, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-lib", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-lib"]]
+
+[[case]]
+name = "a-writer-that-reads-no-work-tree-writes-no-other-root"
+why = "28: without a valid told `git = true` every hop and the entry are written by rules 1 to 26, whatever a tree would say"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = false
+hops = [
+  { root = "srcdir", path = "../vendor/lib/x.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../../plain/p.c" },
+]
+[case.expect]
+hops = [
+  { root = "srcdir", path = "../vendor/lib/x.c" },
+  { root = "srcdir", path = "../../plain/p.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "an-unnamed-project-writes-no-other-root"
+why = "28: a writer that writes no own entry (14) writes its hops as held, a hop in a tree whose name is not ambiguous included: a root would name an entry the file does not have; no finding"
+layer = "root"
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../../plain/p.c" },
+  { root = "srcdir", path = "../t/t.c", found = { tree = "tools", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "https://gitlab.example.com/example-group/example-tools.git", shallow = false, path = "t.c" } },
+]
+[case.expect]
+hops = [
+  { root = "srcdir", path = "../a/x.c" },
+  { root = "srcdir", path = "../b/x.c" },
+  { root = "srcdir", path = "../../plain/p.c" },
+  { root = "srcdir", path = "../t/t.c" },
+]
+findings = []
+
+[[case]]
+name = "an-upstream-hop-is-written-as-held"
+why = "28: a hop that states an `origin` is another build's: its root and path are written as held, and its file counts for nothing"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { origin = "up", root = "srcdir", path = "../lib/x.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { origin = "up", root = "git:h.example.org/g/a", path = "x.c", found = { tree = "lib2", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "srcdir", path = "../lib/x.c" },
+  { root = "git:h.example.org/g/a", path = "x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-hop-with-no-path-is-written-as-held"
+why = "28: a hop with no `path` (a URL, a generated need) names no file"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  {},
+  { root = "srcdir" },
+]
+[case.expect]
+hops = [
+  {},
+  { root = "srcdir" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-hop-with-a-path-and-no-root-is-written-as-held"
+why = "28: a hop with a `path` and no `root` (a test report's code hop) is relative to a root this build does not know; its file's work tree counts for no name (31)"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { path = "src/t.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "src/t.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { path = "src/t.c" },
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-hop-with-another-root-is-written-as-held"
+why = "28: only a hop with the root `srcdir` is given another, and only its file's work tree counts for a name (31)"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "elsewhere", path = "src/t.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "src/t.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "elsewhere", path = "src/t.c" },
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-source-repository-with-no-remote-beside-a-named-tree"
+why = "5 and 31: the source directory's repository, keyed `srcdir`, and another tree's, keyed by its remote, in code point order"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "index.rst", found = "source" },
+  { root = "srcdir", path = "../vendor/lib/x.c", found = { tree = "lib", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "srcdir", path = "index.rst" },
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}, "srcdir": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "srcdir", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "two-commits-the-second-tree-s-file-not-spelled"
+why = "31: a work tree counts for its name whether or not its file's path can be spelled: ambiguous"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../a/x.c" },
+  { root = "local", path = "../b/x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-lib"]]
+
+[[case]]
+name = "two-commits-neither-tree-s-file-spelled"
+why = "31: a name is ambiguous, and reported, though no file of its trees can be spelled"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false } },
+]
+[case.expect]
+hops = [
+  { root = "local", path = "../a/x.c" },
+  { root = "local", path = "../b/x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = [["json_origin_root_ambiguous", "git:github.com/example-org/example-lib"]]
+
+[[case]]
+name = "two-files-of-one-tree-one-not-spelled"
+why = "30.2: only the file that cannot be spelled is `local`; the other keeps the root"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../a/y.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+  { root = "local", path = "../a/y.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "two-names-that-differ-in-case-only"
+why = "27 and 31: names are compared as written (rule 6 keeps a path's case): two names, two roots, no finding"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "https://github.com/example-org/Example-Lib.git", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+  { root = "git:github.com/example-org/Example-Lib", path = "x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/Example-Lib": {"git": {"commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "branch": "main", "remote": {"host": "github.com", "path": "example-org/Example-Lib"}, "shallow": false}}, "github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/Example-Lib": {"repo": "github.com/example-org/Example-Lib", "repo_path": "."}, "git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "a-name-that-differs-from-the-source-repository-s-in-case-only"
+why = "27 and 31: the same against the source directory's own key"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../../fw2/s.c", found = { tree = "fw2", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "https://GitHub.com/example-org/Example-Firmware", shallow = false, path = "s.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/Example-Firmware", path = "s.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/Example-Firmware": {"git": {"commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "branch": "main", "remote": {"host": "github.com", "path": "example-org/Example-Firmware"}, "shallow": false}}, "github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"git:github.com/example-org/Example-Firmware": {"repo": "github.com/example-org/Example-Firmware", "repo_path": "."}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "one-name-the-second-tree-with-no-commit"
+why = "31: a work tree that gives no repository (no commit) does not count for a name, though a remote is found in it: the first keeps the root, no finding"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", origin_url = "git@github.com:example-org/example-lib.git", path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+  { root = "local", path = "../b/x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "one-name-two-commits-the-second-s-remote-left-out"
+why = "31: a work tree whose remote rule 16.9 leaves out does not count for the name its url would give: the first keeps the root, no finding"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = [
+  { root = "srcdir", path = "../a/x.c", found = { tree = "a", commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", shallow = false, path = "x.c" } },
+  { root = "srcdir", path = "../b/x.c", found = { tree = "b", commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", branch = "main", origin_url = "git@github.com:example-org/example-lib.git", origin_dropped = "include", shallow = false, path = "x.c" } },
+]
+[case.expect]
+hops = [
+  { root = "git:github.com/example-org/example-lib", path = "x.c" },
+  { root = "local", path = "../b/x.c" },
+]
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}, "github.com/example-org/example-lib": {"git": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-lib"}, "shallow": false}}}, "roots": {"git:github.com/example-org/example-lib": {"repo": "github.com/example-org/example-lib", "repo_path": "."}, "local": {}, "srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []
+
+[[case]]
+name = "no-hop-writes-the-entry-as-it-was"
+why = "31: no root or repository is written that no hop names, `local` included"
+layer = "root"
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+reads = true
+hops = []
+[case.expect]
+hops = []
+entry = '''{"project": {"name": "fw", "version": "1.0"}, "repositories": {"github.com/example-org/example-firmware": {"git": {"commit": "2f9e42e713d962a64610f7baa8e438d7edc55c81", "branch": "main", "remote": {"host": "github.com", "path": "example-org/example-firmware"}, "shallow": false}}}, "roots": {"srcdir": {"repo": "github.com/example-org/example-firmware", "repo_path": "docs"}}}'''
+findings = []

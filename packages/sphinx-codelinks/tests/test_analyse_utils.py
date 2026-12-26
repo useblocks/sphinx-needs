@@ -11,6 +11,8 @@ from tree_sitter import Node as TreeSitterNode
 from tree_sitter import Parser, Query
 
 from sphinx_codelinks.analyse import utils
+from sphinx_codelinks.analyse.analyse import SourceAnalyse
+from sphinx_codelinks.config import SourceAnalyseConfig
 from sphinx_codelinks.source_discover.config import COMMENT_FILETYPE, CommentType
 
 
@@ -559,23 +561,49 @@ def _attached_to(
 
 
 #: The conditionals a marker can stand directly above, each the body of a namespace or a
-#: class with the marker as its first line
-CONDITIONAL_ARMS = {
+#: class with the marker as its first line: those that wrap one declaration, which the
+#: marker documents ...
+WRAPPING_ARMS = {
     "one-arm": "#if FEATURE_B\nvoid active() {}\n#endif\n",
     "ifdef": "#ifdef FEATURE_B\nvoid active() {}\n#endif\n",
     "ifndef": "#ifndef FEATURE_B\nvoid active() {}\n#endif\n",
-    "else-different-functions": (
-        "#if FEATURE_B\nvoid active() {}\n#else\nvoid fallback() {}\n#endif\n"
-    ),
     "else-same-function": (
         "#if FEATURE_B\nvoid active() { fast(); }\n"
         "#else\nvoid active() { slow(); }\n#endif\n"
+    ),
+    "declaration-only": "#if FEATURE_B\nvoid declared();\n#endif\n",
+    "short-macro-after-the-parameters": (
+        "#if FEATURE_B\nvoid declared(int a) EXPORT;\n#endif\n"
+    ),
+    "long-macro-after-the-parameters": (
+        "#if FEATURE_B\nvoid declared(int a, char b)\n    PRIVILEGED_FUNCTION;\n#endif\n"
+    ),
+}
+
+#: ... and those that do not, above which a marker is on nothing
+CONDITIONAL_ARMS = {
+    "two-functions": "#if FEATURE_B\nvoid active() {}\nvoid idle() {}\n#endif\n",
+    "else-different-functions": (
+        "#if FEATURE_B\nvoid active() {}\n#else\nvoid fallback() {}\n#endif\n"
     ),
     "elif": (
         "#if FEATURE_A\nvoid a() {}\n#elif FEATURE_B\nvoid b() {}\n"
         "#else\nvoid c() {}\n#endif\n"
     ),
-    "declaration-only": "#if FEATURE_B\nvoid declared();\n#endif\n",
+    "else-without-a-name": (
+        "#if FEATURE_B\nvoid active() {}\n#else\nFALLBACK(active);\n#endif\n"
+    ),
+    "else-with-a-word-too-many": (
+        "#if FEATURE_B\nvoid active() {}\n#else OTHER\nvoid fallback();\n#endif\n"
+    ),
+    "cplusplus": "#ifdef __cplusplus\nvoid active() {}\n#endif\n",
+    "macro-of-another-prototype-too": (
+        "#if FEATURE_B\nvoid a(int a, char b) PRIVILEGED_FUNCTION;\n"
+        "void b(int a, char b) PRIVILEGED_FUNCTION;\n#endif\n"
+    ),
+    "macro-with-arguments": (
+        "#if FEATURE_B\nvoid a(int a, char b)\nREGISTER_IT_WITH_THIS(1);\n#endif\n"
+    ),
 }
 
 #: The marker as the last line of an arm, directly above the next directive of the
@@ -612,13 +640,24 @@ CONTAINERS = {
             for name, arms in CONDITIONAL_ARMS.items()
         ),
         *(pytest.param(body, id=name) for name, body in ARM_ENDINGS.items()),
-        pytest.param("/// marker\n" + CONDITIONAL_ARMS["one-arm"], id="doc-comment"),
         pytest.param(
-            "// marker\n// and its second line\n" + CONDITIONAL_ARMS["one-arm"],
+            "/// marker\n" + CONDITIONAL_ARMS["two-functions"], id="doc-comment"
+        ),
+        pytest.param(
+            "// marker\n// and its second line\n" + CONDITIONAL_ARMS["two-functions"],
             id="comment-run",
         ),
         pytest.param(
-            "/* marker\n */\n" + CONDITIONAL_ARMS["one-arm"], id="block-comment"
+            "/* marker\n */\n" + CONDITIONAL_ARMS["two-functions"], id="block-comment"
+        ),
+        *(
+            pytest.param(f"{opening} marker{end}\n" + WRAPPING_ARMS["one-arm"], id=name)
+            for name, opening, end in (
+                ("member-comment", "///<", ""),
+                ("member-comment-bang", "//!<", ""),
+                ("member-comment-block", "/**<", " */"),
+                ("member-comment-block-bang", "/*!<", " */"),
+            )
         ),
     ],
 )
@@ -629,29 +668,155 @@ def test_marker_directly_above_a_conditional_is_on_nothing(
     class body, is attached to nothing, as clang attaches it: it would otherwise trace
     every unit of the container, whichever arm is compiled. ``#elif``, ``#else`` and
     ``#endif`` count as the opening directives do, and other comments may stand between
-    when no blank line does."""
+    when no blank line does. The exception is a conditional that wraps one declaration
+    (the next test), which a member comment (``///<``) never documents."""
     head, tail = CONTAINERS[container]
 
     assert _attached_to(head + body + tail, *init_cpp_tree_sitter) is ABOVE_CONDITIONAL
+
+
+#: What makes the grammar leave a stray directive below the marker as a bare token: an
+#: error node around both, and the text before and after it
+IN_AN_ERROR = {
+    "file-level": ("}\n", ""),
+    "class": ("class Widget {\n[[x]]\n", "};\n"),
+    "struct": ("struct Widget {\n[[x]]\n", "};\n"),
+}
+
+
+@pytest.mark.parametrize("place", list(IN_AN_ERROR))
+@pytest.mark.parametrize(
+    "between",
+    [
+        pytest.param("#endif\n", id="endif"),
+        pytest.param("#else\n", id="else"),
+        pytest.param("#endif\n#endif\n", id="two-endifs"),
+        pytest.param("#else\n#endif\n", id="else-and-endif"),
+        pytest.param("// and more\n#endif\n", id="comment-then-endif"),
+        pytest.param("#endif\n// and more\n", id="endif-then-comment"),
+    ],
+)
+def test_marker_above_a_stray_directive_is_not_above_the_next_if(
+    place: str, between: str, init_cpp_tree_sitter: tuple[Parser, Query]
+) -> None:
+    """The exception is read only where the conditional is the very next thing after the
+    marker and the comments joined to it. A stray ``#endif`` or ``#else`` that the
+    grammar leaves as a bare token is that next thing, so the marker is on nothing, and
+    not on the declaration the ``#if`` after it wraps, which it was attached to."""
+    head, tail = IN_AN_ERROR[place]
+    wraps_one = "# if A\nvoid f(int a) {}\n#endif A\n"
+    source = f"{head}// marker\n{between}{wraps_one}{tail}"
+
+    assert _attached_to(source, *init_cpp_tree_sitter) is ABOVE_CONDITIONAL
+
+
+#: Unfinished code whose error node holds the marker and the ``#if`` below it: the text
+#: before the marker
+UNFINISHED = {
+    "file-level": "#ifdef B\n",
+    "class": "class Widget {\n[[x]]\n",
+    "struct": "struct Widget {\n[[x]]\n",
+}
+
+
+@pytest.mark.parametrize("place", list(UNFINISHED))
+@pytest.mark.parametrize(
+    "between",
+    [
+        pytest.param("", id="nothing"),
+        pytest.param("// and more\n", id="comment"),
+    ],
+)
+def test_marker_in_an_error_directly_above_an_if_documents_what_it_wraps(
+    place: str, between: str, init_cpp_tree_sitter: tuple[Parser, Query]
+) -> None:
+    """The control of the test above: an error node around the marker is no reason to
+    refuse. With nothing but a comment between the marker and its ``#if``, the marker is
+    attached to the declaration the ``#if`` wraps."""
+    wraps_one = "# if A\nvoid f(int a) {}\n#endif A\n"
+    source = f"{UNFINISHED[place]}// marker\n{between}{wraps_one}"
+
+    comments = utils.extract_comments(source.encode(), *init_cpp_tree_sitter) or []
+    parent = comments[0].parent
+    assert parent is not None
+    assert parent.type == "ERROR", "the premise: the marker is in an error node"
+    assert _attached_to(source, *init_cpp_tree_sitter) == (
+        "function_definition",
+        "void f(int a) {}",
+        "leading",
+    )
+
+
+@pytest.mark.parametrize(
+    "unfinished",
+    [
+        pytest.param("[[x]]\n", id="attribute"),
+        pytest.param("template <class T>\nint\n", id="template-header"),
+        pytest.param("using\nint\n", id="using"),
+    ],
+)
+def test_marker_in_unfinished_code_above_a_conditional_is_on_nothing(
+    unfinished: str, init_cpp_tree_sitter: tuple[Parser, Query]
+) -> None:
+    """A marker the grammar puts inside unfinished code is no sibling of the ``#if`` on
+    the next line, which follows that code: it does not document what the ``#if``
+    wraps."""
+    source = f"int first;\n{unfinished}// marker\n#if A\nvoid f(int a);\n#endif\n"
+
+    assert _attached_to(source, *init_cpp_tree_sitter) is ABOVE_CONDITIONAL
+
+
+@pytest.mark.parametrize("container", list(CONTAINERS))
+@pytest.mark.parametrize("arms", list(WRAPPING_ARMS))
+@pytest.mark.parametrize(
+    ("comment", "mechanism"),
+    [
+        pytest.param("// marker\n", "leading", id="comment"),
+        pytest.param("/// marker\n", "doc_comment", id="doc-comment"),
+        pytest.param(
+            "// marker\n// and its second line\n", "leading", id="comment-run"
+        ),
+        pytest.param("/* marker\n */\n", "leading", id="block-comment"),
+    ],
+)
+def test_marker_above_a_conditional_that_wraps_one_declaration_documents_it(
+    container: str,
+    arms: str,
+    comment: str,
+    mechanism: str,
+    init_cpp_tree_sitter: tuple[Parser, Query],
+) -> None:
+    """Directly above an ``#if``, ``#ifdef`` or ``#ifndef`` whose first arm holds one
+    declaration, and whose other arms declare nothing else, a marker is attached to that
+    declaration as if the directive line were not there."""
+    head, tail = CONTAINERS[container]
+    source = head + comment + WRAPPING_ARMS[arms] + tail
+
+    attached = _attached_to(source, *init_cpp_tree_sitter)
+    assert isinstance(attached, tuple)
+    kind, first_line, how = attached
+    assert kind in ("function_definition", "declaration", "field_declaration")
+    assert first_line == WRAPPING_ARMS[arms].splitlines()[1]
+    assert how == mechanism
 
 
 @pytest.mark.parametrize(
     "source",
     [
         pytest.param(
-            "struct S {\n// marker\n" + CONDITIONAL_ARMS["one-arm"] + "};\n",
+            "struct S {\n// marker\n" + CONDITIONAL_ARMS["two-functions"] + "};\n",
             id="struct",
         ),
         pytest.param(
-            "union U {\n// marker\n#if FEATURE_B\nint a;\n#endif\nfloat b;\n};\n",
+            "union U {\n// marker\n#if FEATURE_B\nint a;\nint c;\n#endif\nfloat b;\n};\n",
             id="union",
         ),
         pytest.param(
-            "enum E {\n// marker\n#if FEATURE_B\nA,\n#endif\nB,\n};\n", id="enum"
+            "enum E {\n// marker\n#if FEATURE_B\nA,\nC,\n#endif\nB,\n};\n", id="enum"
         ),
         pytest.param(
             'namespace lib {\nextern "C" {\n// marker\n'
-            + CONDITIONAL_ARMS["declaration-only"]
+            + CONDITIONAL_ARMS["two-functions"]
             + "}\n}\n",
             id="extern-c-block-in-a-namespace",
         ),
@@ -671,17 +836,17 @@ def test_marker_directly_above_a_conditional_is_on_nothing_in_any_body(
     ("source", "expected"),
     [
         pytest.param(
-            "// marker\n" + CONDITIONAL_ARMS["one-arm"],
+            "// marker\n" + CONDITIONAL_ARMS["two-functions"],
             ABOVE_CONDITIONAL,
             id="file-level-first",
         ),
         pytest.param(
-            "void first() {}\n// marker\n" + CONDITIONAL_ARMS["one-arm"],
+            "void first() {}\n// marker\n" + CONDITIONAL_ARMS["two-functions"],
             ABOVE_CONDITIONAL,
             id="file-level-after-an-item",
         ),
         pytest.param(
-            "// marker\n\n" + CONDITIONAL_ARMS["one-arm"], None, id="file-header"
+            "// marker\n\n" + WRAPPING_ARMS["one-arm"], None, id="file-header"
         ),
         pytest.param("void first() {}\n// marker\n", None, id="file-level-at-the-end"),
         pytest.param(
@@ -697,24 +862,24 @@ def test_marker_directly_above_a_conditional_is_on_nothing_in_any_body(
         ),
         pytest.param(
             "namespace lib {\nvoid first() {} // marker\n"
-            + CONDITIONAL_ARMS["one-arm"]
+            + WRAPPING_ARMS["one-arm"]
             + "}\n",
             ("function_definition", "void first() {}", "trailing"),
             id="trailing",
         ),
         pytest.param(
-            "namespace lib {\n// marker\n\n" + CONDITIONAL_ARMS["one-arm"] + "}\n",
+            "namespace lib {\n// marker\n\n" + WRAPPING_ARMS["one-arm"] + "}\n",
             ("namespace_definition", "namespace lib {", "enclosing"),
             id="blank-line-namespace",
         ),
         pytest.param(
-            "class Widget {\n// marker\n\n" + CONDITIONAL_ARMS["one-arm"] + "};\n",
+            "class Widget {\n// marker\n\n" + WRAPPING_ARMS["one-arm"] + "};\n",
             ("class_specifier", "class Widget {", "enclosing"),
             id="blank-line-class",
         ),
         pytest.param(
             "namespace lib {\n// marker\n// and its second line\n\n"
-            + CONDITIONAL_ARMS["one-arm"]
+            + WRAPPING_ARMS["one-arm"]
             + "}\n",
             ("namespace_definition", "namespace lib {", "enclosing"),
             id="blank-line-after-a-comment-run",
@@ -726,7 +891,7 @@ def test_marker_directly_above_a_conditional_is_on_nothing_in_any_body(
         ),
         pytest.param(
             "namespace lib {\n// marker\n#define FAST 1\nvoid active() {}\n}\n",
-            ("namespace_definition", "namespace lib {", "enclosing"),
+            ("preproc_def", "#define FAST 1", "leading"),
             id="above-define",
         ),
         pytest.param(
@@ -746,7 +911,7 @@ def test_marker_directly_above_a_conditional_is_on_nothing_in_any_body(
         ),
         pytest.param(
             "void outer() {\nstruct L {\n// marker\n"
-            + CONDITIONAL_ARMS["one-arm"]
+            + WRAPPING_ARMS["one-arm"]
             + "};\n}\n",
             ("struct_specifier", "struct L {", "enclosing"),
             id="class-local-to-a-function",
@@ -784,9 +949,9 @@ def test_marker_near_a_conditional_keeps_its_attachment(
     has: at file level it is on nothing anyway, by rule 7 when directly above the
     conditional and by another rule (a file header, nothing after it) otherwise; in a function's body it is the
     function's; a trailing marker is its row's entity's; a blank line between makes it
-    a comment on the namespace or class as a whole; any other directive (``#define``,
-    ``#include``, ``#pragma``) breaks the attachment to the next entity as any code
-    does; and inside the arm, the marker leads the definition, which is the remedy.
+    a comment on the namespace or class as a whole; any other directive (``#include``,
+    ``#pragma``) breaks the attachment to the next entity as any code does, and a
+    ``#define`` is a data entity itself, which the marker documents; and inside the arm, the marker leads the definition, which is the remedy.
 
     A lambda's body and a class defined in a function are a function's body too. And
     the directive is read as the grammar reads it: a digraph (``%:if``) is no
@@ -2507,6 +2672,50 @@ def test_locate_git_root_worktree(git_worktree: tuple[Path, str, str]) -> None:
     assert utils.locate_git_root(worktree_path / "src") == worktree_path
 
 
+def _git(cwd: Path, *args: str) -> str:
+    """Run git in ``cwd`` with an identity, and file-protocol submodules allowed."""
+    command = [get_git_path(), "-c", "user.name=t", "-c", "user.email=t@t"]
+    command += ["-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always"]
+    result = subprocess.run(
+        [*command, *args], cwd=cwd, check=True, capture_output=True, text=True
+    )
+    return result.stdout.strip()
+
+
+@pytest.mark.parametrize(
+    "shape", ["nested_repository", "submodule", "worktree_inside_the_checkout"]
+)
+def test_find_git_root_of_a_nested_work_tree_root(tmp_path: Path, shape: str) -> None:
+    """A ``src_dir`` that is the root of a work tree inside another repository's work
+    tree has that work tree as its git root: the nearest one wins (#2706).
+
+    The walk used to test the start directory LAST, after all its parents, so the
+    outer repository won: its commit and an outer-relative path went into every
+    remote link of a submodule traced at its root. A ``src_dir`` below the nested root
+    already got the nearest root, and still does.
+    """
+    remote_url = "https://github.com/test-user/test-repo.git"
+    outer = init_git_repo(tmp_path / "outer", remote_url)
+    if shape == "nested_repository":
+        nested = init_git_repo(outer / "nested", remote_url)
+    elif shape == "submodule":
+        library = init_git_repo(tmp_path / "library", remote_url)
+        _git(outer, "submodule", "add", "-q", str(library), "ext")
+        nested = outer / "ext"
+        assert (nested / ".git").is_file(), "a submodule's .git is a gitfile"
+    else:
+        nested = outer / ".worktrees" / "feat"
+        _git(outer, "worktree", "add", "-q", "-b", "feat", str(nested))
+    # its own commit: the outer one (same tree, same second) can have the same hash
+    _git(nested, "commit", "-q", "--allow-empty", "-m", "the nested work tree's")
+    assert get_current_commit_hash(nested) != get_current_commit_hash(outer)
+
+    assert utils.find_git_root(nested) == nested
+    assert utils.locate_git_root(nested) == nested
+    assert utils.find_git_root(nested / "src") == nested
+    assert utils.get_current_rev(nested) == get_current_commit_hash(nested)
+
+
 def test_get_remote_url_worktree(git_worktree: tuple[Path, str, str]) -> None:
     worktree_path, remote_url, _ = git_worktree
     assert utils.get_remote_url(worktree_path) == remote_url
@@ -3408,3 +3617,182 @@ def test_a_powershell_pipeline_is_its_first_entity(
     pipeline's entity when it is another command."""
     parser, query = init_powershell_tree_sitter
     assert _powershell_attached(source, parser, query) == expected
+
+
+def _branch(repo_path: Path) -> str:
+    """The branch ``HEAD`` names (``main`` or ``master``, as git was set up)."""
+    return _git(repo_path, "symbolic-ref", "--short", "HEAD")
+
+
+def _analyse_git(src_dir: Path, monkeypatch: pytest.MonkeyPatch) -> tuple:
+    """What a project's analysis reads from its repository, and what it warned."""
+    warnings = _Warnings()
+    monkeypatch.setattr(utils, "logger", warnings)
+    analyse = SourceAnalyse(
+        SourceAnalyseConfig(src_files=[], src_dir=src_dir), name="p"
+    )
+    return (
+        analyse.git_root,
+        analyse.git_remote_url,
+        analyse.git_commit_rev,
+        warnings.seen,
+    )
+
+
+def _cannot_be_read(path: Path, subtype: str, seen: list[tuple[str, str]]) -> None:
+    """``seen`` is the one warning for ``path``, which cannot be read (#2708)."""
+    assert len(seen) == 1, seen
+    message, found = seen[0]
+    assert found == subtype
+    assert message.startswith(f"project 'p': {path} cannot be read ("), message
+    assert message.endswith("); no remote links are written for it"), message
+
+
+def _repository_shapes(tmp_path: Path, shape: str) -> tuple[Path, Path, Path, str]:
+    """A repository (or a branch worktree of one) and its git file of ``shape``:
+    ``(work tree, the file, the main repository, the warning's subtype)``."""
+    main = init_git_repo(
+        tmp_path / "main", "https://github.com/test-user/test-repo.git"
+    )
+    git_dir = main / ".git"
+    if shape == "head":
+        return main, git_dir / "HEAD", main, "git_head"
+    if shape == "loose_ref":
+        return main, git_dir / "refs" / "heads" / _branch(main), main, "git_ref"
+    if shape == "packed_refs":
+        _git(main, "pack-refs", "--all")
+        assert not list((git_dir / "refs" / "heads").iterdir())
+        return main, git_dir / "packed-refs", main, "git_ref"
+    worktree = tmp_path / "worktree"
+    _git(main, "worktree", "add", "-q", "-b", "a-worktree-branch", str(worktree))
+    return worktree, git_dir / "worktrees" / "worktree" / "commondir", main, "git_head"
+
+
+@pytest.mark.parametrize("shape", ["head", "loose_ref", "packed_refs", "commondir"])
+def test_a_git_file_that_cannot_be_read_is_warned_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shape: str
+) -> None:
+    """A git file that is there and cannot be read -- ``HEAD``, a loose ref,
+    ``packed-refs``, a worktree's ``commondir`` -- is one warning naming it and the
+    error, and no commit, so no remote links, instead of an exception that stopped the
+    build (#2708).
+
+    A directory stands in for every unreadable file (one this user may not read, too):
+    the read raises ``OSError`` on every platform and as root, where a mode does not
+    bind. The mode-000 twins below are the same cases for a user they bind.
+    """
+    work_tree, unreadable, _main, subtype = _repository_shapes(tmp_path, shape)
+    unreadable.unlink()
+    unreadable.mkdir()
+
+    root, remote_url, commit, seen = _analyse_git(work_tree / "src", monkeypatch)
+
+    assert (root, remote_url, commit) == (work_tree, None, None)
+    _cannot_be_read(unreadable, subtype, seen)
+
+
+def test_a_git_file_that_cannot_be_read_through_the_read_seam(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every git file is read through one function, so a read that fails as a mode
+    would make it fail (``PermissionError``) is the same one warning, on every
+    platform and as root."""
+    work_tree, head, _main, _subtype = _repository_shapes(tmp_path, "head")
+    real = utils._read_git_text
+
+    def refuse_head(path: Path, errors: str = "surrogateescape") -> str:
+        if path == head:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real(path, errors)
+
+    monkeypatch.setattr(utils, "_read_git_text", refuse_head)
+
+    root, remote_url, commit, seen = _analyse_git(work_tree / "src", monkeypatch)
+
+    assert (root, remote_url, commit) == (work_tree, None, None)
+    _cannot_be_read(head, "git_head", seen)
+    assert "[Errno 13] Permission denied" in seen[0][0]
+
+
+_MODES_BIND = pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs POSIX permissions that bind the running user",
+)
+
+
+@_MODES_BIND
+@pytest.mark.parametrize(
+    ("shape", "locked", "named"),
+    [
+        pytest.param("head", ".git", ".git/HEAD", id="git-directory"),
+        pytest.param("head", ".git/HEAD", ".git/HEAD", id="head"),
+        pytest.param("loose_ref", "<file>", "<file>", id="loose-ref"),
+        pytest.param("loose_ref", ".git/refs/heads", "<file>", id="refs-heads"),
+        pytest.param("packed_refs", "<file>", "<file>", id="packed-refs"),
+        pytest.param("commondir", "<file>", "<file>", id="worktree-commondir"),
+        pytest.param(
+            "commondir",
+            ".git/worktrees/worktree",
+            ".git/worktrees/worktree/HEAD",
+            id="worktree-git-directory",
+        ),
+        pytest.param(
+            "commondir",
+            ".git/worktrees",
+            ".git/worktrees/worktree",
+            id="worktrees-not-searchable",
+        ),
+    ],
+)
+def test_a_git_file_this_user_may_not_read_is_warned_once(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    shape: str,
+    locked: str,
+    named: str,
+) -> None:
+    """The cases of :func:`test_a_git_file_that_cannot_be_read_is_warned_once` made by
+    a mode (000), as the issue found them, and the directories above: each one
+    warning naming the first file that could not be read (#2708). A probe for a
+    file's kind answers ``False`` where ``stat`` fails (``os.path``), the same on every
+    Python: pathlib's re-raise ``EACCES`` below 3.14."""
+    work_tree, file, main, subtype = _repository_shapes(tmp_path, shape)
+    locked_path = file if locked == "<file>" else main / locked
+    named_path = file if named == "<file>" else main / named
+    if named_path.parent.name == "worktree" or named_path.name == "worktree":
+        subtype = "git_head"
+    locked_path.chmod(0)
+    try:
+        root, remote_url, commit, seen = _analyse_git(work_tree / "src", monkeypatch)
+    finally:
+        locked_path.chmod(0o755)
+
+    assert (root, remote_url, commit) == (work_tree, None, None)
+    _cannot_be_read(named_path, subtype, seen)
+    assert "Permission denied" in seen[0][0]
+
+
+@pytest.mark.parametrize("container", ["", "class Widget {\n"], ids=["file", "class"])
+@pytest.mark.parametrize("separator", [" ", "\n"], ids=["same-row", "next-row"])
+@pytest.mark.parametrize("length", [1, 6, 10, 11, 20, 40])
+def test_the_length_of_a_macro_after_the_parameters_changes_nothing(
+    length: int,
+    separator: str,
+    container: str,
+    init_cpp_tree_sitter: tuple[Parser, Query],
+) -> None:
+    """The grammar recovers from a macro after a prototype's parameters in one of two
+    shapes, by the length of its name; the marker above the ``#if`` is on the prototype in
+    both, and above two such macros on nothing in both."""
+    head, tail = container, "};\n" if container else ""
+    prototype = "void declared(int a, char b)" + separator + "M" * length
+
+    def attached(rest: str) -> tuple[str, str, str] | utils.Unattached | None:
+        arms = f"// marker\n#if FEATURE_B\n{prototype}{rest};\n#endif\n"
+        return _attached_to(head + arms + tail, *init_cpp_tree_sitter)
+
+    documented = attached("")
+    assert isinstance(documented, tuple)
+    assert documented[1].startswith("void declared(int a, char b)")
+    assert documented[2] == "leading"
+    assert attached(" N") is ABOVE_CONDITIONAL

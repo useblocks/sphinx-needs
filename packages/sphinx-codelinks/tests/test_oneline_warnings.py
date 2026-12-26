@@ -53,6 +53,8 @@ DOXYGEN = (
     " */\n"
     "void documented(int x) {}\n"
 )
+#: the same lines in a plain ``/* */`` comment, which is no Doxygen comment
+PLAIN = DOXYGEN.replace("/**\n", "/*\n", 1)
 
 
 def _oneline(location: str, message: str) -> str:
@@ -93,16 +95,38 @@ def test_the_warning_is_suppressible(tmp_path: Path, make_app: _MakeApp) -> None
 def test_documentation_tags_on_the_default_style_do_not_warn(
     tmp_path: Path, make_app: _MakeApp
 ) -> None:
-    """On the default style, ``@param`` and ``@return`` lines are not markers, the
-    ``brief`` line, which has the separator, is a need as it always was, and the
-    ``see`` line, five fields where four are allowed, warns at its line."""
-    _project(tmp_path, files={**REFS, "src/x.cpp": DOXYGEN})
+    """On the default style, in a plain ``/* */`` comment, ``@param`` and ``@return``
+    lines are not markers, the ``brief`` line, which has the separator, is a need as it
+    always was, and the ``see`` line, five fields where four are allowed, warns at its
+    line."""
+    _project(tmp_path, files={**REFS, "src/x.cpp": PLAIN})
     app = _build(tmp_path, make_app)
 
     assert build_warnings(app) == [
         _oneline("src/x.cpp:5", "too_many_fields: 5 given fields, maximum is 4")
     ]
     assert _json(app)["needs"]["IMPL_BRIEF"]["title"] == "brief Does a"
+
+
+def test_doxygen_command_lines_on_the_default_style_warn_as_doxygen_tags(
+    tmp_path: Path, make_app: _MakeApp
+) -> None:
+    """The same lines in a ``/**`` comment, a Doxygen comment: the ``param`` and
+    ``return`` lines stay silent, and the ``brief`` and ``see`` lines, which the one-line
+    parser would read, are ``doxygen_tag`` warnings at their lines, through the build's
+    ``codelinks.oneline`` route, and no need."""
+    _project(tmp_path, files={**REFS, "src/x.cpp": DOXYGEN})
+    app = _build(tmp_path, make_app)
+
+    tag = (
+        "doxygen_tag: '@{}' is a Doxygen tag, not a one-line need; use a start "
+        "sequence that Doxygen comments do not contain"
+    )
+    assert build_warnings(app) == [
+        _oneline("src/x.cpp:2", tag.format("brief")),
+        _oneline("src/x.cpp:5", tag.format("see")),
+    ]
+    assert "IMPL_BRIEF" not in _json(app)["needs"]
 
 
 def test_a_config_only_project_reports_none(tmp_path: Path, make_app: _MakeApp) -> None:

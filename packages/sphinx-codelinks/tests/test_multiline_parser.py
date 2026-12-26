@@ -273,6 +273,35 @@ def test_an_emphasis_line_is_not_a_leader() -> None:
     assert _texts(run) == ["*emphasis* first", "*more* second"]
 
 
+@pytest.mark.parametrize(
+    ("after", "stripped"),
+    [
+        pytest.param(" ", True, id="space"),
+        pytest.param("\t", True, id="tab"),
+        pytest.param("\f", False, id="form-feed"),
+        pytest.param("\v", False, id="vertical-tab"),
+        pytest.param("\u00a0", False, id="no-break-space"),
+    ],
+)
+def test_only_a_space_or_a_tab_after_the_star_makes_a_leader(
+    after: str, stripped: bool
+) -> None:
+    """A ``*`` leader is the star then ONE space or ONE tab (or the line's end), and no
+    other whitespace: the run's lines directly, beside the shared cases that pin the same
+    through the whole analysis (``cpp_star_then_form_feed_or_vertical_tab_is_no_leader``
+    among them)."""
+    text = f"/**\n *{after}@need impl: T\n *{after}@endneed\n */"
+
+    (run,) = form_runs([_node(text, 0)])
+
+    if stripped:
+        assert _texts(run) == ["@need impl: T", "@endneed"]
+        assert run.lines[0].col == 3
+    else:
+        assert _texts(run) == [f" *{after}@need impl: T", f" *{after}@endneed"]
+    assert run.leaderless_block is not stripped
+
+
 def test_a_one_row_block_comment_keeps_its_text() -> None:
     (run,) = form_runs([_node("/* @need req: T @endneed */", 0, 2)])
 

@@ -98,6 +98,24 @@ Inside a need's **content**, the :ref:`ndf` role is the way to call a dynamic fu
    The ``[[...]]`` syntax is no longer interpreted in a need's content, where it is now
    plain text as in any other Sphinx document; use the :ref:`ndf` role instead.
 
+.. versionchanged:: 9.5.0
+
+   A ``[[`` with no ``]]`` anywhere after it opens no function: it is text, and the value
+   is kept as written, with one ``needs.unclosed_function`` warning where it is written
+   (``:status: [[copy("id")`` is the text ``[[copy("id")``, where it was applied as if
+   closed), in a need's option, a ``needextend``, a field's ``default`` and
+   ``predicates``, a ``needs.json`` record and the API alike.
+   This holds in a string or array field, and in a link field for an opener at the start of
+   an item (after the start of an item, a link's text is read as a link, as before).
+   A boolean, integer or number value is a function only if it ends with the closer, as
+   before: an unclosed one is refused as a value that does not convert, with no such
+   warning.
+   There is no escape syntax: for literal text, turn the parsing off for the field
+   (``parse_dynamic_functions: False`` in its declaration in :ref:`needs_fields` or :ref:`needs_links`),
+   or add ``"needs.unclosed_function"`` to ``suppress_warnings``.
+   Text that was refused before, such as ``:status: see [[note``, now creates its need with
+   this warning; a ``default`` or ``predicates`` refused before is now set.
+
 .. _dynamic_functions_need_arguments:
 
 An argument can be a field of the need the call is in, written ``need.<field>``:
@@ -628,6 +646,17 @@ Rules for specifying variant definitions
 * For multi-variant definitions, you can mix both rule and variant-named options like this:
   ``[author["test"][0:4] == 'me']:Me, var_a:Variant A, Unknown``
 
+.. versionchanged:: 9.5.0
+
+   A ``<<`` with no ``>>`` anywhere after it opens no variant: it is text, and the value is
+   kept as written, with one ``needs.unclosed_function`` warning where it is written.
+   ``a << b`` is the text ``a << b``, where the ``<<`` ate the text after it; in an array
+   field, and in a link field where the ``<<`` starts an item, a ``,`` after it ends the item.
+   A boolean, integer or number value is refused as before, with no such warning.
+   There is no escape syntax: for literal text, turn the parsing off for the field
+   (no ``parse_variants`` in its declaration in :ref:`needs_fields` or :ref:`needs_links`),
+   or add ``"needs.unclosed_function"`` to ``suppress_warnings``.
+
 To implement variants options, you must configure the following in your ``conf.py`` file:
 
 * :ref:`needs_fields` and/or :ref:`needs_links` with the ``parse_variants`` option set to ``True`` for the specific field.
@@ -766,6 +795,16 @@ Rules for variant data references
   parts are joined with spaces.
   For non-string scalar fields, the reference must make up the entire value, so
   that the resolved value keeps its native type (e.g. an integer).
+
+.. versionchanged:: 9.5.0
+
+   A ``<{`` with no ``}>`` anywhere after it opens no reference: it is text, and the value is
+   kept as written, with one ``needs.unclosed_function`` warning where it is written
+   (``<{ var.x`` was looked up as if closed); a closed reference is read as before.
+   A boolean, integer or number value is refused as before, with no such warning.
+   There is no escape syntax: for literal text, turn the parsing off for the field
+   (no ``parse_variants`` in its declaration in :ref:`needs_fields` or :ref:`needs_links`),
+   or add ``"needs.unclosed_function"`` to ``suppress_warnings``.
 
 Use Cases
 ---------

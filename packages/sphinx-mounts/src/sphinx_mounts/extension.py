@@ -49,6 +49,7 @@ from sphinx_mounts.mounter import (
     _join_mount,
     _match_suffix,
     _MountAwareProject,
+    allowed_folders,
     allowed_keys,
     install_mount_aware_project,
     is_allowed,
@@ -822,6 +823,7 @@ def _on_check_path_confinement(app: Sphinx, env: Any) -> None:
     srcdir = Path(env.srcdir)
     targets = BundleTargets()
     allowed: dict[tuple[Path, ...], frozenset[str]] = {}
+    folders: dict[tuple[Path, ...], tuple[Path, ...]] = {}
     for docname, doc_root in doc_roots.items():
         if doc_root.path_check == "off":
             continue
@@ -835,10 +837,22 @@ def _on_check_path_confinement(app: Sphinx, env: Any) -> None:
                 keys = allowed[doc_root.allowed] = allowed_keys(doc_root.allowed)
             if is_allowed(keys, abs_dep):
                 continue
+            # A file below a folder the mount names in `path_check_allow`, written
+            # with a trailing separator (sphinx-needs#2700).
+            below = folders.get(doc_root.allowed_folders)
+            if below is None:
+                below = folders[doc_root.allowed_folders] = allowed_folders(
+                    doc_root.allowed_folders
+                )
+            if _is_within_any(below, abs_dep):
+                continue
             # The bundle's own file, staged as a symlink into another tree
-            # (sphinx-needs#1852). Only reached for a dependency outside every
-            # root, so a bundle with none never walks.
-            if targets.contains(doc_root, abs_dep):
+            # (sphinx-needs#1852), or one of an allowed folder's own staged files
+            # (sphinx-needs#2700). Only reached for a dependency outside every
+            # root and every allowed folder, so a bundle with none never walks.
+            if targets.contains(doc_root, abs_dep) or targets.in_allowed_folder(
+                below, abs_dep
+            ):
                 continue
             msg = _path_escape_message(
                 docname,
@@ -923,8 +937,9 @@ def _path_escape_message(
         f"root (no leading '/', and no '..' climbing above the bundle). A "
         f"file reached through a directory symlink pointing out of the bundle "
         f"counts as an escape too, even when the path written in the directive "
-        f"is plainly bundle-relative. To allow this one file, list it in the "
-        f"mount's path_check_allow; "
+        f"is plainly bundle-relative. To allow this file, list it in the mount's "
+        f"path_check_allow, or list its folder with a trailing '/' to allow "
+        f"every file below it; "
         f'set path_check = "warn" or "off" on the mount to relax the whole check.'
     )
 

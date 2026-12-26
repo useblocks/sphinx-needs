@@ -36,15 +36,20 @@ Unreleased
   directories, so a page may include a file from a directory under it that holds no listed
   page, and a reference the flat list accepted stays accepted. It changes docnames,
   so ubCode reads it in the same release. See :ref:`files-root`.
-- ✨ ``path_check_allow`` names exact files outside a mount's bundle root that its documents
-  may reference anyway
-  (`sphinx-needs#1858 <https://github.com/useblocks/sphinx-needs/issues/1858>`__): a page
-  that shows its package's ``BUILD`` file no longer needs a copy, or ``path_check = "off"``
-  for the whole mount. Entries are anchored like ``files``, compared resolved, as the check
-  compares (an entry may name a symlink or its target), and exempt one file each: an entry
-  written with ``*`` or ``?``, or naming a directory, stops the build (``[`` and ``{`` are
-  literal), and an unlisted neighbour is still an escape. The ``mounts.path_escape`` message
-  names the key. See :ref:`path-check-allow`.
+- ✨ ``path_check_allow`` names files, and folders, outside a mount's bundle root that its
+  documents may reference anyway
+  (`sphinx-needs#1858 <https://github.com/useblocks/sphinx-needs/issues/1858>`__,
+  `sphinx-needs#2700 <https://github.com/useblocks/sphinx-needs/issues/2700>`__): a page
+  that shows its package's ``BUILD`` file, or embeds a generated Doxygen tree, no longer
+  needs a copy, or ``path_check = "off"`` for the whole mount. An entry ending with ``/``
+  (on Windows also ``\``) names a folder and allows every file below it, at any depth; any
+  other entry names one file, and an unlisted neighbour is still an escape. Entries are
+  anchored like ``files`` and compared resolved, as the check compares: a file entry may
+  name a symlink or its target, and a folder of file symlinks staged into another tree, such
+  as a Bazel tree artifact, allows their targets. An entry written with ``*`` or ``?``, one
+  without the ``/`` naming a directory, or one with it naming a file stops the build
+  (``[`` and ``{`` are literal). The ``mounts.path_escape`` message names the key. See
+  :ref:`path-check-allow`.
 - ✨ Directory mounts can follow directory symlinks
   (`sphinx-needs#1975 <https://github.com/useblocks/sphinx-needs/issues/1975>`__, its
   second half): ``[source] follow_links = true`` in ``ubproject.toml`` -- the key ubCode's

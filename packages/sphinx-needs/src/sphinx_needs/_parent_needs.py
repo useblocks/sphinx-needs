@@ -197,7 +197,7 @@ def extend_parent(
     etype: ExtendType,
     value: LinksLiteralValue | LinksFunctionArray,
     where: str,
-) -> None:
+) -> bool:
     """Apply one ``needextend`` modification of ``parent_needs`` to a need that is
     not external.
 
@@ -211,10 +211,12 @@ def extend_parent(
     changes nothing.
 
     :param where: The needextend, as the warning names it (``docname:line``).
+    :return: Whether the modification was applied: false where it is refused, and
+        reported; a modification that leaves the parent the need has is applied.
     """
     items: Sequence[Item] = value.value
     if etype is ExtendType.APPEND and not items:
-        return  # nothing is appended
+        return True  # nothing is appended
     is_delete = etype is ExtendType.DELETE or (
         etype is ExtendType.REPLACE and not items
     )
@@ -222,7 +224,7 @@ def extend_parent(
         if is_delete:
             change = "deletes its parent"
         elif all(isinstance(item, NeedLink) and item.id == nested_in for item in items):
-            return  # the need it is written in: nothing changes
+            return True  # the need it is written in: nothing changes
         elif etype is ExtendType.APPEND:
             change = f"appends {_the_parents(items)}"
         else:
@@ -232,10 +234,10 @@ def extend_parent(
             f"Need '{need.id}' is written in '{nested_in}' and a needextend ({where}) "
             f"{change}: it keeps '{nested_in}', the need it is written in",
         )
-        return
+        return False
     if is_delete:
         _keep(need, None)
-        return
+        return True
     computed = need._dynamic_fields.get(PARENT_NEEDS)
     if etype is ExtendType.APPEND and isinstance(computed, LinksFunctionArray):
         # what a computed parent gives is known once it is computed: the appended ids
@@ -244,7 +246,7 @@ def extend_parent(
             (*computed.value, *(item for item in items if item not in computed.value))
         )
         need[PARENT_NEEDS] = []
-        return
+        return True
     current = _written(need)
     if etype is ExtendType.APPEND and current:
         known = {item.id for item in current if isinstance(item, NeedLink)}
@@ -260,7 +262,8 @@ def extend_parent(
                 f"({where}) appends {_the_parents(added)}: it keeps "
                 f"{_shown(current[0])}",
             )
-        return
+            return False
+        return True  # the parent it has: nothing changes
     distinct = _distinct(items)
     _keep(need, distinct[0])
     if len(distinct) > 1:
@@ -269,6 +272,7 @@ def extend_parent(
             f"Need '{need.id}' is given more than one parent ({_listed(items)}) by a "
             f"needextend ({where}): it keeps the first, {_shown(distinct[0])}",
         )
+    return True
 
 
 def settle_computed_parents(needs: Mapping[str, NeedItem]) -> None:
