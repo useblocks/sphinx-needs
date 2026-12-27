@@ -85,7 +85,7 @@ Improvements
   **(changed output)**
 
 - ⬆️ ``jsonschema-rs`` is allowed up to 0.67 (``>=0.37.1,<0.68``; 9.4.0 capped it below 0.65)
-  **(changed output)** (:pr:`2674`, :pr:`NNNN`)
+  **(changed output)** (:pr:`2674`, :pr:`2755`)
 
   Schemas that were refused now compile and are checked: a ``pattern``, a ``patternProperties`` key or a
   ``propertyNames`` ``pattern`` that uses the escape ``\0`` (NUL) or ``[\b]`` (backspace, inside a class), from 0.65,
