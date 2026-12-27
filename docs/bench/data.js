@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798335528433,
+  "lastUpdate": 1798398316311,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -35028,6 +35028,48 @@ window.BENCHMARK_DATA = {
             "value": 206.216482,
             "unit": "MB",
             "extra": "Commit: ad01db55673c85f67a82e35a1ca0535bab53f113\nBranch: master\nTime: 2026-12-27T01:37:29Z\nCPU: Intel(R) Xeon(R) 6973P-C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c50262ae8c131a2d9e6685c6f3bf1cf9bbbc7da3",
+          "message": "⬆️ sphinx-needs: allow jsonschema-rs up to 0.67 (#2755)\n\n## What\n\n`packages/sphinx-needs`: the `jsonschema-rs` cap moves from `<0.67` to\n`<0.68` (`>=0.37.1,<0.68`).\nThe lock moves from 0.66.0 to 0.67.0; no other package changes.\n\nThe changelog is also corrected.\n#2674 extended the jsonschema-rs entry in the **released 9.4.0**\nsection,\nalthough the 9.4.0 tag ships `<0.65` and its changelog described 0.64.\nThat entry is restored to exactly what 9.4.0 shipped,\nand 0.65 to 0.67 now have their own entry under *Unreleased*, naming\n#2674 and this pull request.\n\n## Why\n\nubCode validates with the same Rust crate and moves to 0.67 in\nuseblocks/ubcode#5832,\nso the two would otherwise disagree on these schemas.\njsonschema-rs 0.67 changes only how schema regexes are read (`pattern`,\n`patternProperties` keys, `propertyNames`):\n\n- **Patterns that were refused now compile and are checked:** an empty\nclass (`[]` matches nothing, `[^]` any character) or a UTF-16 surrogate\nescape (`\\uD83D\\uDE00`, or a lone `\\uD800`, which matches nothing).\nBefore, each was reported as `\"…\" is not a \"regex\"` and checked nothing.\n- **One pattern that already compiled matches differently:** in a class,\na range that ends in an escape and is followed by a doubled hyphen now\nreads the rest as a second range, as ECMA 262 does. So `^[a-\\x7A--a]$`\n(the range `-` to `a` after `a` to `z`) accepts `A` and `5`, which it\nrejected.\n- **No message wording changes.** `\\0` followed by a digit, lookarounds\nand backreferences are still refused.\n\nsphinx-needs builds its validators exactly as ubCode does (draft\n2020-12, formats on, default regex options).\nA probe of these patterns through the Python binding gave the same\nbefore and after as the Rust crate:\n0.67.0 on PyPI is built from the same engine release.\n\n## Tests\n\n- `tests/schema` on Python 3.12, the interpreter its snapshot test is\ngated to: 195 passed and 252 snapshots passed, none re-recorded. On\n3.13: 187 passed and 244 snapshots passed.\n- `uv run poe test-needs -n 4` on 3.13: 8626 passed and 340 snapshots\npassed. The two failures are\n`test_link_look_engines.py::test_dot_draws_every_row` (both rows), which\nneed graphviz 9 and are expected on the cloud image's graphviz 2.43, as\n`CLAUDE.md` records.\n- The lock was written with the repository's pinned uv (0.13.9), so only\nthe jsonschema-rs entry and its specifier move.\n- `uv run poe docs-needs` builds without a warning.\n\n## Checklist\n\n- [ ] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n`test-needs` on 3.13 (apart from the two graphviz-9 cases above) and\n`tests/schema` on 3.12.\n- [ ] Documentation is updated where behaviour or options change.\n  Not applicable: no option or documented behaviour changes.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-27T19:03:26Z",
+          "tree_id": "9ebaf81bd0febbd1820b68ffa5aa3cc56d1ae459",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/c50262ae8c131a2d9e6685c6f3bf1cf9bbbc7da3"
+        },
+        "date": 1798398315632,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07268023999998263,
+            "unit": "s",
+            "extra": "Commit: c50262ae8c131a2d9e6685c6f3bf1cf9bbbc7da3\nBranch: master\nTime: 2026-12-27T19:03:26Z\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 14.924649227000003,
+            "unit": "s",
+            "extra": "Commit: c50262ae8c131a2d9e6685c6f3bf1cf9bbbc7da3\nBranch: master\nTime: 2026-12-27T19:03:26Z\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 206.361516,
+            "unit": "MB",
+            "extra": "Commit: c50262ae8c131a2d9e6685c6f3bf1cf9bbbc7da3\nBranch: master\nTime: 2026-12-27T19:03:26Z\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
