@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798319656282,
+  "lastUpdate": 1798335528433,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -34986,6 +34986,48 @@ window.BENCHMARK_DATA = {
             "value": 203.901128,
             "unit": "MB",
             "extra": "Commit: f604a163c95056a72ac774178ce223c9ec7b416e\nBranch: master\nTime: 2026-12-26T21:12:34Z\nCPU: Intel(R) Xeon(R) 6975P-C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ad01db55673c85f67a82e35a1ca0535bab53f113",
+          "message": "🐛 sphinx-codelinks: a link names the repository its file is in (#2747)",
+          "timestamp": "2026-12-27T01:37:29Z",
+          "tree_id": "92bc2aca7d71654cacf1f5c61c4d844b992016cc",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/ad01db55673c85f67a82e35a1ca0535bab53f113"
+        },
+        "date": 1798335526973,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.04756429600000445,
+            "unit": "s",
+            "extra": "Commit: ad01db55673c85f67a82e35a1ca0535bab53f113\nBranch: master\nTime: 2026-12-27T01:37:29Z\nCPU: Intel(R) Xeon(R) 6973P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 9.801953409000006,
+            "unit": "s",
+            "extra": "Commit: ad01db55673c85f67a82e35a1ca0535bab53f113\nBranch: master\nTime: 2026-12-27T01:37:29Z\nCPU: Intel(R) Xeon(R) 6973P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 206.216482,
+            "unit": "MB",
+            "extra": "Commit: ad01db55673c85f67a82e35a1ca0535bab53f113\nBranch: master\nTime: 2026-12-27T01:37:29Z\nCPU: Intel(R) Xeon(R) 6973P-C"
           }
         ]
       }
