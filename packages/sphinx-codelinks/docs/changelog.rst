@@ -133,6 +133,43 @@ New and Improved
 Fixes
 .....
 
+- 🐛 A traced file's remote link names the repository the file is in (:ref:`nested_repositories`). A file of a
+  submodule, a nested clone or a linked work tree below ``src_dir`` was linked with the enclosing repository's commit
+  and a path below it (``vendor/lib/src/lib.c``), which that commit does not hold, so the link was dead, and nothing
+  said so. **Is this breaking for you?** Only if a project traces such files with remote links on, two projects
+  trace one file, or a git file is a device:
+
+  - ``remote_url_pattern`` links to the commits of the project's own repository, so the files of another repository or
+    clone nested below ``src_dir`` now get no remote link from it, and the project one ``codelinks.nested_repository``
+    warning per nested repository, which fails a ``-W`` build. Trace the nested repository as a project of its own,
+    with its own pattern, and ``exclude`` it from the first, or add the code to ``suppress_warnings``. With local URLs
+    on, the references in these files fall back to the local link. Where the enclosing repository itself tracks the
+    files (somebody ran ``git init`` over them), their old link worked, and it is gone too. A ``.git`` directory that
+    git does not take for a git directory, an empty one for example, is no repository, and changes nothing.
+  - The files of a linked work tree of the project's own repository are linked with that work tree's commit and their
+    path in it.
+  - Where ``codelinks analyse`` derives the link from the remote, it is the nested repository's own ``origin``, commit
+    and root; one without an ``origin``, or on a host no link is derived for, is one warning naming it
+    (``codelinks.git_remote``, ``codelinks.git_config``, ``codelinks.git_host``). The ``source`` of a multi-line record
+    (``path``, ``root``, ``commit``) describes that repository, with or without a link.
+  - A nested repository without a commit, or whose git files cannot be read, gives its files no remote link, with one
+    warning naming it and the reason (``codelinks.git_head``, ``codelinks.git_ref``), which suppressing
+    ``codelinks.nested_repository`` does not silence.
+  - A configured :ref:`git_root` still says which repository ``src_dir`` is in, and no longer covers one nested below.
+  - Where two projects under different roots trace one file, a reference still gets the link of each, but one entry
+    where both are the same text, and no local link where the other project gives a remote one. Under one root it still
+    gets one, but of the first project by name that gives a remote link (else a local one), not of the first by name
+    whatever it gives.
+  - A git file (``HEAD``, a ref, ``commondir``, ``config``) that is a pipe or a device is refused, not opened, in the
+    project's own repository too, where a pipe made the build hang. A ``config`` that is ``/dev/null``, as a sandbox
+    may mask it, is then a ``codelinks.git_config`` warning rather than ``codelinks.git_remote``; the links from a
+    pattern stay.
+
+  Any other project, with no repository, no ``.git`` file and no unreadable ``.git`` directory below its ``src_dir`` and
+  no second project that traces its files, sees no change.
+  ``env_version`` is 29, so the first build after the upgrade reads every document again.
+  (`#2735 <https://github.com/useblocks/sphinx-needs/issues/2735>`__)
+
 - 🐛 C/C++: a marker directly above a stray ``#endif`` or ``#else`` is no longer attached to the one declaration
   wrapped by the ``#if`` after it, but to nothing, with the ``codelinks.marker_above_conditional`` warning (rule 7 of
   :ref:`attachment`), where the grammar leaves that line as a bare token, as it can in unfinished source. Only a

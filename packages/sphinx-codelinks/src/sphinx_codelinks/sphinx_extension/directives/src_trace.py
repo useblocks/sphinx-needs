@@ -28,7 +28,6 @@ from sphinx_codelinks.sphinx_extension.need_id_refs import need_id_refs_store
 from sphinx_codelinks.sphinx_extension.project_analysis import (
     SourcePage,
     collect_need_id_refs,
-    fill_remote_url,
     prepare_analyse_config,
     url_context,
 )
@@ -273,27 +272,6 @@ def generate_str_link_name(oneline_need: Marker, target_filepath: Path) -> str:
     POSIX on every platform: the value becomes the link's href.
     """
     return f"{target_filepath.as_posix()}#L{_line_span(oneline_need)}"
-
-
-def generate_remote_url(
-    oneline_need: Marker,
-    target_filepath: Path,
-    dirs: dict[str, Path],
-    remote_url_pattern: str,
-    commit: str | None,
-) -> str:
-    """The remote URL field's value: the project's ``remote_url_pattern``, filled in.
-
-    ``{path}`` is the file's path below the git root (or the source directory's path,
-    outside a git repository), POSIX on every platform as a URL path is; ``{line}`` the
-    marker's line.
-    """
-    remote_path = dirs["remote_src_dir"] / target_filepath.relative_to(
-        dirs["target_dir"]
-    )
-    return fill_remote_url(
-        remote_url_pattern, commit, remote_path, _line_span(oneline_need)
-    )
 
 
 #: the marker field names ``add_need`` took as its own keywords and ``create_need``
@@ -614,9 +592,7 @@ class SourceTracingDirective(SphinxDirective):
         # The fields' string links are registered once, at config-inited
         # (``sphinx_extension/string_links.py``): written here, at read time, they
         # were lost in every ``-j N`` worker.
-        context = url_context(
-            src_trace_sphinx_config, src_trace_conf, src_analyse, src_dir, out_dir
-        )
+        context = url_context(src_trace_sphinx_config, src_trace_conf, src_dir, out_dir)
 
         # keep the @need-ids references, to be attached once every need is known, and
         # the pages of the files their local URLs name
@@ -947,12 +923,8 @@ class SourceTracingDirective(SphinxDirective):
                     marker, from_document(self.env.docname, target)
                 )
             if remote_url_field and remote_url_pattern is not None:
-                remote_link_name = generate_remote_url(
-                    marker,
-                    target_filepath,
-                    dirs,
-                    remote_url_pattern,
-                    src_analyse.git_commit_rev,
+                remote_link_name = src_analyse.fill_pattern(
+                    remote_url_pattern, filepath, _line_span(marker)
                 )
 
             # where the need comes from: the marker in its file, then this directive

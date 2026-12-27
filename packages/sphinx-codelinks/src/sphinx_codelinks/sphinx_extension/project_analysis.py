@@ -18,9 +18,6 @@ from pathlib import Path
 
 from sphinx_codelinks.analyse.analyse import SourceAnalyse
 from sphinx_codelinks.analyse.references import NeedIdRef, need_id_ref_records
-
-# the formatter lives with the analysis, which `codelinks analyse` runs without Sphinx
-from sphinx_codelinks.analyse.utils import fill_remote_url as fill_remote_url
 from sphinx_codelinks.config import (
     CodeLinksConfig,
     CodeLinksProjectConfigType,
@@ -129,22 +126,21 @@ class UrlContext:
     """Where an analysed project's files are copied, and how its URLs are formed."""
 
     dirs: dict[str, Path]
-    """``src_dir``, ``out_dir``, ``target_dir`` (the copies), and ``remote_src_dir``
-    (the source directory below the git root) when remote URLs are on."""
+    """``src_dir``, ``out_dir`` and ``target_dir`` (the copies)."""
     local_url_field: str | None
     """The local URL field, when local URLs are on and it is not the remote one's
     name (:func:`~sphinx_codelinks.config.effective_local_url_field`)."""
     remote_url_field: str | None
     """The remote URL field, when remote URLs are on and the project has a pattern."""
     remote_url_pattern: str | None
-    """The pattern, or ``None`` when no remote URL can be formed: no commit (#2045),
-    or a pattern that cannot be filled (#2707)."""
+    """The pattern, or ``None`` when remote URLs are off or it cannot be filled (#2707).
+    Whether it gives one FILE a link is ``SourceAnalyse.fill_pattern``'s to say: none
+    without a commit (#2045), or for a file of another repository (#2735)."""
 
 
 def url_context(
     codelinks_config: CodeLinksConfig,
     project_config: CodeLinksProjectConfigType,
-    src_analyse: SourceAnalyse,
     src_dir: Path,
     out_dir: Path,
 ) -> UrlContext:
@@ -161,18 +157,7 @@ def url_context(
     if codelinks_config.set_remote_url and project_config["remote_url_pattern"]:
         remote_url_field = codelinks_config.remote_url_field
         remote_url_pattern = project_config["remote_url_pattern"]
-        if not src_analyse.git_root:
-            # No git root found, use the source directory as the remote source directory
-            dirs["remote_src_dir"] = src_dir
-        else:
-            dirs["remote_src_dir"] = src_dir.relative_to(src_analyse.git_root)
-        if src_analyse.git_root is None or src_analyse.git_commit_rev is None:
-            # no git root, or a repository without a commit: no remote URL (#2045)
-            # -- the pattern would be filled with commit None (and, without a git
-            # root, the build machine's absolute path). ubCode writes none either;
-            # the analysis has already warned (codelinks.git_root / git_ref).
-            remote_url_pattern = None
-        elif not remote_url_pattern_fills(remote_url_pattern):
+        if not remote_url_pattern_fills(remote_url_pattern):
             # a pattern that cannot be filled: the project's remote links are left
             # out, as without a commit (#2707); config-inited has warned
             remote_url_pattern = None
@@ -222,28 +207,24 @@ def collect_need_id_refs(
 
     Their URLs follow the created needs' rules: the remote one fills the project's
     ``remote_url_pattern`` exactly as a created need's does. The local one -- only
-    when it is the value, i.e. there is no remote URL -- names the source's copy in
-    the build output, beside which its page is written; with a remote URL no page is
-    recorded, so no orphan copy or page is left in the output.
+    when it is the value, i.e. this file has no remote URL -- names the source's copy
+    in the build output, beside which its page is written; with a remote URL no page is
+    recorded, so this project leaves no orphan copy or page in the output. (Another
+    project tracing the file may give the reference a remote URL that is attached
+    instead; the copy and page recorded here are then written, and nothing names them.)
     """
-    dirs = context.dirs
-    src_dir = dirs["src_dir"]
+    src_dir = context.dirs["src_dir"]
     remote_url_pattern = context.remote_url_pattern
 
     def remote_url(filepath: Path, line: int) -> str | None:
         if remote_url_pattern is None:
             return None
-        return fill_remote_url(
-            remote_url_pattern,
-            src_analyse.git_commit_rev,
-            dirs["remote_src_dir"] / filepath.relative_to(src_dir),
-            line,
-        )
+        return src_analyse.fill_pattern(remote_url_pattern, filepath, line)
 
     pages: dict[str, SourcePage] = {}
 
     def local_url(filepath: Path, line: int) -> str | None:
-        if context.local_url_field is None or remote_url_pattern is not None:
+        if context.local_url_field is None or remote_url(filepath, line) is not None:
             return None
         target = page_target(context, filepath)
         # the file is copied and paged, as a file with a created need is

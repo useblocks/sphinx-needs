@@ -2859,15 +2859,18 @@ def test_get_current_rev_non_ascii_branch_under_a_legacy_locale(
 
 
 class _Warnings:
-    """Stands in for the analysis' logger and keeps each warning's message and subtype."""
+    """Stands in for the analysis' logger and keeps each warning's message, subtype and
+    location."""
 
     def __init__(self) -> None:
         self.seen: list[tuple[str, str]] = []
+        self.locations: list[str | None] = []
 
     def warning(
         self, msg: str, *, subtype: str = "", location: str | None = None
     ) -> None:
         self.seen.append((msg, subtype))
+        self.locations.append(location)
 
 
 def test_get_remote_url_config_cannot_be_read(
@@ -2890,6 +2893,7 @@ def test_get_remote_url_config_cannot_be_read(
     message, subtype = warnings.seen[0]
     assert subtype == "git_config"
     assert message.startswith(f"{config} cannot be read: ")
+    assert warnings.locations == [str(config)]
 
 
 _RAW_BYTE_NAMES = pytest.mark.skipif(
@@ -3689,6 +3693,8 @@ def test_a_git_file_that_cannot_be_read_is_warned_once(
 
     assert (root, remote_url, commit) == (work_tree, None, None)
     _cannot_be_read(unreadable, subtype, seen)
+    # the system's words, as for any file it refuses to read
+    assert "Errno" in seen[0][0]
 
 
 def test_a_git_file_that_cannot_be_read_through_the_read_seam(
