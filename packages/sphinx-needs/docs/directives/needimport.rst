@@ -82,6 +82,11 @@ file's own ``needs_schema``, the default of the field in the project that wrote 
 from this project's declarations: a need type's default here does not fill it. This
 project's defaults fill only a field to which the file's schema gives no default.
 
+For an ``integer`` field, a JSON number without a fractional part, such as ``2.0``,
+is imported as an integer. This also applies to :ref:`needs_external_needs`. A
+fractional number or a boolean is not an integer, and the syntax of directive
+options is unchanged.
+
 An imported need has the :ref:`parts <need_part>` its content marks, in the order written,
 then the parts its record states (its ``parts``) whose id its content does not mark, in the
 record's order, each with its key in ``parts`` as its id and its text on one line: each run
