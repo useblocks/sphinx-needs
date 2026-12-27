@@ -1536,10 +1536,8 @@ def _need_record_params(
     # project, and the keys that are computed rather than read; the keys of the
     # record's need type (a type that is not a string is refused later)
     need_type = params.get("type")
-    known, omitted = _import_key_sets(
-        needs_schema.for_type(need_type if isinstance(need_type, str) else None),
-        reader=reader,
-    )
+    schema = needs_schema.for_type(need_type if isinstance(need_type, str) else None)
+    known, omitted = _import_key_sets(schema, reader=reader)
     unknown: set[str] = set()
     for key in list(params):
         if key not in known:
@@ -1551,6 +1549,12 @@ def _need_record_params(
             del params[key]
         elif key in omitted:
             del params[key]
+        elif isinstance(value := params[key], float) and value.is_integer():
+            # JSON Schema treats 2.0 as an integer. Normalise that representation
+            # for integer fields without changing directive text or number fields.
+            field = schema.get_core_field(key) or schema.get_extra_field(key)
+            if field is not None and field.type == "integer":
+                params[key] = int(value)
     params.setdefault("type", "")
     return params, unknown
 

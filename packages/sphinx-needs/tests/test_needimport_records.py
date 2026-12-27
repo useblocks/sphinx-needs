@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from sphinx.testing.util import SphinxTestApp
 
+from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs_testkit import build_warnings
 from tests.util import needs_by_id
 
@@ -75,6 +76,80 @@ def not_imported(need_id: str, message: str) -> str:
         f"<srcdir>/index.rst:1: WARNING: Need {need_id!r} could not be imported: "
         f"{message} [needs.import_need]"
     )
+
+
+def integer_field_project(reader: str) -> dict[str, Any]:
+    conf = (
+        CONF
+        + """
+needs_fields = {
+    "points": {"schema": {"type": "integer"}, "nullable": True},
+    "measurement": {"schema": {"type": "number"}, "nullable": True},
+}
+"""
+    )
+    directive = ""
+    if reader == "external":
+        conf += (
+            'needs_external_needs = [{"base_url": "https://example.org", '
+            '"json_path": "supplier.json"}]\n'
+        )
+    else:
+        directive = ".. needimport:: supplier.json\n"
+        if reader == "strict_import":
+            directive += "   :allow_type_coercion: false\n"
+
+    return {
+        "buildername": "html",
+        "files": [
+            (Path("conf.py"), conf),
+            (
+                Path("supplier.json"),
+                needs_json(
+                    [
+                        record("WHOLE_FLOAT", points=2.0, measurement=2.0),
+                        record("NEGATIVE_FLOAT", points=-2.0),
+                        record("FRACTION", points=2.5),
+                        record("BOOLEAN", points=True),
+                    ]
+                ),
+            ),
+            (
+                Path("index.rst"),
+                f"Test\n====\n\n{directive}\n"
+                ".. spec:: Typed as text\n"
+                "   :id: DIRECTIVE_FLOAT\n"
+                "   :points: 2.0\n",
+            ),
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "test_app",
+    [
+        pytest.param(integer_field_project(reader), id=reader)
+        for reader in ("import", "strict_import", "external")
+    ],
+    indirect=True,
+)
+def test_integer_field_accepts_integral_json_floats(test_app: SphinxTestApp) -> None:
+    test_app.build()
+    assert test_app.statuscode == 0
+
+    needs = SphinxNeedsData(test_app.env).get_needs_view()
+    assert type(needs["WHOLE_FLOAT"]["points"]) is int
+    assert needs["WHOLE_FLOAT"]["points"] == 2
+    assert type(needs["NEGATIVE_FLOAT"]["points"]) is int
+    assert needs["NEGATIVE_FLOAT"]["points"] == -2
+    assert type(needs["WHOLE_FLOAT"]["measurement"]) is float
+    assert needs["WHOLE_FLOAT"]["measurement"] == 2.0
+    assert not ({"FRACTION", "BOOLEAN", "DIRECTIVE_FLOAT"} & needs.keys())
+
+    warnings = build_warnings(test_app)
+    assert any("FRACTION" in warning and "2.5" in warning for warning in warnings)
+    assert any("BOOLEAN" in warning and "True" in warning for warning in warnings)
+    assert any("Cannot convert '2.0' to integer" in warning for warning in warnings)
 
 
 # ------------------------------------------------------------------------------------

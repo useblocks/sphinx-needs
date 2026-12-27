@@ -87,6 +87,10 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **Integer fields accept whole numbers such as 2.0 from needs.json**: both
+  :ref:`needimport` and :ref:`needs_external_needs` store such numbers as integers.
+  Fractional numbers, booleans and directive options are unchanged. (:issue:`2750`)
+
 - 🐛 **A needs.json written for a project whose version is a number can be read again**: with ``version = 1.0`` (a
   number, not text) in ``conf.py``, Sphinx warns about the type and keeps the number, and the ``needs`` builder wrote it
   as it was, ``"current_version": 1.0``, so :ref:`needimport` and :ref:`needs_external_needs` refused the file unless
