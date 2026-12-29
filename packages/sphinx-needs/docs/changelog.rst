@@ -101,6 +101,23 @@ Improvements
 Bug fixes
 .........
 
+- 🐛 **A password in the URL of a needs.json is no longer published**: a :ref:`needimport` can read its file from a
+  URL that holds a user and a password, or a signed link's token in its query, and so can :ref:`needs_external_needs`.
+  Three places published it. **The page of a needimport whose download failed** showed the URL whole, password and
+  token included, and so did the site's search index (``searchindex.js``), whatever the ``needs.json`` format; seen
+  with 9.0.0, 9.3.0 and 9.4.0. **A needs.json of the draft format** held the URL whole on each need imported from it
+  (``"2a1"`` in 9.3.0, ``"2a2"`` in 9.4.0), and a project that imported that file copied it on. **The build log and the
+  warnings** of a ``needimport`` showed the password. If a build of yours had such a URL, change the password or the
+  token, and build again. Now the page and the draft file hold the URL without its user, password, query and
+  fragment, also where the need was read from a file that holds it whole; an ``external`` need's link to its page is
+  written as before. The log and the warnings show the user and the password as ``****:****`` and keep the query. For
+  an external source, whose messages hid most passwords already, they now also hide one that is percent-encoded, empty
+  or holds a character such as ``$``, and the namespace warnings hide it too. A failed download is reported by the HTTP
+  status (``getting it failed: 404 Not Found``) or by the kind of the error (``ConnectionError
+  (ConnectionRefusedError)``), no longer by the error's own text, which could name a piece of the password; and a
+  ``needimport`` of a URL with brackets that are no IPv6 address is a warning, where it ended the build. See
+  :ref:`what is published of a URL <needimport_address>` for what is still shown. (:pr:`NNNN`) **(changed output)**
+
 - 🐛 **A needs.json written for a project whose version is a number can be read again**: with ``version = 1.0`` (a
   number, not text) in ``conf.py``, Sphinx warns about the type and keeps the number, and the ``needs`` builder wrote it
   as it was, ``"current_version": 1.0``, so :ref:`needimport` and :ref:`needs_external_needs` refused the file unless

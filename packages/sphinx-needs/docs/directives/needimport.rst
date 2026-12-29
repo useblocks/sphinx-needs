@@ -70,6 +70,27 @@ The directive argument can be one of the following formats:
 
      .. needimport:: c:\absolute\path\to\needs.json
 
+.. _needimport_address:
+
+.. rubric:: What is published of a URL
+
+A URL can hold a user and a password (``https://user:password@host/needs.json``), or a signed link's token in its
+query (``?sig=...``). The file is fetched from the URL as given, by ``needimport`` and by the ``json_url`` of
+:ref:`needs_external_needs` alike. Of a URL that is not a ``file://`` one:
+
+- a ``needs.json`` of the draft format (:ref:`needs_builder_format_draft`), and the page where a ``needimport`` that
+  could not read its file says so, hold it without the user, the password, the query and the fragment. A
+  ``needs.json`` of format 1 does not hold it;
+- the build log and the warnings show the user and the password as ``****:****`` and **keep the query**, which tells
+  ``?ref=dev`` from ``?ref=main``: a token in the query can be read there. An address with a port and an ``@`` in its
+  path is hidden up to that ``@``, since it cannot be told from a password that holds a ``/``;
+- a token that is part of the **path** is published and shown as given.
+
+A URL written in a page is also in the page's source, which an HTML build copies into its output unless Sphinx's
+``html_copy_source`` is off. Write such a URL in ``conf.py`` and name it in the page by its key
+(:ref:`needs_import_keys`). In a user or a password, percent-encode the characters ``/``, ``?``, ``#``, ``\``, ``[``, ``]``
+and ``@`` (``p%40ss`` for ``p@ss``): with one of them written plainly the file may not be found.
+
 The key of each need in the file is its id: a need whose ``id`` differs from its key is
 imported under its key, with a ``needs.needimport`` warning. :ref:`needs_id_regex` is not
 applied to imported needs. A file that cannot be read -- missing, not downloaded, not

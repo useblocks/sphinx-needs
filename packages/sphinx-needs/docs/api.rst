@@ -38,7 +38,7 @@ and ``NeedItemSource``'s general constructor with its keywords: a minor release 
 optional field, a hop kind or a keyword, while a rename, a removal, or a change to the
 meaning or type of an existing one waits for 10.0, because published sibling extensions
 construct them. They stay outside the stable surface until the final format version 2 of
-``needs.json`` carries them: the draft ``"2a2"`` (:ref:`needs_builder_format_draft`), which writes them as they are,
+``needs.json`` carries them: the draft ``"2a2"`` (:ref:`needs_builder_format_draft`), which writes them,
 does not end their provisional status.
 
 What this documentation labels **experimental** may change, or be removed, in a minor release before it is

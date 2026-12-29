@@ -458,7 +458,7 @@ One place the need's text passed through, as sphinx-needs' `NeedSourceHop` recor
 `None` value left out. Innermost first: `source[0]` is where the text is written, the
 last hop with a `document` the page the need is placed on. A writer that re-exports a
 need it read appends its own hops after the ones it read, and copies those as it holds
-them — so what survives a re-export is what that writer holds: sphinx-needs holds a hop
+them, but for the addresses the table below says it reduces — so what survives a re-export is what that writer holds: sphinx-needs holds a hop
 as its `NeedSourceHop`, and a re-export by it writes only the keys the table below
 names, so a hop key another writer added (§4.2) does not survive a sphinx-needs
 re-export (in 2a2).
@@ -466,10 +466,10 @@ re-export (in 2a2).
 | key | shape |
 |---|---|
 | `kind` | a string, required; an open vocabulary (`page`, `file`, `code`, `external`, `generated`, `report`, …) |
-| `origin` | a string, optional: the project the hop belongs to. **Absent, the hop is the writing project's** (the envelope's `project`); a reader that keeps hops across projects fills it so, and never changes a stated one. This package hands the hop on as written: the fill is the reading tool's |
+| `origin` | a string, optional: the project the hop belongs to. **Absent, the hop is the writing project's** (the envelope's `project`); a reader that keeps hops across projects fills it so, and never changes a stated one. This package hands the hop on as written: the fill is the reading tool's. A writer writes a URL here (the label of a file that names no project) reduced: point 3 below |
 | `document` | a string, optional: the docname, on the hop of the page the need is placed on |
 | `language` | a string, optional |
-| `physical` | an object, optional: `root` (a string; `"srcdir"` is the WRITER's source directory), `path` (a string, POSIX, relative to `root`), `url` (a string), `start_line` (an integer of 1 or more), `end_line` (an integer of 1 or more, and not before `start_line`), each optional. No columns |
+| `physical` | an object, optional: `root` (a string; `"srcdir"` is the WRITER's source directory), `path` (a string, POSIX, relative to `root`), `url` (a string; on every hop but an `external` one, a writer writes it reduced: point 3 below), `start_line` (an integer of 1 or more), `end_line` (an integer of 1 or more, and not before `start_line`), each optional. No columns |
 | `semantic` | an array, optional, outermost first, of objects of a string `kind`, a string `name` and, optionally, `extras`: an object of strings |
 
 1. A hop that is not an object, has no string `kind`, or has one of the keys above of
@@ -484,6 +484,19 @@ re-export (in 2a2).
    is kept as written, and any string is a `kind`.
    Enforced by: corpus: `a-hop-of-every-known-key-is-read-as-written`,
    `unknown-hop-keys-are-kept`, `a-hop-kind-is-an-open-vocabulary`.
+3. **No secret of an address is written.** The URL a file was fetched from can hold a user
+   and a password, or a token in its query, and a file is published. So a writer writes the
+   `physical.url` of every hop whose kind is not `external`, and every `origin`, by the
+   rule O-S4 of [`v2a3-draft.md`](v2a3-draft.md): without userinfo, query and fragment, and
+   a `file:` value as held. That holds for a hop it read from another file too. The `url`
+   of an `external` hop is the link to the need's page and is written as held. A reader
+   reduces nothing: a file that holds a whole address is read as it is. A known limit:
+   where two files that name no project are read from addresses that differ in what is cut
+   alone, their hops share one `origin` in the file written (`"2a3"` has a table that tells
+   them apart).
+   Enforced by: sphinx-needs'
+   `tests/test_source_address.py::test_a_draft_file_holds_the_reduced_address`,
+   `…::test_a_file_url_is_written_as_given`.
 
 ## 5. A link
 
