@@ -118,8 +118,9 @@ need does not have, or a need that does not exist, is one finding, `unresolved r
   its own, and a link to a need of a type not allowed is one finding, `link target type`.
   A schema's **network rule** validates the need too, as it validates a link to the need.
 - It **counts for the need**: it is one of the need's back links, live or dead, and, when
-  live, one of the part's. A part's back links hold only links naming that part; a link to
-  the need alone, or to another of its parts, is not one of them.
+  live, one of the part's; a source is one back link of the need however many of its parts
+  it names, and whether it names the need as well. A part's back links hold only links
+  naming that part; a link to the need alone, or to another of its parts, is not one of them.
 - A prefix given to the ids of imported needs prefixes the need's id of a part link and
   keeps its part.
 
