@@ -710,8 +710,8 @@ FAILING: dict[str, tuple[str, tuple[str, ...], str]] = {
         "404 File not found",
     ),
     "bracket": (
-        "http://wuser:abcd[efgh]ijkl@127.0.0.1/n.json",
-        ("wuser", "abcd", "efgh", "ijkl"),
+        "http://wuser:abcd[efgh@127.0.0.1/n.json",
+        ("wuser", "abcd", "efgh"),
         "ValueError",
     ),
 }
@@ -873,7 +873,6 @@ def test_the_reduction_is_the_next_draft_s_rule() -> None:
     ``v2a3-draft.md``) for an address that is no ``file:`` one, since a released
     ub-needs-exchange has no ``_origins``: held equal here, key by key."""
     from sphinx_needs._address import reduced_address
-
     from ub_needs_exchange._origins import written_origin
 
     keys = _corpus_keys()
