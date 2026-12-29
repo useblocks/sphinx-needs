@@ -517,6 +517,11 @@ expected = ["SPEC_001"]
 tier = "fast"
 
 [[case.filters]]
+filter = 'status in["open"]'
+expected = ["REQ_001"]
+why = "in needs no space before a list"
+
+[[case.filters]]
 filter = 'owner in ["alice", "carol"]'
 expected = ["REQ_001", "SPEC_001"]
 
@@ -558,6 +563,11 @@ tier = "index"
 filter = '"ui" not in tags'
 expected = ["SPEC_001"]
 tier = "fast"
+
+[[case.filters]]
+filter = '"ui"in tags'
+expected = ["REQ_001", "REQ_002"]
+why = "nor after a string"
 
 [[case.filters]]
 filter = '"li" in owner'
@@ -924,7 +934,6 @@ reason = "call:search"
 filter = 'search( "@", title)'
 expected = ["REQ_001"]
 why = "a space inside the call's parentheses is a Python expression's"
-divergent = { ubcode = "refused when the filter is parsed: no space is allowed after a call's opening parenthesis" }
 
 [[case.filters]]
 filter = 'search("(d)\\1", title)'
@@ -1206,13 +1215,16 @@ expected = ["REQ_001", "SPEC_001"]
 filter = "type=='spec'or status!='open'"
 expected = ["REQ_002", "SPEC_001"]
 why = "a filter is a Python expression: an operator needs no space around it"
-divergent = { ubcode = "refused when the filter is parsed: a keyword operator needs a space on each side" }
 
 [[case.filters]]
 filter = '(status == "open")and("a" in tags)'
 expected = ["REQ_001", "SPEC_001"]
 why = "nor does and between parentheses"
-divergent = { ubcode = "refused when the filter is parsed: a keyword operator needs a space on each side" }
+
+[[case.filters]]
+filter = 'not(status == "open")'
+expected = ["REQ_002"]
+why = "nor does not before a parenthesis"
 
 [[case.filters]]
 filter = 'True'
