@@ -103,6 +103,7 @@ Features
 
    Key capabilities:
 
+   * File extension ``.cs`` auto-discovered when ``comment_type = "cs"`` (or ``"csharp"``)
    * Detection of inline, block, and documentation comments
    * Association of comments with methods, constructors, properties, classes, structs,
      interfaces, records, enums and namespaces

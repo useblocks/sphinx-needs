@@ -1,7 +1,7 @@
 # @Test suite for the warning on a marker above a preprocessor conditional, TEST_ABOVE_COND_1, test, [IMPL_EXTR_1]
 """A C or C++ marker that attachment rule 7 places on nothing -- alone on its line,
-outside a function's body, directly above a preprocessor conditional's line -- is
-warned about: one ``marker_above_conditional`` warning per marker, at its line, typed as
+outside a function's body, directly above a preprocessor conditional's line, unless it is
+an ``#if``, ``#ifdef`` or ``#ifndef`` that wraps one declaration -- is warned about: one ``marker_above_conditional`` warning per marker, at its line, typed as
 the marker (``analyse.rst``, rule 7). Every other marker on nothing, and every marker the
 rule does not reach, stays silent.
 
@@ -37,8 +37,12 @@ MSG = (
 
 SUB_TYPE = "marker_above_conditional"
 
-#: A one-arm conditional, the line right after the marker in most cases
-ARM = "#if FEATURE_B\nvoid active() {}\n#endif\n"
+#: A conditional around two functions, so a marker above it is on neither: the lines
+#: right after the marker in most cases
+ARM = "#if FEATURE_B\nvoid active() {}\nvoid idle() {}\n#endif\n"
+
+#: A conditional that wraps one function, which a marker above it documents
+ONE = "#if FEATURE_B\nvoid active() {}\n#endif\n"
 
 
 def _analyse(
@@ -130,6 +134,18 @@ def test_a_one_line_need_warns_with_every_field(tmp_path: Path) -> None:
             [(4, "need")],
             id="above-else",
         ),
+        pytest.param(
+            "// @Two macros, IMPL_MM, impl, []\n"
+            "#if FEATURE_B\nvoid active(int a) EXPORT WARN;\n#endif\n",
+            [(1, "need")],
+            id="two-macros-after-a-prototype",
+        ),
+        pytest.param(
+            "// @need-ids: REQ_A\n#if FEATURE_B\n"
+            "int active( int a, char b ) PRIVILEGED_FUNCTION( 1 );\n#endif\n",
+            [(1, "need-id-refs")],
+            id="a-macro-with-arguments-after-a-prototype",
+        ),
     ],
 )
 def test_each_marker_rule_7_places_on_nothing_warns(
@@ -175,14 +191,44 @@ def test_each_marker_rule_7_places_on_nothing_warns(
             "void active() {}\n#endif\n}\n",
             id="inside-the-arm",
         ),
+        pytest.param(
+            "namespace lib {\n// @Above one function, IMPL_O, impl, []\n" + ONE + "}\n",
+            id="wraps-one-declaration-need",
+        ),
+        pytest.param(
+            "namespace lib {\n// @need-ids: REQ_A\n" + ONE + "}\n",
+            id="wraps-one-declaration-reference",
+        ),
+        pytest.param(
+            "namespace lib {\n// @need impl: Above\n// :id: IMPL_ML\n// @endneed\n"
+            + ONE
+            + "}\n",
+            id="wraps-one-declaration-multi-line-need",
+        ),
+        pytest.param(
+            "class Widget {\n// @On a data member, IMPL_M, impl, []\n"
+            "#if FEATURE_B\nint size;\n#endif\n};\n",
+            id="wraps-one-data-member",
+        ),
+        pytest.param(
+            "// @A short macro, IMPL_SM, impl, []\n"
+            "#if FEATURE_B\nvoid active(int a) EXPORT;\n#endif\n",
+            id="wraps-one-prototype-with-a-short-macro",
+        ),
+        pytest.param(
+            "// @need-ids: REQ_A\n#if FEATURE_B\n"
+            "int active( int a, char b ) PRIVILEGED_FUNCTION;\n#endif\n",
+            id="wraps-one-prototype-with-a-long-macro",
+        ),
     ],
 )
 def test_a_marker_rule_7_does_not_place_stays_silent(
     tmp_path: Path, source: str
 ) -> None:
     """No warning where rule 7 does not decide: a trailing marker, one in a function's
-    body, one with a blank line or another directive between, and a marker on nothing
-    by another rule (a file header, nothing after it at file level)."""
+    body, one with a blank line or another directive between, a marker on nothing by
+    another rule (a file header, nothing after it at file level), and a marker of any kind
+    above a conditional that wraps one declaration, which it documents."""
     analyse = _analyse(tmp_path, source)
 
     assert analyse.all_marked_content

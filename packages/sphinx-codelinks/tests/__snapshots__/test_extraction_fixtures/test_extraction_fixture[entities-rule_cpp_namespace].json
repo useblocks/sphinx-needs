@@ -50,21 +50,25 @@
         "column": 40
       }
     },
-    "tagged_scope": "namespace gfx {\n// @Inside namespace, IMPL_R_NS_IN, impl\nint counter = 0;\n}",
+    "tagged_scope": "int counter = 0;",
     "scope": {
-      "kind": "namespace_definition",
-      "start": 2,
-      "end": 5,
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
       "language": "cpp",
-      "entity_kind": "namespace",
-      "qualified_name": "gfx",
+      "entity_kind": "variable",
+      "qualified_name": "gfx::counter",
       "semantic": [
         {
           "kind": "namespace",
           "name": "gfx"
+        },
+        {
+          "kind": "variable",
+          "name": "counter"
         }
       ],
-      "mechanism": "enclosing"
+      "mechanism": "leading"
     },
     "need": {
       "title": "Inside namespace",
@@ -73,6 +77,6 @@
       "links": []
     },
     "type": "need",
-    "tagged_scope_type": "namespace_definition"
+    "tagged_scope_type": "declaration"
   }
 ]

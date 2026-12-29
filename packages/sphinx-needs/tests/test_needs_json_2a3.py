@@ -1028,6 +1028,30 @@ def test_a_file_that_needs_no_own_entry_reads_no_work_tree(
     assert "fw" not in document.get("origins", {})
 
 
+@pytest.mark.parametrize("written", ["2a3", "2a2"])
+def test_an_empty_project_name_is_no_name(
+    make_app: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, written: str
+) -> None:
+    """Rules 1 and 14: a key of the table is a non-empty string, so ``project = ""`` names
+    no project: a ``"2a3"`` file's envelope has no name, the file no own entry (never one
+    under the key ``""``), and the work tree is not read though ``git = true`` is told.
+    A ``"2a2"`` file, which has no table, writes the empty name as before."""
+    calls = _calls_of_the_reader(monkeypatch)
+    conf = _conf(None, origin=GIT, project="").replace('"2a3"', f'"{written}"')
+    root = tmp_path / "repo"
+    src = _write(root / "docs", {"conf.py": conf, "index.rst": A_INDEX})
+    _work_tree(root, tmp_path / "home")
+    app = _build(make_app, src)
+    document = _document(app)
+    assert document["format_version"] == written
+    assert calls == []
+    assert "origins" not in document
+    assert document["project"] == (
+        {"version": "1.0"} if written == "2a3" else {"name": "", "version": "1.0"}
+    )
+    assert _hops(document) == {"REQ_1": [None], "REQ_2": [None]}
+
+
 #: The warning of a remote rule 16.9 left out for an include where rule 16 gives no
 #: url (none, or one that is not UTF-8): the included file may hold the remote.
 REMOTE_UNSURE_INCLUDE_NO_URL = (

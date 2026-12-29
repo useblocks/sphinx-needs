@@ -217,6 +217,10 @@ project's records with ``remote_url`` ``null``.
    [codelinks.projects.my_project]
    remote_url_pattern = "https://github.com/user/repo/blob/{commit}/{path}#L{line}"
 
+The pattern links to one repository, the one the project's ``src_dir`` is in. A file of another repository nested below
+``src_dir``, such as a submodule, gets no remote link from it, with one ``codelinks.nested_repository`` warning:
+:ref:`nested_repositories` says how to link it.
+
 **Common patterns:**
 
 - **GitHub:** ``https://github.com/user/repo/blob/{commit}/{path}#L{line}``
@@ -240,7 +244,9 @@ Each record ``codelinks analyse`` writes to ``marked_content.json`` has a ``remo
   record's line, exactly as the Sphinx build fills it, for any host; ``null`` outside a git repository, in one
   without a commit or whose commit cannot be read (see :ref:`git_root`), and for a pattern that cannot be filled (see
   :ref:`remote_url_pattern <remote_url_pattern>`), which derives no link from the remote either.
-- Otherwise it is derived from the URL of the repository's ``origin`` remote -- unless the project's
+  A file of another repository nested below ``src_dir`` has ``null`` too (see :ref:`nested_repositories`).
+- Otherwise it is derived from the URL of the ``origin`` remote of the repository the file is in, which may be one
+  nested below ``src_dir`` (:ref:`nested_repositories`) -- unless the project's
   ``remote_url_pattern`` cannot be filled, which leaves its links out (``null``) with remote URLs off too --, for these
   hosts only (in any letter case), each link pointing at the remote's own host:
 
@@ -269,9 +275,13 @@ Each record ``codelinks analyse`` writes to ``marked_content.json`` has a ``remo
 
   Without a commit, or outside a git repository, ``remote_url`` is ``null``.
 
-To link any of those, turn :ref:`set_remote_url` on and write the project a ``remote_url_pattern`` for its host: the
-web address of one line of one file at one commit, with ``{commit}``, ``{path}`` (the file's path from the repository
-root, POSIX) and ``{line}`` where the commit, the path and the line number go.
+To link any of those, where it is the project's own repository, turn :ref:`set_remote_url` on and write the project a
+``remote_url_pattern`` for its host: the web address of one line of one file at one commit, with ``{commit}``,
+``{path}`` (the file's path from the repository root, POSIX) and ``{line}`` where the commit, the path and the line
+number go. ``set_remote_url`` is one switch for all projects, and a Sphinx build then asks each of them for a pattern.
+For a repository nested below ``src_dir`` the warning is one per repository and names its directory. The pattern for
+another repository belongs to a project of its own (:ref:`nested_repositories`), as this project's gives its files no
+link; a linked work tree of the project's own repository is linked by this project's.
 
 .. _`ref_url_field`:
 
@@ -378,7 +388,7 @@ Defines a list of glob patterns for files and directories to exclude from discov
    When ``exclude`` is not set, its default is derived from this project's own :ref:`comment_type <discover_config>`, not applied globally:
 
    - ``comment_type = "ts"`` (the TypeScript/JavaScript family, which also discovers ``.js``/``.jsx``/``.mjs``/``.cjs`` files) defaults ``exclude`` to ``["**/node_modules/**", "**/dist/**", "**/build/**", "**/out/**", "**/coverage/**"]``. Without this, checked-in bundler/``tsc`` output would be scanned as source alongside the ``.ts`` it was generated from, producing duplicate need ids for the same marker.
-   - Every other ``comment_type`` (``cpp``, ``python``, ``rust``, ``go``, ``yaml``, ``jsonc``, ``bash``, ``powershell``, ``vhdl``, ``swift``, ``cs``, ...) defaults ``exclude`` to ``[]`` — no default exclusion at all.
+   - Every other ``comment_type`` (``cpp``, ``python``, ``rust``, ``go``, ``yaml``, ``jsonc``, ``bash``, ``powershell``, ``vhdl``, ``swift``, ``cs`` (or ``csharp``), ...) defaults ``exclude`` to ``[]`` — no default exclusion at all.
      A Swift project's build output (SwiftPM's ``.build/``, Xcode's ``DerivedData/``) and vendored dependencies (``Pods/``, ``Carthage/``) are usually gitignored, which :ref:`gitignore <discover_config>` honours; where they are not, add them to ``exclude``.
 
    ``**/lib/**`` is deliberately **not** in the ``ts`` default: it is ambiguous even within the JS/TS ecosystem, since many packages use ``lib/`` for hand-written source rather than as a ``tsc`` ``outDir`` — and it is common hand-written C/C++ library source outside that ecosystem entirely. If your ``ts`` project's ``outDir`` is ``lib``, add ``"**/lib/**"`` to your own ``exclude`` explicitly.
@@ -424,7 +434,7 @@ Specifies the comment syntax style used in the source code files. This determine
 
 **Type:** ``str``
 **Default:** ``"cpp"``
-**Supported values:** ``"cpp"``, ``"python"``, ``"cs"``, ``"ts"``, ``"yaml"``, ``"rust"``, ``"go"``, ``"jsonc"``, ``"bash"``, ``"powershell"``, ``"vhdl"``, ``"swift"``
+**Supported values:** ``"cpp"``, ``"python"``, ``"cs"``, ``"ts"``, ``"yaml"``, ``"rust"``, ``"go"``, ``"jsonc"``, ``"bash"``, ``"powershell"``, ``"vhdl"``, ``"swift"``; and ``"csharp"``, the same as ``"cs"``
 
 .. code-block:: toml
 
@@ -452,7 +462,7 @@ Specifies the comment syntax style used in the source code files. This determine
        ``""" """`` (docstrings)
      - ``.py``
    * - C#
-     - ``"cs"``
+     - ``"cs"`` or ``"csharp"``
      - ``//`` (single-line),
        ``/* */`` (multi-line),
        ``///`` (XML doc comments)
@@ -506,6 +516,9 @@ Specifies the comment syntax style used in the source code files. This determine
        ``/* */`` (multi-line, nestable),
        ``///`` and ``/** */`` (doc comments)
      - ``.swift``
+
+``"csharp"`` is how ubCode spells C#: a ``ubproject.toml`` that uses it is read by both tools, with the same result
+as ``"cs"``. Any other spelling (``"c#"``, ``"CS"``) is refused.
 
 .. note:: Future versions may support additional programming languages.
 
@@ -626,20 +639,35 @@ get_need_id_refs
 Enables the extraction of need IDs from source code comments. When enabled, **SourceAnalyse** will parse comments for specific markers that indicate need IDs, allowing them to be extracted for further usages.
 
 **Type:** ``bool``
-**Default:** ``False``
+**Default:** ``True``
 
 .. code-block:: toml
 
    [codelinks.projects.my_project.analyse]
    get_need_id_refs = true
 
+.. _`get_oneline_needs`:
+
 get_oneline_needs
 ^^^^^^^^^^^^^^^^^
 
 Enables the extraction of one-line needs directly from source code comments. When enabled, **SourceAnalyse** will parse comments for simplified :ref:`one-line patterns <oneline>` that represent needs, allowing them to be processed without requiring full RST syntax.
 
+One-line needs are read unless the project sets ``get_oneline_needs = false``. That value, in :file:`ubproject.toml` or in :file:`conf.py`, counts everywhere the project is read: ``codelinks analyse``, a build's ``src-trace`` directives, and the scan of a project no directive traces. With it
+
+- no one-line need is read, and none of the :ref:`one-line parser's warnings <oneline_invalid>` (``codelinks.oneline``) is given, nor any other warning about a one-line marker (``codelinks.duplicate_need``, ``codelinks.marker_above_conditional``);
+- multi-line needs and ``@need-ids:`` references are read as before;
+- the rules of :ref:`oneline_comment_style` are not checked (the required fields, a field named twice, the order of defaults, the type of a value), while an unknown key in that table, or a value the style cannot be built from (``needs_fields = "x"``), is still an error;
+- its start and end sequences are no markers of the project, so a reference marker or a multi-line word may be the same text.
+
+Set it in a project that traces its documentation comments by reference markers alone: with the default start sequence ``@``, a line such as ``@param a, b`` can otherwise be read as a one-line need, or warned about.
+
+A project that reads none of the three (``get_need_id_refs`` and ``get_oneline_needs`` ``false``, ``get_multiline_needs`` not set) traces nothing, without a warning: ``codelinks analyse``, and a build with a ``src-trace`` directive for it, count ``0 markers``.
+
+In the Python API, a ``SourceAnalyseConfig()`` built directly has one-line needs off unless ``get_oneline_needs=True`` is passed, and its ``check_fields_configuration()`` then reports no clash with a one-line sequence.
+
 **Type:** ``bool``
-**Default:** ``False``
+**Default:** ``True``
 
 .. code-block:: toml
 
@@ -677,7 +705,9 @@ Specifies an explicit path to the Git repository root directory. This option is 
 When not set, **Sphinx-CodeLinks** takes the nearest directory holding a ``.git`` directory, or a ``.git`` file naming
 one, starting at ``src_dir`` itself and going up. A ``src_dir`` that is the root of a work tree inside another
 repository's -- a submodule, a nested repository, a linked worktree placed inside the main checkout -- so links with
-that work tree's own commit and paths relative to it, not the enclosing repository's.
+that work tree's own commit and paths relative to it, not the enclosing repository's. The setting and this search
+name the repository ``src_dir`` is in; a file in a repository nested below ``src_dir`` is linked to that one, see
+:ref:`nested_repositories`.
 
 The commit is read from the files of the git directory -- ``HEAD``, the ref it names or ``packed-refs``, and a
 worktree's ``commondir`` -- never by running ``git``. A file that is there and cannot be read (one the user running the
@@ -691,7 +721,7 @@ above ``src_dir``, is made once per project in a Sphinx build, however many ``sr
 ``config`` alone is warned about (``codelinks.git_config``) and the links are still written, since they need only the
 commit.
 
-It must be ``src_dir`` or a directory above it, since every source path is relative to it;
+It must be ``src_dir`` or a directory above it, since the project's source paths are relative to it;
 otherwise it is ignored with a ``codelinks.git_root`` warning and the repository root is
 detected from ``src_dir``, as when it is not set.
 
@@ -703,7 +733,87 @@ detected from ``src_dir``, as when it is not set.
    [codelinks.projects.my_project.analyse]
    git_root = "/absolute/path/to/repo"
 
-.. note:: When ``git_root`` is explicitly set (and contains ``src_dir``), **Sphinx-CodeLinks** will use this path directly without attempting auto-detection. Ensure the path points to a valid Git repository containing a ``.git`` directory.
+.. note:: When ``git_root`` is explicitly set (and contains ``src_dir``), **Sphinx-CodeLinks** will use this path directly for the repository ``src_dir`` is in, without attempting auto-detection. Ensure the path points to a valid Git repository containing a ``.git`` directory. A repository nested below ``src_dir`` is still its own (see :ref:`nested_repositories`).
+
+.. _`nested_repositories`:
+
+Repositories nested below ``src_dir``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A git submodule, a clone placed inside the checkout, or a linked work tree (``git worktree add``) below ``src_dir`` is a
+repository of its own, with its own commit. The remote link of a traced file names the repository the file is in:
+
+- **Which repository that is.** The nearest directory at or above the file's own, below ``src_dir``, that git takes for
+  the root of one, so in a submodule of a submodule the inner one. It holds a ``.git`` file, or a ``.git`` directory
+  that passes git's own test: a ``HEAD`` that names a ref (``refs/...``) or a commit, and the directories ``objects``
+  and ``refs``, looked for in the common directory where a ``commondir`` file names one. Any other ``.git`` directory,
+  an empty one for example, is walked past, as git does, and the files keep the links of the repository around it. A
+  part that is there and cannot be looked at or read counts as there, since git may accept it when another user runs
+  it. A file reached through a symbolic link is where the link points. :ref:`git_root <git_root>` says which repository
+  ``src_dir`` itself is in, and changes nothing for one nested below it. The search for that one, at ``src_dir`` and
+  above, differs: it stops at any ``.git`` directory, and goes on past a ``.git`` file that names no directory.
+- **A link from** :ref:`remote_url_pattern <remote_url_pattern>`. The pattern links to the commits of one repository,
+  the project's own. A file of another repository nested below ``src_dir`` gets no remote link from it: its needs have
+  no remote URL, its references fall back to the local URL when :ref:`set_local_url` is on (unless ``local_url_field``
+  shares the remote field's name), and ``codelinks analyse`` writes ``null``. A second clone of the same remote counts
+  as another repository, since its commit is its own. A linked work tree of the project's own repository does not: its
+  files are linked, with the work tree's commit and their path in it.
+- **A link derived from the remote** (:ref:`remote_url_in_analyse`). It is formed from the nested repository's own
+  ``origin``, its commit, and the file's path from its root.
+- **A nested repository without a commit**, or whose commit cannot be read (a ``.git`` file that is no git file or
+  names no git directory, an unreadable ``HEAD``, a text that is no commit), gives its files no remote link of either
+  kind, never the enclosing repository's. The project's other files keep theirs.
+
+Each nested repository whose files lose a link is one warning for the project, however many files and directives there
+are (under ``-j N``, once per reading process that analyses it). The warning names the repository's directory and says
+why: ``codelinks.git_head`` or ``codelinks.git_ref`` for one that gives no commit, else ``codelinks.nested_repository``
+for one whose commits the pattern does not link to. Where ``codelinks analyse`` derives the link from the remote, it is
+``codelinks.git_remote`` or ``codelinks.git_config`` for one without a remote URL, and ``codelinks.git_host`` for one
+whose remote is of a host, or a form, no link is derived for. Nothing is said about a nested repository no marker is
+found in, and a build says nothing while remote links are off, or for a project for which no git root is found
+(``codelinks.git_root``).
+
+An incremental build keeps the links of the files it does not analyse again: after a directory became a repository,
+stopped being one or was repaired, build once with ``-E``.
+
+**To link the files of a nested repository**, trace it as a project of its own, with its own ``remote_url_pattern``,
+and exclude it, and any symbolic link into it, from the project around it. For a submodule at ``vendor/lib``, with this
+file in ``docs/``:
+
+.. code-block:: toml
+
+   [codelinks]
+   set_remote_url = true
+
+   [codelinks.projects.firmware]
+   remote_url_pattern = "https://github.com/acme/fw/blob/{commit}/{path}#L{line}"
+
+   [codelinks.projects.firmware.source_discover]
+   src_dir = ".."
+   exclude = ["vendor/lib/**"]
+   comment_type = "cpp"
+
+   [codelinks.projects.lib]
+   remote_url_pattern = "https://github.com/acme/lib/blob/{commit}/{path}#L{line}"
+
+   [codelinks.projects.lib.source_discover]
+   src_dir = "../vendor/lib"
+   comment_type = "cpp"
+
+The patterns of ``exclude`` are relative to the project's own ``src_dir``, while ``src_dir`` is relative to the
+configuration file; the absolute path the warning prints excludes nothing. With local URLs on, excluding the directory
+also saves the output a second copy and page of its files, made for the project that has no remote link for them.
+
+One-line and multi-line needs are created by a directive, so the new project needs a ``src-trace`` of its own
+(``:project: lib``); references are attached without one.
+
+**To leave them without a link**, silence that warning alone, in :file:`conf.py`:
+
+.. code-block:: python
+
+   suppress_warnings = ["codelinks.nested_repository"]
+
+A nested repository that gives no commit still warns, with its own code.
 
 .. _`oneline_comment_style`:
 
@@ -823,7 +933,7 @@ Configuration for :ref:`multi-line need <multiline_needs>` extraction.
 - ``default_markup`` (``str``) - The markup of a block whose open line names none (``@need req: …`` rather than ``@need[md] req: …``); it must be a key of ``markups``
 - ``markups`` (``dict[str, str]``) - Markup tag → the ``doctype`` suffix the need's body is parsed with. A table given here replaces the default one, so list ``rst`` and ``md`` too when you add a tag (``myst = ".md"``, say). A suffix must not be empty; beyond that the suffixes are not checked here: whether a parser exists for one is decided when the need is rendered
 
-When ``get_multiline_needs`` is on, both words take part in the check that no two markers of a project are the same (as the one-line style's and the ``@need-ids:`` markers do); with it off they are no markers of the project, and a ``@need`` reference marker, say, stays valid. The check is for equality: the default one-line start ``@`` is a prefix of ``@need``, and what keeps the two apart is that :ref:`a block's lines are never read as one-line needs <multiline_needs>`.
+When ``get_multiline_needs`` is on, both words take part in the check that no two markers of a project are the same (as the ``@need-ids:`` markers do, and the one-line style's sequences while one-line needs are on); with it off they are no markers of the project, and a ``@need`` reference marker, say, stays valid. The check is for equality: the default one-line start ``@`` is a prefix of ``@need``, and what keeps the two apart is that :ref:`a block's lines are never read as one-line needs <multiline_needs>`.
 
 .. _`preprocessor_config`:
 

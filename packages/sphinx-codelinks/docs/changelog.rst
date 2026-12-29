@@ -9,6 +9,44 @@ Unreleased
 New and Improved
 ................
 
+- ✨ C/C++: a comment directly above an ``#if`` that wraps one declaration documents that declaration
+  (rule 7 of :ref:`attachment`). A one-line need, a multi-line need or a ``@need-ids:`` reference directly above an
+  ``#if``, ``#ifdef`` or ``#ifndef`` whose first arm holds one function, type, ``typedef``, variable or ``#define``,
+  and whose ``#elif`` and ``#else`` arms declare nothing else, is attached to it, as if the ``#`` line were not there.
+  **This changes what existing projects record**: such a marker was attached to no entity, with a
+  ``codelinks.marker_above_conditional`` warning. The warning is gone, and its ``scope``, its ``tagged_scope`` and its
+  need's code location now name the declaration. Above one data member or enumerator, they name the class, struct,
+  union or enum around it, as without the ``#if``. The need's ID, title, type, links and URL fields do not change.
+  To keep a comment off the declaration, leave a blank line between it and the ``#if``: it is then about the namespace
+  or class around it, or about none, as before.
+  Above an include guard (or a flag's default written as one, ``#ifndef X`` then ``#define X`` with no value), a
+  condition that names ``__cplusplus``, several declarations, a nested ``#if`` or ``#include``, or an ``#else`` that
+  declares something else, a marker is still attached to nothing, with the warning. So is one above a declaration the
+  grammar cannot read, with one exception: a function prototype with one macro the grammar does not know between its
+  parameters and the ``;``, on the same row or the next (``void f(int a) EXPORT;``, FreeRTOS's
+  ``... PRIVILEGED_FUNCTION;``), is one declaration, and the marker is attached to it, unless the function's name and
+  parameters take at most ten characters and the macro is longer, or the function has a trailing return type. Two such
+  macros, a macro with arguments, or a macro after a variable are still refused. The libclang engine attaches no
+  marker to any entity, as before. An environment of an earlier version is read again once after the upgrade.
+
+- ✨ C/C++: a marker above a macro, a ``typedef`` or ``using`` alias, a variable or a type nested in a class is
+  attached to it (rule 9 of :ref:`attachment`). A one-line need, a multi-line need or a ``@need-ids:`` reference
+  directly above (or after it on its line) a ``#define``, a ``typedef``, a ``using`` alias,
+  a variable outside every function body
+  (``extern``, ``static``, ``const``, an array, a function pointer, a variable template, a static member's definition),
+  or a struct, class, union or enum nested in a class now records that entity as its ``scope``:
+  kind ``macro``, ``typedef``, ``variable``, or the nested type's own kind,
+  named as its declaration writes it, inside its namespaces and classes (a macro by its name alone).
+  **This changes what existing projects record**: such a marker used to be attached to nothing (at file level)
+  or to the namespace or class around it,
+  so its ``scope``, its ``tagged_scope`` and its need's code location
+  (the entity a need's source names, ``semantic``) now name the variable, macro or typedef instead -- for example
+  ``variable ns::counter`` where it read ``namespace ns``. The need's ID, title, type, links and URL fields do not
+  change, and nor does any reference's target need. A marker on a data member (a static one too), a member
+  ``typedef`` or ``using`` alias or an enumerator stays with the class, struct or enum around it, as before, and so
+  does one inside a function's body. The libclang engine attaches no marker to any entity, as before. An environment
+  of an earlier version is read again once after the upgrade.
+
 - ✨ C/C++: a bare-metal GNU toolchain's C library is found with no configuration
   (:ref:`preprocessor_sysroot_derived`). An entry of ``compile_commands.json`` whose compiler is named with a
   directory (``/opt/gcc-arm/bin/arm-none-eabi-gcc``, or a path relative to the entry's ``directory``), with no
@@ -82,6 +120,11 @@ New and Improved
   rewrite those whose ids are not the ones meant, and then add ``codelinks.id_list_changed`` to ``suppress_warnings``.
   Under ``-W`` it fails the build until then. It is to be removed in a later release, with the old reading.
 
+- 👌 ``comment_type = "csharp"`` is accepted for C#, as ubCode writes it, and is the same as ``"cs"``
+  (:ref:`discover_config`): one ``ubproject.toml`` with a C# project serves both tools, where it stopped the build and
+  ``codelinks analyse``. ``codelinks discover --comment-type csharp`` is accepted too. Any other spelling is still
+  refused, by a message whose list of accepted values now holds ``csharp``.
+
 - 👌 Importing ``sphinx_codelinks`` no longer imports Sphinx, Sphinx-Needs, typer or jsonschema: the extension's
   ``setup`` is loaded when Sphinx asks for it, so ``extensions = ["sphinx_codelinks"]`` and
   ``from sphinx_codelinks import setup`` work as before. The ``codelinks`` command starts faster: ``codelinks --help``
@@ -89,6 +132,79 @@ New and Improved
 
 Fixes
 .....
+
+- 🐛 A traced file's remote link names the repository the file is in (:ref:`nested_repositories`). A file of a
+  submodule, a nested clone or a linked work tree below ``src_dir`` was linked with the enclosing repository's commit
+  and a path below it (``vendor/lib/src/lib.c``), which that commit does not hold, so the link was dead, and nothing
+  said so. **Is this breaking for you?** Only if a project traces such files with remote links on, two projects
+  trace one file, or a git file is a device:
+
+  - ``remote_url_pattern`` links to the commits of the project's own repository, so the files of another repository or
+    clone nested below ``src_dir`` now get no remote link from it, and the project one ``codelinks.nested_repository``
+    warning per nested repository, which fails a ``-W`` build. Trace the nested repository as a project of its own,
+    with its own pattern, and ``exclude`` it from the first, or add the code to ``suppress_warnings``. With local URLs
+    on, the references in these files fall back to the local link. Where the enclosing repository itself tracks the
+    files (somebody ran ``git init`` over them), their old link worked, and it is gone too. A ``.git`` directory that
+    git does not take for a git directory, an empty one for example, is no repository, and changes nothing.
+  - The files of a linked work tree of the project's own repository are linked with that work tree's commit and their
+    path in it.
+  - Where ``codelinks analyse`` derives the link from the remote, it is the nested repository's own ``origin``, commit
+    and root; one without an ``origin``, or on a host no link is derived for, is one warning naming it
+    (``codelinks.git_remote``, ``codelinks.git_config``, ``codelinks.git_host``). The ``source`` of a multi-line record
+    (``path``, ``root``, ``commit``) describes that repository, with or without a link.
+  - A nested repository without a commit, or whose git files cannot be read, gives its files no remote link, with one
+    warning naming it and the reason (``codelinks.git_head``, ``codelinks.git_ref``), which suppressing
+    ``codelinks.nested_repository`` does not silence.
+  - A configured :ref:`git_root` still says which repository ``src_dir`` is in, and no longer covers one nested below.
+  - Where two projects under different roots trace one file, a reference still gets the link of each, but one entry
+    where both are the same text, and no local link where the other project gives a remote one. Under one root it still
+    gets one, but of the first project by name that gives a remote link (else a local one), not of the first by name
+    whatever it gives.
+  - A git file (``HEAD``, a ref, ``commondir``, ``config``) that is a pipe or a device is refused, not opened, in the
+    project's own repository too, where a pipe made the build hang. A ``config`` that is ``/dev/null``, as a sandbox
+    may mask it, is then a ``codelinks.git_config`` warning rather than ``codelinks.git_remote``; the links from a
+    pattern stay.
+
+  Any other project, with no repository, no ``.git`` file and no unreadable ``.git`` directory below its ``src_dir`` and
+  no second project that traces its files, sees no change.
+  ``env_version`` is 29, so the first build after the upgrade reads every document again.
+  (`#2735 <https://github.com/useblocks/sphinx-needs/issues/2735>`__)
+
+- 🐛 C/C++: a marker directly above a stray ``#endif`` or ``#else`` is no longer attached to the one declaration
+  wrapped by the ``#if`` after it, but to nothing, with the ``codelinks.marker_above_conditional`` warning (rule 7 of
+  :ref:`attachment`), where the grammar leaves that line as a bare token, as it can in unfinished source. Only a
+  development version with the ``#if`` rule above attached it so; no release did.
+
+- 🐛 ``get_oneline_needs = false`` is honoured (:ref:`get_oneline_needs`). **A project that wrote** ``false`` **and still
+  relied on its one-line needs loses them**: the value was overwritten with ``true`` on every path, so its needs were
+  created all the same; remove the key, or set ``true``, to keep them. A project that does not set the key, or sets
+  ``true``, sees no change: one-line needs are read, as they were (the documentation gave ``False`` as the default).
+  With ``false``, in ``ubproject.toml`` or in ``conf.py``, ``codelinks analyse`` and a build read no one-line need and
+  give none of the one-line parser's warnings (``codelinks.oneline``), nor any other warning about a one-line marker
+  (``codelinks.duplicate_need``, ``codelinks.marker_above_conditional``), while multi-line needs and ``@need-ids:``
+  references are read as before. The rules of ``oneline_comment_style`` are then not checked, and its start and end
+  sequences are no markers of the project. The first build after the upgrade reads the documents of a project that
+  wrote ``false`` again, by itself (#1889).
+
+  **A value that is no boolean** (``"false"``, ``0``, ``1``), which was overwritten unread, **now stops the build and**
+  ``codelinks analyse`` (exit code 2) with a configuration error, as for ``get_need_id_refs`` and
+  ``get_multiline_needs``: ``Schema validation error in field 'get_oneline_needs': 0 is not of type 'boolean'``.
+  Write ``true`` or ``false``.
+
+  **A project that wrote** ``false`` **for both** ``get_need_id_refs`` **and** ``get_oneline_needs`` had its one-line
+  needs traced all the same, and now traces nothing (unless ``get_multiline_needs`` is on), without a warning.
+
+- 🐛 No list is written into a references field that a project declares as something else. Where a project declares
+  the field of its ``@need-ids:`` references itself, its declaration wins, and ``needs_fields = {"code_url": {}}``
+  makes ``code_url`` a string field: the list of links was written into it all the same, and every referenced need
+  failed the schema validation (an ``ERROR`` each). Nothing is written now into a field that is not a list of strings
+  on the need's type, such as a string or a list of integers. The need keeps the value it has, its references do not
+  count as attached, and one ``codelinks.config`` warning per need type and field says so, beside the one that names
+  the cure (:ref:`need_id_refs_in_build`). **Is this breaking for you?** Only if a project declares the field as
+  anything but a list of strings and reads the links from it all the same, in ``needs.json``, in a filter or on the
+  need's card: they are no longer there. Remove your declaration of the field, and the extension's own, a list of
+  strings, holds them.
+  (`#2730 <https://github.com/useblocks/sphinx-needs/issues/2730>`__)
 
 - 🐛 A ``src-trace`` whose ``:directory:`` names no directory below ``src_dir``, or whose project's ``src_dir``
   does not exist, now warns once at the directive, where it traced nothing and said nothing, so every need of that

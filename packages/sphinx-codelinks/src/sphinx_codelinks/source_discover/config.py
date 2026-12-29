@@ -98,6 +98,31 @@ class CommentType(str, Enum):  # noqa: UP042  # StrEnum changes str(member), whi
     swift = "swift"
 
 
+COMMENT_TYPE_ALIASES: dict[str, CommentType] = {"csharp": CommentType.cs}
+"""Further spellings of a ``comment_type``, each read as the comment type it names.
+
+``csharp`` is ubCode's spelling of C#, so that one ``ubproject.toml`` serves both tools.
+An alias is resolved where a configuration object is made (:func:`resolve_comment_type`),
+so no table is keyed by one and no record holds one: the only place that keeps it is the
+``source_discover`` section as the user wrote it."""
+
+CommentTypeName = Enum(
+    "CommentTypeName",
+    {name: name for name in (*CommentType.__members__, *COMMENT_TYPE_ALIASES)},
+    type=str,
+)
+"""Every accepted spelling of a ``comment_type``, for the choices of a CLI option."""
+
+
+def resolve_comment_type(comment_type: Any) -> Any:
+    """The comment type an alias names (:data:`COMMENT_TYPE_ALIASES`), as its plain
+    string; any other value, an invalid one included, as given: the schema refuses it.
+    """
+    if isinstance(comment_type, str) and comment_type in COMMENT_TYPE_ALIASES:
+        return COMMENT_TYPE_ALIASES[comment_type].value
+    return comment_type
+
+
 def default_exclude_for_comment_type(comment_type: str) -> list[str]:
     """Resolve the default ``exclude`` patterns for a given ``comment_type``.
 
@@ -174,13 +199,14 @@ class SourceDiscoverConfig:
         metadata={
             "schema": {
                 "type": "string",
-                "enum": sorted(COMMENT_FILETYPE),
+                "enum": sorted((*COMMENT_FILETYPE, *COMMENT_TYPE_ALIASES)),
             }
         },
     )
-    """The file types to discover."""
+    """The file types to discover: an alias (``csharp``) is resolved on construction."""
 
     def __post_init__(self) -> None:
+        self.comment_type = resolve_comment_type(self.comment_type)
         # ``None`` means "the user didn't set exclude" (a dataclass field
         # default can't otherwise be told apart from an explicit ``[]``) —
         # resolve it to the comment_type-derived default. An explicit value,

@@ -1,0 +1,196 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 69
+      }
+    },
+    "tagged_scope": "void later(int a);",
+    "scope": {
+      "kind": "declaration",
+      "start": 3,
+      "end": 3,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "later",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "later"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "__cplusplus in a later arm",
+      "id": "IMPL_R_COND_CPP_LATER_CPLUSPLUS",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 4
+      },
+      "end": {
+        "row": 6,
+        "column": 66
+      }
+    },
+    "tagged_scope": "namespace both { void one(); }",
+    "scope": {
+      "kind": "namespace_definition",
+      "start": 9,
+      "end": 9,
+      "language": "cpp",
+      "entity_kind": "namespace",
+      "qualified_name": "both",
+      "semantic": [
+        {
+          "kind": "namespace",
+          "name": "both"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A namespace in both arms",
+      "id": "IMPL_R_COND_CPP_BOTH_NAMESPACE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "namespace_definition"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 13,
+        "column": 8
+      },
+      "end": {
+        "row": 13,
+        "column": 69
+      }
+    },
+    "tagged_scope": "struct In { int x; }",
+    "scope": {
+      "kind": "struct_specifier",
+      "start": 16,
+      "end": 16,
+      "language": "cpp",
+      "entity_kind": "struct",
+      "qualified_name": "Holder::In",
+      "semantic": [
+        {
+          "kind": "class",
+          "name": "Holder"
+        },
+        {
+          "kind": "struct",
+          "name": "In"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A nested type in both arms",
+      "id": "IMPL_R_COND_CPP_BOTH_NESTED",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "struct_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 21,
+        "column": 8
+      },
+      "end": {
+        "row": 21,
+        "column": 73
+      }
+    },
+    "tagged_scope": "enum Shade {\n    // @An enumerator in both arms, IMPL_R_COND_CPP_BOTH_ENUMERATOR, impl\n#if A\n    DARK = 1,\n#else\n    DARK = 2,\n#endif\n    LIGHT\n}",
+    "scope": {
+      "kind": "enum_specifier",
+      "start": 21,
+      "end": 29,
+      "language": "cpp",
+      "entity_kind": "enum",
+      "qualified_name": "Shade",
+      "semantic": [
+        {
+          "kind": "enum",
+          "name": "Shade"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "An enumerator in both arms",
+      "id": "IMPL_R_COND_CPP_BOTH_ENUMERATOR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "enum_specifier"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 29,
+        "column": 4
+      },
+      "end": {
+        "row": 29,
+        "column": 67
+      }
+    },
+    "tagged_scope": "void body(int a) { a = 1; }",
+    "scope": {
+      "kind": "function_definition",
+      "start": 32,
+      "end": 32,
+      "language": "cpp",
+      "entity_kind": "function",
+      "qualified_name": "body",
+      "semantic": [
+        {
+          "kind": "function",
+          "name": "body"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A parse error in a later arm",
+      "id": "IMPL_R_COND_CPP_LATER_ERROR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "function_definition"
+  }
+]

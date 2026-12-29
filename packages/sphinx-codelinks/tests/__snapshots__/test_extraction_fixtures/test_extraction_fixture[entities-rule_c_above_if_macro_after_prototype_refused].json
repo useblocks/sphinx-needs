@@ -1,0 +1,914 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 4
+      },
+      "end": {
+        "row": 0,
+        "column": 76
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Two prototypes with a long macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_TWO_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 5,
+        "column": 4
+      },
+      "end": {
+        "row": 5,
+        "column": 78
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Two prototypes with a short macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_TWO_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 10,
+        "column": 4
+      },
+      "end": {
+        "row": 10,
+        "column": 79
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A declaration after a long macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_SECOND_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 15,
+        "column": 4
+      },
+      "end": {
+        "row": 15,
+        "column": 81
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A declaration after a short macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_SECOND_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 20,
+        "column": 4
+      },
+      "end": {
+        "row": 20,
+        "column": 62
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Two long macros",
+      "id": "IMPL_R_COND_C_AFTER_NOT_MACROS_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 24,
+        "column": 4
+      },
+      "end": {
+        "row": 24,
+        "column": 64
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Two short macros",
+      "id": "IMPL_R_COND_C_AFTER_NOT_MACROS_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 28,
+        "column": 4
+      },
+      "end": {
+        "row": 28,
+        "column": 79
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A macro before the return type too",
+      "id": "IMPL_R_COND_C_AFTER_NOT_BOTH_ENDS",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 32,
+        "column": 4
+      },
+      "end": {
+        "row": 32,
+        "column": 64
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A long macro called",
+      "id": "IMPL_R_COND_C_AFTER_NOT_CALL_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 36,
+        "column": 4
+      },
+      "end": {
+        "row": 36,
+        "column": 78
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A call after a forgotten semicolon",
+      "id": "IMPL_R_COND_C_AFTER_NOT_CALL_ROW",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 41,
+        "column": 4
+      },
+      "end": {
+        "row": 41,
+        "column": 66
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A short macro called",
+      "id": "IMPL_R_COND_C_AFTER_NOT_CALL_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 45,
+        "column": 4
+      },
+      "end": {
+        "row": 45,
+        "column": 67
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A variable with a macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_VARIABLE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 49,
+        "column": 4
+      },
+      "end": {
+        "row": 49,
+        "column": 81
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A function pointer with a short macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_CALLBACK",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 53,
+        "column": 4
+      },
+      "end": {
+        "row": 53,
+        "column": 85
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A function pointer with a long macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_CALLBACK_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 57,
+        "column": 4
+      },
+      "end": {
+        "row": 57,
+        "column": 65
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A typedef with a macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_TYPEDEF",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 61,
+        "column": 4
+      },
+      "end": {
+        "row": 61,
+        "column": 83
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A second declarator before the macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_DECLARATORS",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 65,
+        "column": 4
+      },
+      "end": {
+        "row": 65,
+        "column": 67
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A character no token holds",
+      "id": "IMPL_R_COND_C_AFTER_NOT_STRAY",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 69,
+        "column": 4
+      },
+      "end": {
+        "row": 69,
+        "column": 87
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A character no token holds after a macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_STRAY_AFTER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 73,
+        "column": 4
+      },
+      "end": {
+        "row": 73,
+        "column": 76
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "An error in the parameters too",
+      "id": "IMPL_R_COND_C_AFTER_NOT_PARAMETERS",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 77,
+        "column": 4
+      },
+      "end": {
+        "row": 77,
+        "column": 92
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A function pointer with a macro in the else",
+      "id": "IMPL_R_COND_C_AFTER_NOT_CALLBACK_ELSE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 83,
+        "column": 4
+      },
+      "end": {
+        "row": 83,
+        "column": 82
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A typedef with a macro in the else",
+      "id": "IMPL_R_COND_C_AFTER_NOT_TYPEDEF_ELSE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 89,
+        "column": 4
+      },
+      "end": {
+        "row": 89,
+        "column": 89
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A forgotten semicolon and nothing after",
+      "id": "IMPL_R_COND_C_AFTER_NOT_FORGOTTEN_LAST",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 93,
+        "column": 4
+      },
+      "end": {
+        "row": 93,
+        "column": 84
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A forgotten semicolon before a function",
+      "id": "IMPL_R_COND_C_AFTER_NOT_FORGOTTEN",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 98,
+        "column": 4
+      },
+      "end": {
+        "row": 98,
+        "column": 88
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A forgotten semicolon before a variable",
+      "id": "IMPL_R_COND_C_AFTER_NOT_FORGOTTEN_VAR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 103,
+        "column": 4
+      },
+      "end": {
+        "row": 103,
+        "column": 87
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Another name in the else and a long macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_OTHER_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 109,
+        "column": 4
+      },
+      "end": {
+        "row": 109,
+        "column": 89
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Another name in the else and a short macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_OTHER_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 115,
+        "column": 4
+      },
+      "end": {
+        "row": 115,
+        "column": 67
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A macro in a parameter",
+      "id": "IMPL_R_COND_C_AFTER_NOT_PARAMETER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 119,
+        "column": 4
+      },
+      "end": {
+        "row": 119,
+        "column": 71
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A definition with a macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_DEFINITION",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 123,
+        "column": 4
+      },
+      "end": {
+        "row": 123,
+        "column": 81
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A definition with a long macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_DEFINITION_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 127,
+        "column": 4
+      },
+      "end": {
+        "row": 127,
+        "column": 77
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A long macro after a blank line",
+      "id": "IMPL_R_COND_C_AFTER_NOT_BLANK_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 133,
+        "column": 4
+      },
+      "end": {
+        "row": 133,
+        "column": 79
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A short macro after a blank line",
+      "id": "IMPL_R_COND_C_AFTER_NOT_BLANK_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 139,
+        "column": 4
+      },
+      "end": {
+        "row": 139,
+        "column": 82
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A long macro with a comment of its own",
+      "id": "IMPL_R_COND_C_AFTER_NOT_OWN_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 145,
+        "column": 4
+      },
+      "end": {
+        "row": 145,
+        "column": 84
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A short macro with a comment of its own",
+      "id": "IMPL_R_COND_C_AFTER_NOT_OWN_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 151,
+        "column": 4
+      },
+      "end": {
+        "row": 151,
+        "column": 87
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A long macro and its comment on one row",
+      "id": "IMPL_R_COND_C_AFTER_NOT_OWN_ROW_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 156,
+        "column": 4
+      },
+      "end": {
+        "row": 156,
+        "column": 89
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A short macro and its comment on one row",
+      "id": "IMPL_R_COND_C_AFTER_NOT_OWN_ROW_SHORT",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 161,
+        "column": 4
+      },
+      "end": {
+        "row": 161,
+        "column": 82
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A macro before the return type only",
+      "id": "IMPL_R_COND_C_AFTER_NOT_BEFORE_TYPE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 165,
+        "column": 4
+      },
+      "end": {
+        "row": 165,
+        "column": 75
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A macro before the name only",
+      "id": "IMPL_R_COND_C_AFTER_NOT_BEFORE_NAME",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 169,
+        "column": 4
+      },
+      "end": {
+        "row": 169,
+        "column": 70
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A second bare identifier",
+      "id": "IMPL_R_COND_C_AFTER_NOT_BARE_TWICE",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 174,
+        "column": 4
+      },
+      "end": {
+        "row": 174,
+        "column": 82
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Two functions and a long macro",
+      "id": "IMPL_R_COND_C_AFTER_NOT_DECLARATORS_LONG",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  }
+]

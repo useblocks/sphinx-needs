@@ -1,0 +1,40 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 8
+      },
+      "end": {
+        "row": 1,
+        "column": 55
+      }
+    },
+    "tagged_scope": "enum Colour {\n    // @An enumerator, IMPL_R_COND_CPP_ENUMERATOR, impl\n#if A\n    RED,\n#endif\n    GREEN\n}",
+    "scope": {
+      "kind": "enum_specifier",
+      "start": 1,
+      "end": 7,
+      "language": "cpp",
+      "entity_kind": "enum",
+      "qualified_name": "Colour",
+      "semantic": [
+        {
+          "kind": "enum",
+          "name": "Colour"
+        }
+      ],
+      "mechanism": "enclosing"
+    },
+    "need": {
+      "title": "An enumerator",
+      "id": "IMPL_R_COND_CPP_ENUMERATOR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "enum_specifier"
+  }
+]

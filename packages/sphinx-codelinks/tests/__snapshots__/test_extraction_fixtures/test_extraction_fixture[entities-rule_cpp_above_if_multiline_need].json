@@ -1,0 +1,60 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 3
+      },
+      "end": {
+        "row": 2,
+        "column": 11
+      }
+    },
+    "tagged_scope": "void multi();",
+    "need": {
+      "type": "impl",
+      "title": "Above a conditional",
+      "id": "IMPL_R_COND_CPP_ML",
+      "content": "",
+      "doctype": ".rst"
+    },
+    "markup": "rst",
+    "source": {
+      "project": "",
+      "path": "case.cpp",
+      "root": "src_dir",
+      "commit": null,
+      "start": {
+        "line": 1,
+        "col": 3
+      },
+      "end": {
+        "line": 3,
+        "col": 11
+      },
+      "content_start": null,
+      "option_lines": {
+        "id": 2
+      },
+      "scope": {
+        "kind": "declaration",
+        "start": 5,
+        "end": 5,
+        "language": "cpp",
+        "entity_kind": "function",
+        "qualified_name": "multi",
+        "semantic": [
+          {
+            "kind": "function",
+            "name": "multi"
+          }
+        ],
+        "mechanism": "leading"
+      }
+    },
+    "type": "multiline-need",
+    "tagged_scope_type": "declaration"
+  }
+]

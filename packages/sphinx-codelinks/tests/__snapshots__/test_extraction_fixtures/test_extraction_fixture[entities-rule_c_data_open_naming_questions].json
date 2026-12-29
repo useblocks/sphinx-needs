@@ -1,0 +1,78 @@
+[
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 1,
+        "column": 4
+      },
+      "end": {
+        "row": 1,
+        "column": 68
+      }
+    },
+    "tagged_scope": "typedef struct P { int x; } P_t;",
+    "scope": {
+      "kind": "type_definition",
+      "start": 3,
+      "end": 3,
+      "language": "c",
+      "entity_kind": "struct",
+      "qualified_name": "P_t",
+      "semantic": [
+        {
+          "kind": "struct",
+          "name": "P_t"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A tagged struct in a typedef",
+      "id": "IMPL_R_DATA_C_TAGGED_TYPEDEF",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "type_definition"
+  },
+  {
+    "filepath": "case.c",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 3,
+        "column": 4
+      },
+      "end": {
+        "row": 3,
+        "column": 68
+      }
+    },
+    "tagged_scope": "struct R { int a; } rv;",
+    "scope": {
+      "kind": "declaration",
+      "start": 5,
+      "end": 5,
+      "language": "c",
+      "entity_kind": "variable",
+      "qualified_name": "rv",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "rv"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A struct defined with a variable",
+      "id": "IMPL_R_DATA_C_STRUCT_VAR",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]

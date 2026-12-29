@@ -561,23 +561,49 @@ def _attached_to(
 
 
 #: The conditionals a marker can stand directly above, each the body of a namespace or a
-#: class with the marker as its first line
-CONDITIONAL_ARMS = {
+#: class with the marker as its first line: those that wrap one declaration, which the
+#: marker documents ...
+WRAPPING_ARMS = {
     "one-arm": "#if FEATURE_B\nvoid active() {}\n#endif\n",
     "ifdef": "#ifdef FEATURE_B\nvoid active() {}\n#endif\n",
     "ifndef": "#ifndef FEATURE_B\nvoid active() {}\n#endif\n",
-    "else-different-functions": (
-        "#if FEATURE_B\nvoid active() {}\n#else\nvoid fallback() {}\n#endif\n"
-    ),
     "else-same-function": (
         "#if FEATURE_B\nvoid active() { fast(); }\n"
         "#else\nvoid active() { slow(); }\n#endif\n"
+    ),
+    "declaration-only": "#if FEATURE_B\nvoid declared();\n#endif\n",
+    "short-macro-after-the-parameters": (
+        "#if FEATURE_B\nvoid declared(int a) EXPORT;\n#endif\n"
+    ),
+    "long-macro-after-the-parameters": (
+        "#if FEATURE_B\nvoid declared(int a, char b)\n    PRIVILEGED_FUNCTION;\n#endif\n"
+    ),
+}
+
+#: ... and those that do not, above which a marker is on nothing
+CONDITIONAL_ARMS = {
+    "two-functions": "#if FEATURE_B\nvoid active() {}\nvoid idle() {}\n#endif\n",
+    "else-different-functions": (
+        "#if FEATURE_B\nvoid active() {}\n#else\nvoid fallback() {}\n#endif\n"
     ),
     "elif": (
         "#if FEATURE_A\nvoid a() {}\n#elif FEATURE_B\nvoid b() {}\n"
         "#else\nvoid c() {}\n#endif\n"
     ),
-    "declaration-only": "#if FEATURE_B\nvoid declared();\n#endif\n",
+    "else-without-a-name": (
+        "#if FEATURE_B\nvoid active() {}\n#else\nFALLBACK(active);\n#endif\n"
+    ),
+    "else-with-a-word-too-many": (
+        "#if FEATURE_B\nvoid active() {}\n#else OTHER\nvoid fallback();\n#endif\n"
+    ),
+    "cplusplus": "#ifdef __cplusplus\nvoid active() {}\n#endif\n",
+    "macro-of-another-prototype-too": (
+        "#if FEATURE_B\nvoid a(int a, char b) PRIVILEGED_FUNCTION;\n"
+        "void b(int a, char b) PRIVILEGED_FUNCTION;\n#endif\n"
+    ),
+    "macro-with-arguments": (
+        "#if FEATURE_B\nvoid a(int a, char b)\nREGISTER_IT_WITH_THIS(1);\n#endif\n"
+    ),
 }
 
 #: The marker as the last line of an arm, directly above the next directive of the
@@ -614,13 +640,24 @@ CONTAINERS = {
             for name, arms in CONDITIONAL_ARMS.items()
         ),
         *(pytest.param(body, id=name) for name, body in ARM_ENDINGS.items()),
-        pytest.param("/// marker\n" + CONDITIONAL_ARMS["one-arm"], id="doc-comment"),
         pytest.param(
-            "// marker\n// and its second line\n" + CONDITIONAL_ARMS["one-arm"],
+            "/// marker\n" + CONDITIONAL_ARMS["two-functions"], id="doc-comment"
+        ),
+        pytest.param(
+            "// marker\n// and its second line\n" + CONDITIONAL_ARMS["two-functions"],
             id="comment-run",
         ),
         pytest.param(
-            "/* marker\n */\n" + CONDITIONAL_ARMS["one-arm"], id="block-comment"
+            "/* marker\n */\n" + CONDITIONAL_ARMS["two-functions"], id="block-comment"
+        ),
+        *(
+            pytest.param(f"{opening} marker{end}\n" + WRAPPING_ARMS["one-arm"], id=name)
+            for name, opening, end in (
+                ("member-comment", "///<", ""),
+                ("member-comment-bang", "//!<", ""),
+                ("member-comment-block", "/**<", " */"),
+                ("member-comment-block-bang", "/*!<", " */"),
+            )
         ),
     ],
 )
@@ -631,29 +668,155 @@ def test_marker_directly_above_a_conditional_is_on_nothing(
     class body, is attached to nothing, as clang attaches it: it would otherwise trace
     every unit of the container, whichever arm is compiled. ``#elif``, ``#else`` and
     ``#endif`` count as the opening directives do, and other comments may stand between
-    when no blank line does."""
+    when no blank line does. The exception is a conditional that wraps one declaration
+    (the next test), which a member comment (``///<``) never documents."""
     head, tail = CONTAINERS[container]
 
     assert _attached_to(head + body + tail, *init_cpp_tree_sitter) is ABOVE_CONDITIONAL
+
+
+#: What makes the grammar leave a stray directive below the marker as a bare token: an
+#: error node around both, and the text before and after it
+IN_AN_ERROR = {
+    "file-level": ("}\n", ""),
+    "class": ("class Widget {\n[[x]]\n", "};\n"),
+    "struct": ("struct Widget {\n[[x]]\n", "};\n"),
+}
+
+
+@pytest.mark.parametrize("place", list(IN_AN_ERROR))
+@pytest.mark.parametrize(
+    "between",
+    [
+        pytest.param("#endif\n", id="endif"),
+        pytest.param("#else\n", id="else"),
+        pytest.param("#endif\n#endif\n", id="two-endifs"),
+        pytest.param("#else\n#endif\n", id="else-and-endif"),
+        pytest.param("// and more\n#endif\n", id="comment-then-endif"),
+        pytest.param("#endif\n// and more\n", id="endif-then-comment"),
+    ],
+)
+def test_marker_above_a_stray_directive_is_not_above_the_next_if(
+    place: str, between: str, init_cpp_tree_sitter: tuple[Parser, Query]
+) -> None:
+    """The exception is read only where the conditional is the very next thing after the
+    marker and the comments joined to it. A stray ``#endif`` or ``#else`` that the
+    grammar leaves as a bare token is that next thing, so the marker is on nothing, and
+    not on the declaration the ``#if`` after it wraps, which it was attached to."""
+    head, tail = IN_AN_ERROR[place]
+    wraps_one = "# if A\nvoid f(int a) {}\n#endif A\n"
+    source = f"{head}// marker\n{between}{wraps_one}{tail}"
+
+    assert _attached_to(source, *init_cpp_tree_sitter) is ABOVE_CONDITIONAL
+
+
+#: Unfinished code whose error node holds the marker and the ``#if`` below it: the text
+#: before the marker
+UNFINISHED = {
+    "file-level": "#ifdef B\n",
+    "class": "class Widget {\n[[x]]\n",
+    "struct": "struct Widget {\n[[x]]\n",
+}
+
+
+@pytest.mark.parametrize("place", list(UNFINISHED))
+@pytest.mark.parametrize(
+    "between",
+    [
+        pytest.param("", id="nothing"),
+        pytest.param("// and more\n", id="comment"),
+    ],
+)
+def test_marker_in_an_error_directly_above_an_if_documents_what_it_wraps(
+    place: str, between: str, init_cpp_tree_sitter: tuple[Parser, Query]
+) -> None:
+    """The control of the test above: an error node around the marker is no reason to
+    refuse. With nothing but a comment between the marker and its ``#if``, the marker is
+    attached to the declaration the ``#if`` wraps."""
+    wraps_one = "# if A\nvoid f(int a) {}\n#endif A\n"
+    source = f"{UNFINISHED[place]}// marker\n{between}{wraps_one}"
+
+    comments = utils.extract_comments(source.encode(), *init_cpp_tree_sitter) or []
+    parent = comments[0].parent
+    assert parent is not None
+    assert parent.type == "ERROR", "the premise: the marker is in an error node"
+    assert _attached_to(source, *init_cpp_tree_sitter) == (
+        "function_definition",
+        "void f(int a) {}",
+        "leading",
+    )
+
+
+@pytest.mark.parametrize(
+    "unfinished",
+    [
+        pytest.param("[[x]]\n", id="attribute"),
+        pytest.param("template <class T>\nint\n", id="template-header"),
+        pytest.param("using\nint\n", id="using"),
+    ],
+)
+def test_marker_in_unfinished_code_above_a_conditional_is_on_nothing(
+    unfinished: str, init_cpp_tree_sitter: tuple[Parser, Query]
+) -> None:
+    """A marker the grammar puts inside unfinished code is no sibling of the ``#if`` on
+    the next line, which follows that code: it does not document what the ``#if``
+    wraps."""
+    source = f"int first;\n{unfinished}// marker\n#if A\nvoid f(int a);\n#endif\n"
+
+    assert _attached_to(source, *init_cpp_tree_sitter) is ABOVE_CONDITIONAL
+
+
+@pytest.mark.parametrize("container", list(CONTAINERS))
+@pytest.mark.parametrize("arms", list(WRAPPING_ARMS))
+@pytest.mark.parametrize(
+    ("comment", "mechanism"),
+    [
+        pytest.param("// marker\n", "leading", id="comment"),
+        pytest.param("/// marker\n", "doc_comment", id="doc-comment"),
+        pytest.param(
+            "// marker\n// and its second line\n", "leading", id="comment-run"
+        ),
+        pytest.param("/* marker\n */\n", "leading", id="block-comment"),
+    ],
+)
+def test_marker_above_a_conditional_that_wraps_one_declaration_documents_it(
+    container: str,
+    arms: str,
+    comment: str,
+    mechanism: str,
+    init_cpp_tree_sitter: tuple[Parser, Query],
+) -> None:
+    """Directly above an ``#if``, ``#ifdef`` or ``#ifndef`` whose first arm holds one
+    declaration, and whose other arms declare nothing else, a marker is attached to that
+    declaration as if the directive line were not there."""
+    head, tail = CONTAINERS[container]
+    source = head + comment + WRAPPING_ARMS[arms] + tail
+
+    attached = _attached_to(source, *init_cpp_tree_sitter)
+    assert isinstance(attached, tuple)
+    kind, first_line, how = attached
+    assert kind in ("function_definition", "declaration", "field_declaration")
+    assert first_line == WRAPPING_ARMS[arms].splitlines()[1]
+    assert how == mechanism
 
 
 @pytest.mark.parametrize(
     "source",
     [
         pytest.param(
-            "struct S {\n// marker\n" + CONDITIONAL_ARMS["one-arm"] + "};\n",
+            "struct S {\n// marker\n" + CONDITIONAL_ARMS["two-functions"] + "};\n",
             id="struct",
         ),
         pytest.param(
-            "union U {\n// marker\n#if FEATURE_B\nint a;\n#endif\nfloat b;\n};\n",
+            "union U {\n// marker\n#if FEATURE_B\nint a;\nint c;\n#endif\nfloat b;\n};\n",
             id="union",
         ),
         pytest.param(
-            "enum E {\n// marker\n#if FEATURE_B\nA,\n#endif\nB,\n};\n", id="enum"
+            "enum E {\n// marker\n#if FEATURE_B\nA,\nC,\n#endif\nB,\n};\n", id="enum"
         ),
         pytest.param(
             'namespace lib {\nextern "C" {\n// marker\n'
-            + CONDITIONAL_ARMS["declaration-only"]
+            + CONDITIONAL_ARMS["two-functions"]
             + "}\n}\n",
             id="extern-c-block-in-a-namespace",
         ),
@@ -673,17 +836,17 @@ def test_marker_directly_above_a_conditional_is_on_nothing_in_any_body(
     ("source", "expected"),
     [
         pytest.param(
-            "// marker\n" + CONDITIONAL_ARMS["one-arm"],
+            "// marker\n" + CONDITIONAL_ARMS["two-functions"],
             ABOVE_CONDITIONAL,
             id="file-level-first",
         ),
         pytest.param(
-            "void first() {}\n// marker\n" + CONDITIONAL_ARMS["one-arm"],
+            "void first() {}\n// marker\n" + CONDITIONAL_ARMS["two-functions"],
             ABOVE_CONDITIONAL,
             id="file-level-after-an-item",
         ),
         pytest.param(
-            "// marker\n\n" + CONDITIONAL_ARMS["one-arm"], None, id="file-header"
+            "// marker\n\n" + WRAPPING_ARMS["one-arm"], None, id="file-header"
         ),
         pytest.param("void first() {}\n// marker\n", None, id="file-level-at-the-end"),
         pytest.param(
@@ -699,24 +862,24 @@ def test_marker_directly_above_a_conditional_is_on_nothing_in_any_body(
         ),
         pytest.param(
             "namespace lib {\nvoid first() {} // marker\n"
-            + CONDITIONAL_ARMS["one-arm"]
+            + WRAPPING_ARMS["one-arm"]
             + "}\n",
             ("function_definition", "void first() {}", "trailing"),
             id="trailing",
         ),
         pytest.param(
-            "namespace lib {\n// marker\n\n" + CONDITIONAL_ARMS["one-arm"] + "}\n",
+            "namespace lib {\n// marker\n\n" + WRAPPING_ARMS["one-arm"] + "}\n",
             ("namespace_definition", "namespace lib {", "enclosing"),
             id="blank-line-namespace",
         ),
         pytest.param(
-            "class Widget {\n// marker\n\n" + CONDITIONAL_ARMS["one-arm"] + "};\n",
+            "class Widget {\n// marker\n\n" + WRAPPING_ARMS["one-arm"] + "};\n",
             ("class_specifier", "class Widget {", "enclosing"),
             id="blank-line-class",
         ),
         pytest.param(
             "namespace lib {\n// marker\n// and its second line\n\n"
-            + CONDITIONAL_ARMS["one-arm"]
+            + WRAPPING_ARMS["one-arm"]
             + "}\n",
             ("namespace_definition", "namespace lib {", "enclosing"),
             id="blank-line-after-a-comment-run",
@@ -728,7 +891,7 @@ def test_marker_directly_above_a_conditional_is_on_nothing_in_any_body(
         ),
         pytest.param(
             "namespace lib {\n// marker\n#define FAST 1\nvoid active() {}\n}\n",
-            ("namespace_definition", "namespace lib {", "enclosing"),
+            ("preproc_def", "#define FAST 1", "leading"),
             id="above-define",
         ),
         pytest.param(
@@ -748,7 +911,7 @@ def test_marker_directly_above_a_conditional_is_on_nothing_in_any_body(
         ),
         pytest.param(
             "void outer() {\nstruct L {\n// marker\n"
-            + CONDITIONAL_ARMS["one-arm"]
+            + WRAPPING_ARMS["one-arm"]
             + "};\n}\n",
             ("struct_specifier", "struct L {", "enclosing"),
             id="class-local-to-a-function",
@@ -786,9 +949,9 @@ def test_marker_near_a_conditional_keeps_its_attachment(
     has: at file level it is on nothing anyway, by rule 7 when directly above the
     conditional and by another rule (a file header, nothing after it) otherwise; in a function's body it is the
     function's; a trailing marker is its row's entity's; a blank line between makes it
-    a comment on the namespace or class as a whole; any other directive (``#define``,
-    ``#include``, ``#pragma``) breaks the attachment to the next entity as any code
-    does; and inside the arm, the marker leads the definition, which is the remedy.
+    a comment on the namespace or class as a whole; any other directive (``#include``,
+    ``#pragma``) breaks the attachment to the next entity as any code does, and a
+    ``#define`` is a data entity itself, which the marker documents; and inside the arm, the marker leads the definition, which is the remedy.
 
     A lambda's body and a class defined in a function are a function's body too. And
     the directive is read as the grammar reads it: a digraph (``%:if``) is no
@@ -2696,15 +2859,18 @@ def test_get_current_rev_non_ascii_branch_under_a_legacy_locale(
 
 
 class _Warnings:
-    """Stands in for the analysis' logger and keeps each warning's message and subtype."""
+    """Stands in for the analysis' logger and keeps each warning's message, subtype and
+    location."""
 
     def __init__(self) -> None:
         self.seen: list[tuple[str, str]] = []
+        self.locations: list[str | None] = []
 
     def warning(
         self, msg: str, *, subtype: str = "", location: str | None = None
     ) -> None:
         self.seen.append((msg, subtype))
+        self.locations.append(location)
 
 
 def test_get_remote_url_config_cannot_be_read(
@@ -2727,6 +2893,7 @@ def test_get_remote_url_config_cannot_be_read(
     message, subtype = warnings.seen[0]
     assert subtype == "git_config"
     assert message.startswith(f"{config} cannot be read: ")
+    assert warnings.locations == [str(config)]
 
 
 _RAW_BYTE_NAMES = pytest.mark.skipif(
@@ -3526,6 +3693,8 @@ def test_a_git_file_that_cannot_be_read_is_warned_once(
 
     assert (root, remote_url, commit) == (work_tree, None, None)
     _cannot_be_read(unreadable, subtype, seen)
+    # the system's words, as for any file it refuses to read
+    assert "Errno" in seen[0][0]
 
 
 def test_a_git_file_that_cannot_be_read_through_the_read_seam(
@@ -3607,3 +3776,29 @@ def test_a_git_file_this_user_may_not_read_is_warned_once(
     assert (root, remote_url, commit) == (work_tree, None, None)
     _cannot_be_read(named_path, subtype, seen)
     assert "Permission denied" in seen[0][0]
+
+
+@pytest.mark.parametrize("container", ["", "class Widget {\n"], ids=["file", "class"])
+@pytest.mark.parametrize("separator", [" ", "\n"], ids=["same-row", "next-row"])
+@pytest.mark.parametrize("length", [1, 6, 10, 11, 20, 40])
+def test_the_length_of_a_macro_after_the_parameters_changes_nothing(
+    length: int,
+    separator: str,
+    container: str,
+    init_cpp_tree_sitter: tuple[Parser, Query],
+) -> None:
+    """The grammar recovers from a macro after a prototype's parameters in one of two
+    shapes, by the length of its name; the marker above the ``#if`` is on the prototype in
+    both, and above two such macros on nothing in both."""
+    head, tail = container, "};\n" if container else ""
+    prototype = "void declared(int a, char b)" + separator + "M" * length
+
+    def attached(rest: str) -> tuple[str, str, str] | utils.Unattached | None:
+        arms = f"// marker\n#if FEATURE_B\n{prototype}{rest};\n#endif\n"
+        return _attached_to(head + arms + tail, *init_cpp_tree_sitter)
+
+    documented = attached("")
+    assert isinstance(documented, tuple)
+    assert documented[1].startswith("void declared(int a, char b)")
+    assert documented[2] == "leading"
+    assert attached(" N") is ABOVE_CONDITIONAL

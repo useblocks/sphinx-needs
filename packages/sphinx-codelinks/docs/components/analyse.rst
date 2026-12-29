@@ -35,7 +35,7 @@ Extract references to **Sphinx-Needs** items directly from source code comments,
 One-line Needs
 ~~~~~~~~~~~~~~
 
-Use simplified comment patterns to define **Sphinx-Needs** items without complex RST syntax. See :ref:`OneLineCommentStyle <oneline>` for detailed information.
+Use simplified comment patterns to define **Sphinx-Needs** items without complex RST syntax. See :ref:`OneLineCommentStyle <oneline>` for detailed information, and :ref:`get_oneline_needs` to switch them off.
 
 Multi-line Needs
 ~~~~~~~~~~~~~~~~
@@ -138,8 +138,10 @@ The analysis records it in two forms: ``tagged_scope``, the entity's full text, 
   A ``.c`` file is read with the C++ grammar too, though it records ``c``, and its names follow C++'s rule;
 - ``entity_kind`` -- ``function``, ``method``, ``constructor``, ``destructor``, ``operator``, ``class``, ``struct``,
   ``union``, ``enum``, ``interface``, ``trait``, ``impl``, ``record``, ``namespace``, ``module``, ``type``, ``macro``,
-  ``property``, ``event``, ``indexer`` or ``delegate``; ``test`` for a Pester ``It`` block (a ``Describe`` or a
-  ``Context`` is a ``namespace``); in YAML and JSON ``key`` or ``item``.
+  ``typedef``, ``variable``, ``property``, ``event``, ``indexer`` or ``delegate``; ``test`` for a Pester ``It`` block
+  (a ``Describe`` or a ``Context`` is a ``namespace``); in YAML and JSON ``key`` or ``item``.
+  A C or C++ data entity (rule 9) is a ``macro``, a ``typedef`` (a ``using`` alias too), a ``variable``, or, for a
+  type nested in a class or a ``typedef struct {...} T;``, its ``class``, ``struct``, ``union`` or ``enum``.
   VHDL takes these kinds where one fits: an entity is a ``module``, its architecture an ``impl``, a package (its
   declaration, its body, an instance of it) a ``namespace``, a component an ``interface``, a function or a procedure
   (declared, defined or instantiated) a ``function``, an enumeration, record or protected type (or protected body)
@@ -428,16 +430,53 @@ In this order:
    it would otherwise hold it, and a namespace or class would then trace every function inside, whichever arm is
    compiled.
    clang reads it so: a comment documents no declaration across a ``#`` line.
+
+   **The exception, in C and C++, is an** ``#if`` **that wraps one declaration.**
+   Directly above an ``#if``, ``#ifdef`` or ``#ifndef``, the marker is attached to the declaration the conditional
+   wraps, as if the directive line were not there, with no warning:
+
+   .. code-block:: c
+
+      // @Start the timer, IMPL_TIMER, impl, [REQ_TIMER]
+      #if USE_TIMERS
+      void timer_start(void);
+      #endif
+
+   It does when the first arm holds exactly one item besides comments -- a function, a type, a ``typedef`` or alias, a
+   variable, a ``#define``, a namespace, or a member (whose marker stays with the class, struct, union or enum around
+   it, as rule 9 says) -- and every other arm (``#elif``, ``#else``) holds only comments or items that declare the
+   same name. Which arm is compiled does not count. The marker is still on nothing, with the warning, when:
+
+   - the arm holds several items, or first another directive (a nested ``#if``, an ``#include``);
+   - another arm declares something else;
+   - the conditional is written as an include guard (``#ifndef X``, ``#define X`` with no value, ``#endif``), a flag's
+     default written so included (``#define X 0`` is a value, so that default is documented);
+   - the condition names ``__cplusplus``;
+   - the item holds something the grammar cannot read, as two unknown macros after a prototype's parameters, or one
+     with arguments, are (``void f(int a) EXPORT WARN;``, ``void f(int a) ATTR(1);``). One bare macro there, on the
+     same row or the next, is read in most cases: ``void f(int a) EXPORT;`` is one declaration, and the marker is
+     attached to it. The main case that is not is a function whose name and parameters take at most ten characters,
+     with a longer macro (``void f(void) PRIVILEGED_FUNCTION;``): a marker above it is on nothing, with or without the
+     ``#if``. A macro beside a trailing return type (``auto f(int a) -> int EXPORT;``), and one after a blank line or
+     with a comment of its own, are refused. Section 6 of the package's ``design/above-a-conditional.md`` lists the
+     others;
+   - the condition is one the grammar cannot read, as ``__has_include(<x.h>)`` is;
+   - the item is no entity (``struct S;``, a friend class, an ``extern "C" { }`` block), or the marker opens as a
+     member's comment (``///<``).
+
+   With a blank line between the marker and the ``#if``, the marker is not about the declaration: rule 8 holds.
+   The rule is written out in the package's ``design/above-a-conditional.md``.
+
    The directive is read as the grammar reads it, so a spelling the grammar does not read as one, such as a digraph
    (``%:if``), is no conditional to this rule, though it is to a compiler.
-   The analyser warns about each marker this rule places, at the marker's line (a multi-line need's open line),
+   The analyser warns about each marker this rule places on no entity, at the marker's line (a multi-line need's open line),
    whatever kind of marker it is:
    ``src/x.cpp:2: WARNING: marker_above_conditional: directly above a preprocessor conditional, so attached to no
    entity: put the marker inside the arm, above the definition [codelinks.marker_above_conditional]``.
    ``suppress_warnings = ["codelinks.marker_above_conditional"]`` silences it; ``codelinks analyse`` prints it with
    the other analyser warnings, and a project that no ``src-trace`` directive traces reports none, as for every
    analyser warning. The libclang engine attaches no marker to any entity, so it never gives this warning.
-   To trace an arm's definition, write the marker inside the arm, directly above the definition (rule 6); to mean the
+   To trace one arm's definition, write the marker inside the arm, directly above the definition (rule 6); to mean the
    namespace or class as a whole, leave a blank line between the marker and the directive (rule 8).
    In a function's body (a lambda's, or a class defined in one, included), rule 8 holds.
    **In Swift**, the rule reads ``#if`` lines alone (not ``#elseif``, ``#else`` or ``#endif``): a marker directly
@@ -450,11 +489,30 @@ In this order:
    after, an attribute, a decorator or a template header the entity owns (its head; a comment nested deeper, in such a
    head's argument list, is not), ``trailing`` when it trails code on the entity's first line, ``enclosing``
    otherwise.
+9. **A C or C++ data entity**: where rule 4 or 8 leaves the marker on no entity, or only on the entity around it
+   (``enclosing``), and the marker is outside every function's body, the data entity it documents, if any. That is
+   the item right after it (comments, blank lines and ``[[...]]`` attributes passed over), or, for a trailing marker,
+   the item it follows on its line (the ``#define`` it ends, too): a macro (``#define``, object-like or
+   function-like), a ``typedef`` or ``using`` alias, a variable (``extern``, ``static``, ``const``, an array, a
+   function pointer, a pointer to member, a variable template, a static member's definition, ``extern "C"``
+   included), or a struct, class, union or enum nested in a class.
+   A function whose return type is written around its name (a pointer or reference to a function or to an array:
+   ``signal``'s shape, ``int (*get_arr(int))[4];``) is none.
+   The name is the one the declaration writes, inside its namespaces and classes, as a function's is.
+   The mechanism is ``doc_comment`` for a documentation comment, else ``leading`` or ``trailing``.
+   A data member (a static one too), a member ``typedef`` or ``using`` alias and an enumerator are no entities:
+   a marker on one stays with the class, struct, union or enum around it, as rule 4 or 8 left it.
+   So ``// @...`` above ``int counter = 1;`` in ``namespace ns`` is attached to ``variable ns::counter`` rather than
+   to ``namespace ns``, and above a top-level ``#define LIMIT 10`` to ``macro LIMIT`` rather than to the file.
+   The rule is written out in the package's ``design/data-entities.md``.
 
 Anything else between a leading marker and an entity -- a statement, a variable, a macro call,
 a preprocessor directive (``#include``, ``#define``, ``#pragma``, ``#if``) -- breaks the attachment:
 the marker belongs to the entity it is inside, or to the file, and always to the file directly above a conditional
-outside a function's body (rule 7). A marker is never attached across code.
+outside a function's body (rule 7) -- except that in C and C++ a variable, a ``#define`` or a typedef right after the
+marker is itself the entity it documents (rule 9), and so is the one declaration an ``#if`` right after it wraps
+(rule 7). A marker is never attached across code, except across a lone ``;`` in a class body and, in unfinished
+source, across a stray token such as an ``#endif`` or a ``}``.
 
 What counts as an entity
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -462,7 +520,8 @@ What counts as an entity
 - **C and C++**: functions, prototypes, in-class method declarations and conversion operators (not a function
   pointer, nor a local that merely parses like a prototype), classes, structs, unions and enums with a body (not a
   forward declaration), namespaces. A class member inside ``#if`` / ``#else`` is still a member (a constructor, a
-  destructor, a method).
+  destructor, a method). And, by rule 9, the data entities: macros, ``typedef`` and ``using`` aliases, variables
+  outside every function body, and types nested in a class -- not data members, member aliases or enumerators.
 - **Python**: functions and classes.
 - **Rust**: functions, required trait methods, structs, enums, unions, traits, impl blocks, modules, type aliases,
   ``macro_rules!`` definitions.
@@ -520,8 +579,9 @@ What counts as an entity
     which is a syntax error, and the code after the ``*/`` is lost too, up to the next ``"`` or the end of the file.
     Write such a string as ``"/" + "*"``, or close the ``/*`` in the same string.
 
-Data members, variables, lambdas bound to a name and macro invocations are not entities, nor, yet, a C
-``typedef struct {...} T;``: a marker above one is attached to the entity it is inside, or to the file.
+Data members, enumerators, variables (but C and C++ ones outside a function body, rule 9),
+lambdas bound to a name and macro invocations are not entities:
+a marker above one is attached to the entity it is inside, or to the file.
 VHDL is the deliberate exception: a hardware design traces its ports and signals, so its data elements are entities,
 without a kind.
 
@@ -718,15 +778,15 @@ The ``src-trace`` directive attaches the ``@need-ids:`` references in the files 
        ]
    }
 
-- **The entries** are the project's ``remote_url_pattern`` filled in for the marker's line when :ref:`set_remote_url` is on, else the local link (as ``local-url`` gives it: the source file copied into the build output, relative to the need's document). On the need's card a remote entry renders as a link named ``src/refs.cpp#L1``; a value of the local shape (``<file>.<ext>#L<line>``) links to the generated source page. Outside a git repository, or in one without a commit yet, there is no remote URL (#2045): the local link is used when local URLs are on, else nothing is attached. With local URLs only, a file referenced by ``@need-ids:`` is copied into the output and gets a source page, as a file with a one-line need is (see :ref:`set_local_url` for when the copies and pages are written).
+- **The entries** are the project's ``remote_url_pattern`` filled in for the marker's line when :ref:`set_remote_url` is on, else the local link (as ``local-url`` gives it: the source file copied into the build output, relative to the need's document). On the need's card a remote entry renders as a link named ``src/refs.cpp#L1``; a value of the local shape (``<file>.<ext>#L<line>``) links to the generated source page. Outside a git repository, in one without a commit yet (#2045), or in another repository nested below ``src_dir`` (:ref:`nested_repositories`), there is no remote URL: the local link is used when local URLs are on, else nothing is attached. With local URLs only, a file referenced by ``@need-ids:`` is copied into the output and gets a source page, as a file with a one-line need is (see :ref:`set_local_url` for when the copies and pages are written).
 - **A need nothing references** carries ``null``, which is removed before schema validation, so a schema with ``unevaluatedProperties: false`` never sees the field on it. A schema with ``unevaluatedProperties: false`` on a type that code references must declare ``code_url``, or every referenced need of that type fails validation.
 - **An unknown id** warns at the source line: ``src/refs.cpp:5: WARNING: @need-ids reference to unknown need 'NOSUCH_ID' [codelinks.need_id_ref]``. ``suppress_warnings = ["codelinks.need_id_ref"]`` silences it. Each project with attached references also reports ``codelinks [<project>]: N references attached, M unknown``; one marker naming an unknown id warns once, even when two fields cover its file.
 - **A comment that starts with a configured marker** is a reference and never a one-line need, even on the default one-line style, whose start sequence ``@`` would match ``// @need-ids: A, B`` too.
-- **Precedence.** The references replace any value the need's own directive or a ``needs_global_options`` default gave the field (ubCode's rule); a user's :external+needs:ref:`needextend <needextend>` overrides them, as the references are attached after every need is read and before any ``needextend`` is applied. ``:+code_url:`` appends to the attached list, but on a need nothing references it fails the build until `sphinx-needs #2038 <https://github.com/useblocks/sphinx-needs/issues/2038>`__ is fixed -- set the field (``:code_url:``) instead. The need is not marked as modified.
-- **Overlapping scans** attach each reference once: two directives over the same file, or two projects whose source directories overlap. When those two projects' patterns differ, the reference keeps the URL of the first project by name. Files under different roots are different files, each kept: ``src/main.cpp`` in two repositories gives two references. Two projects naming different fields fill each its own field. A one-line need two such scans find is created once (:ref:`oneline_overlap`).
+- **Precedence.** The references replace any value the need's own directive or a ``needs_global_options`` default gave the field (where the field is a list of strings), which is ubCode's rule; a user's :external+needs:ref:`needextend <needextend>` overrides them, as the references are attached after every need is read and before any ``needextend`` is applied. ``:+code_url:`` appends to the attached list, but on a need nothing references it fails the build until `sphinx-needs #2038 <https://github.com/useblocks/sphinx-needs/issues/2038>`__ is fixed -- set the field (``:code_url:``) instead. The need is not marked as modified.
+- **Overlapping scans** attach each reference once: two directives over the same file, or two projects of one root (the git root, else ``src_dir``) whose source directories overlap. When those two projects' patterns differ, the reference keeps the URL of the first project by name that gives it a remote one (else of the first that gives it a local one). Two projects can also trace one file under two roots, as where one project's ``src_dir`` is a repository nested in the other's (:ref:`nested_repositories`). Each then attaches its own link, with two exceptions: links that are the same text are one entry, and a local link is left out where another project gives a remote one. So a project whose :ref:`git_root` names an enclosing repository adds that repository's link, which is normally dead, beside the working one of another project: leave ``git_root`` out there, and give that project the pattern of the repository its ``src_dir`` is in. Two files with the same relative path are two, each kept: ``src/main.cpp`` in two repositories gives two references. Two projects naming different fields fill each its own field. A one-line need two such scans find is created once (:ref:`oneline_overlap`).
 - **Incremental builds.** A file added to, removed from or edited in a directive's scope re-reads the document hosting the directive on the next build, for its references as for the needs it defines; the cost is one directory walk per scope per build, with no parsing: roughly 0.1 s per 2,000 discovered files on an Apple M2 Pro laptop, whatever their size -- the walk is the directive's own discovery plus a ``stat`` per file -- while parsing them costs tens of times more (2,000 200-line C++ files: ~0.1 s of walk against ~9 s of analysis). With the libclang engine, so does a file one of the analysis' parses did not find, once it appears where the compiler would have found it, inside the scope or not (:ref:`preprocessor_missing_includes`). No build output is ever traced: the build's own output and doctree directories are skipped, and every builder writes an ``.ignore`` file (``*``) at the root of its output and doctree directories, so with ``gitignore = true`` (the default) nothing any builder writes -- the extension's source copies, Sphinx's ``_downloads/`` copies of a traced source, another builder's whole tree -- is traced, wherever the output sits: in ``_build/``, beside ``docs/`` in ``build/<builder>``, or inside a traced source directory, whose other files are traced as usual. With ``gitignore = false`` no ignore file is read, so the directory containing the output and doctree directories is skipped too when it lies inside the documentation source directory (``_build/`` in the Makefile layout), and an output directory elsewhere inside ``src_dir`` needs an ``exclude`` rule. A need whose references changed has its card rewritten, whichever document it is in: that document is written again, not read again. A ``needtable`` (or any other filter) in a third document that selects on the field is not rewritten -- the cross-document class ``needextend`` has today.
 
-**Migrating from** ``analyse`` **→** ``write rst`` **→** ``include``: remove the ``.. include::`` of the generated file (and the steps that generate it); the references now arrive by themselves, in ``code_url`` rather than in the ``remote-url`` (or ``remote_url``) field the generated ``needextend`` directives set, and as a list rather than one comma-joined string. A project that keeps including the generated file gets both. If you declared the field yourself for that route (``needs_fields``), remove the declaration: the extension registers it, and a declaration of your own warns -- the extension's ``codelinks.config`` warning names the cure -- and, as a string field, fails schema validation on every referenced need.
+**Migrating from** ``analyse`` **→** ``write rst`` **→** ``include``: remove the ``.. include::`` of the generated file (and the steps that generate it); the references now arrive by themselves, in ``code_url`` rather than in the ``remote-url`` (or ``remote_url``) field the generated ``needextend`` directives set, and as a list rather than one comma-joined string. A project that keeps including the generated file gets both. If you declared the field yourself for that route (``needs_fields``), remove the declaration: the extension registers it, and a declaration of your own warns -- the extension's ``codelinks.config`` warning names the cure. Nothing is written into a field declared as anything but a list of strings, such as the string field ``needs_fields = {"code_url": {}}`` makes: every need keeps the value it has, and a second ``codelinks.config`` warning, one per need type with references, says so: ``@need-ids references were not written into field 'code_url' of the needs of type 'req': it is not a list of strings there``.
 
 **The field holds every reference**: a list, one entry per reference, and a reference to an unknown need warns. Another tool reading the same ``ref_url_field`` from a ``ubproject.toml`` may keep a single value instead.
 
@@ -786,7 +846,8 @@ requirement collects both kinds of reference:
 - **Why** ``start_sequence = "@@"``. The default one-line start sequence is ``@``, so a Doxygen line such as
   ``@param a, b`` -- it holds the field separator -- is a ``doxygen_tag`` warning in a ``/**``, ``/*!``, ``///`` or
   ``//!`` comment and a one-line need in any other C or C++ comment (see
-  :ref:`the note on documentation tags <oneline_doc_tags>`). Any start sequence Doxygen does not use avoids both.
+  :ref:`the note on documentation tags <oneline_doc_tags>`). Any start sequence Doxygen does not use avoids both;
+  a project that writes no one-line needs sets :ref:`get_oneline_needs = false <get_oneline_needs>` instead.
 - **Lists, descriptions and aliases.** Everything after a marker, up to the next marker on the line, is read as
   :ref:`need_id_refs_ids` says: a list in brackets (``\satisfies [REQ_1, REQ_2]``) gives its ids, Doxygen's optional
   ``(short description)`` after an id (``\satisfies REQ_2 (stops it, safely)``) is no id, and an alias's arguments
@@ -1085,8 +1146,9 @@ The record
 - ``need`` -- the type, the title, the options in the order written with their values as written,
   ``content`` (the body, ``\n``-joined) and ``doctype``.
 - ``markup`` -- the markup tag as resolved.
-- ``source`` -- the codelinks project; the file, relative to the git root (``root: "git"``) or else
-  to the project's source directory (``root: "src_dir"``), POSIX; the commit; the open line's start,
+- ``source`` -- the codelinks project; the file, relative to the root of the repository it is in
+  (``root: "git"``; one nested below ``src_dir`` included, see :ref:`nested_repositories`) or else
+  to the project's source directory (``root: "src_dir"``), POSIX; that repository's commit; the open line's start,
   the close line's end and the first body line's start (``null`` without a body), each with a
   1-based ``line`` and a 0-based ``col``; each option's line; and the code entity the block is
   attached to, the ``scope`` object of :ref:`attachment` (``null`` when the block is attached to the file rather than

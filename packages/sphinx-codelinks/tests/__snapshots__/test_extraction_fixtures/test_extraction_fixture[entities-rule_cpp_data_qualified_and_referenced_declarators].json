@@ -1,0 +1,88 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 62
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "A qualified prototype",
+      "id": "IMPL_R_DATA_CPP_RET_QUALIFIED",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 4,
+        "column": 4
+      },
+      "end": {
+        "row": 4,
+        "column": 88
+      }
+    },
+    "tagged_scope": "int q::P::*pm = nullptr;",
+    "scope": {
+      "kind": "declaration",
+      "start": 6,
+      "end": 6,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "pm",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "pm"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "A pointer to a member of a class in a namespace",
+      "id": "IMPL_R_DATA_CPP_PTR_NS_MEMBER",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 6,
+        "column": 4
+      },
+      "end": {
+        "row": 6,
+        "column": 71
+      }
+    },
+    "tagged_scope": null,
+    "scope": null,
+    "need": {
+      "title": "Returns a reference to a function",
+      "id": "IMPL_R_DATA_CPP_RET_FN_REF",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": null
+  }
+]

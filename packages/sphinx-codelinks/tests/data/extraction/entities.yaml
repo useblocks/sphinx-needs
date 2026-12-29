@@ -815,7 +815,8 @@ corpus_typescript:
 
 rule_adjacency_broken_by_code:
   # A leading marker binds the next entity only when nothing but trivia separates them:
-  # a variable between the marker and the function breaks adjacency, so file level.
+  # a variable between the marker and the function breaks adjacency, so the marker
+  # documents the variable (a data entity), not the function.
   lang: cpp
   config: default
   extract: [oneline, need_refs]
@@ -824,7 +825,7 @@ rule_adjacency_broken_by_code:
     int counter = 1;
     void f() {}
   truth:
-    - {id: IMPL_R_ADJ, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_ADJ, outcome: exact, entity_kind: "variable", qualified_name: "counter", start: 2, mechanism: leading, compiler: "syntax-only: rule case"}
 
 rule_blank_lines_are_trivia:
   # Blank lines are trivia: the marker binds the function below them.
@@ -976,7 +977,7 @@ rule_cpp_extern_c:
     - {id: IMPL_R_EXTERN, outcome: exact, entity_kind: "function", qualified_name: "handler", start: 2, mechanism: leading, compiler: "syntax-only: rule case"}
 
 rule_cpp_function_pointer_is_not_entity:
-  # A function-pointer variable is no entity, so file level.
+  # A function-pointer variable is no function: it is a variable (a data entity).
   lang: cpp
   config: default
   extract: [oneline, need_refs]
@@ -986,7 +987,7 @@ rule_cpp_function_pointer_is_not_entity:
     int (*callback)(int);
     void g() {}
   truth:
-    - {id: IMPL_R_FNPTR, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_FNPTR, outcome: exact, entity_kind: "variable", qualified_name: "callback", start: 3, mechanism: leading, compiler: "syntax-only: rule case"}
 
 rule_cpp_block_scope_vexing_parse_is_not_entity:
   # A local that parses like a prototype is no entity: the enclosing function.
@@ -1002,7 +1003,8 @@ rule_cpp_block_scope_vexing_parse_is_not_entity:
     - {id: IMPL_R_VEXING, outcome: exact, entity_kind: "function", qualified_name: "f", start: 1, mechanism: enclosing, compiler: "syntax-only: rule case"}
 
 rule_cpp_namespace:
-  # A namespace is an entity: above it, and around a marker inside it.
+  # A namespace is an entity: above it. A marker inside it above a variable documents
+  # the variable (a data entity), named in the namespace.
   lang: cpp
   config: default
   extract: [oneline, need_refs]
@@ -1014,7 +1016,7 @@ rule_cpp_namespace:
     }
   truth:
     - {id: IMPL_R_NS, outcome: exact, entity_kind: "namespace", qualified_name: "gfx", start: 2, mechanism: leading, compiler: "syntax-only: rule case"}
-    - {id: IMPL_R_NS_IN, outcome: exact, entity_kind: "namespace", qualified_name: "gfx", start: 2, mechanism: enclosing, compiler: "syntax-only: rule case"}
+    - {id: IMPL_R_NS_IN, outcome: exact, entity_kind: "variable", qualified_name: "gfx::counter", start: 4, mechanism: leading, compiler: "syntax-only: rule case"}
 
 rule_cpp_forward_declaration_is_not_entity:
   # A forward declaration (no body) is no entity, so file level.
@@ -3431,3 +3433,1695 @@ rule_cpp_marker_before_a_friend_of_another_shape:
     - {id: IMPL_R_FRS_4, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::m1(W &w) -- read as a declaration with a braced initializer, so the class around it"}
     - {id: IMPL_R_FRS_5, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::m2(W &w) -- read as a declaration with a braced initializer (measured alone too), and the marker sits inside the misread declaration of m1 before it, so the class around it"}
     - {id: IMPL_R_FRS_6, outcome: fallback, entity_kind: "struct", qualified_name: "ns::W", start: 3, mechanism: enclosing, compiler: "clang.cindex 18.1.1, fully qualified: void ns::after(W &) -- the marker sits inside the misread declaration before it, so the class around it"}
+
+# Data entities (C and C++): a macro, a ``typedef`` or ``using`` alias, a global or namespace
+# variable, and a type nested in a class are entities, so a marker above one is attached to
+# it, where it was attached to nothing or to the namespace around it. A data member and an
+# enumerator are not: a marker on one stays with its class, struct or enum. The rule is
+# ``design/data-entities.md``. Each name was measured with clang.cindex from the libclang
+# 18.1.1 wheel, the source parsed with ``-x c -std=c17`` (a ``c`` case) or ``-x c++
+# -std=c++20``, and printed as the cursor's semantic parents' names and its own.
+
+rule_c_data_macros:
+  # A macro, object-like or function-like, is named by its name alone; a marker trailing
+  # its definition in a block comment is attached to it too.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    void a(void);
+    // @Object-like macro, IMPL_R_DATA_C_MACRO, impl
+    #define LIMIT 10
+    // @Function-like macro, IMPL_R_DATA_C_MACRO_FN, impl
+    #define MAX(a, b) ((a) > (b) ? (a) : (b))
+    #define WIDTH 4 /* @need-ids: IMPL_R_DATA_C_MACRO_TRAIL */
+  truth:
+    - {id: IMPL_R_DATA_C_MACRO, outcome: exact, entity_kind: "macro", qualified_name: "LIMIT", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION LIMIT"}
+    - {id: IMPL_R_DATA_C_MACRO_FN, outcome: exact, entity_kind: "macro", qualified_name: "MAX", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION MAX"}
+    - {id: IMPL_R_DATA_C_MACRO_TRAIL, outcome: exact, entity_kind: "macro", qualified_name: "WIDTH", start: 6, mechanism: trailing, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION WIDTH"}
+
+rule_c_data_typedefs:
+  # A typedef is a ``typedef`` named by its declarator; one whose type is an unnamed
+  # struct with a body is that ``struct``, named by the typedef.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    void a(void);
+    // @A typedef, IMPL_R_DATA_C_TYPEDEF, impl
+    typedef unsigned int u32;
+    // @A typedef of an unnamed struct, IMPL_R_DATA_C_TYPEDEF_STRUCT, impl
+    typedef struct { int x; } point_t;
+    // @A typedef of a function pointer, IMPL_R_DATA_C_TYPEDEF_FNPTR, impl
+    typedef void (*handler_t)(int);
+  truth:
+    - {id: IMPL_R_DATA_C_TYPEDEF, outcome: exact, entity_kind: "typedef", qualified_name: "u32", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: TYPEDEF_DECL u32"}
+    - {id: IMPL_R_DATA_C_TYPEDEF_STRUCT, outcome: exact, entity_kind: "struct", qualified_name: "point_t", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1: STRUCT_DECL point_t and TYPEDEF_DECL point_t"}
+    - {id: IMPL_R_DATA_C_TYPEDEF_FNPTR, outcome: exact, entity_kind: "typedef", qualified_name: "handler_t", start: 7, mechanism: leading, compiler: "clang.cindex 18.1.1: TYPEDEF_DECL handler_t"}
+
+rule_c_data_variables:
+  # A variable at file level, whatever its storage class, qualifiers or declarator, is a
+  # ``variable`` named by its first declarator; a marker trailing one is attached to it.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    void a(void);
+    // @With an initialiser, IMPL_R_DATA_C_VAR_INIT, impl
+    int counter = 1;
+    // @Without one, IMPL_R_DATA_C_VAR_PLAIN, impl
+    int total;
+    // @Extern, IMPL_R_DATA_C_VAR_EXTERN, impl
+    extern int shared;
+    // @Static, IMPL_R_DATA_C_VAR_STATIC, impl
+    static int hidden;
+    // @Const, IMPL_R_DATA_C_VAR_CONST, impl
+    const int limit = 3;
+    // @An array, IMPL_R_DATA_C_VAR_ARRAY, impl
+    const float gains[] = {1.0f, 2.0f};
+    // @A function pointer, IMPL_R_DATA_C_VAR_FNPTR, impl
+    int (*callback)(int);
+    // @Two declarators, IMPL_R_DATA_C_VAR_TWO, impl
+    int left, right;
+    int last = 0; // @Trailing, IMPL_R_DATA_C_VAR_TRAIL, impl
+  truth:
+    - {id: IMPL_R_DATA_C_VAR_INIT, outcome: exact, entity_kind: "variable", qualified_name: "counter", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL counter"}
+    - {id: IMPL_R_DATA_C_VAR_PLAIN, outcome: exact, entity_kind: "variable", qualified_name: "total", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL total"}
+    - {id: IMPL_R_DATA_C_VAR_EXTERN, outcome: exact, entity_kind: "variable", qualified_name: "shared", start: 7, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL shared"}
+    - {id: IMPL_R_DATA_C_VAR_STATIC, outcome: exact, entity_kind: "variable", qualified_name: "hidden", start: 9, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL hidden"}
+    - {id: IMPL_R_DATA_C_VAR_CONST, outcome: exact, entity_kind: "variable", qualified_name: "limit", start: 11, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL limit"}
+    - {id: IMPL_R_DATA_C_VAR_ARRAY, outcome: exact, entity_kind: "variable", qualified_name: "gains", start: 13, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL gains"}
+    - {id: IMPL_R_DATA_C_VAR_FNPTR, outcome: exact, entity_kind: "variable", qualified_name: "callback", start: 15, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL callback"}
+    - {id: IMPL_R_DATA_C_VAR_TWO, outcome: fallback, entity_kind: "variable", qualified_name: "left", start: 17, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL left and VAR_DECL right -- one declaration, named by its first declarator"}
+    - {id: IMPL_R_DATA_C_VAR_TRAIL, outcome: exact, entity_kind: "variable", qualified_name: "last", start: 18, mechanism: trailing, compiler: "clang.cindex 18.1.1: VAR_DECL last"}
+
+rule_c_data_members_stay_with_their_parent:
+  # A marker on an enumerator or a data member stays with the enum or struct around it,
+  # and one in a function's body with the function, as before.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    enum colour {
+        /* @need-ids: IMPL_R_DATA_C_ENUMERATOR */
+        RED,
+        GREEN
+    };
+    struct gauge {
+        // @A C data member, IMPL_R_DATA_C_MEMBER, impl
+        int level;
+    };
+    void f(void) {
+        // @A local variable, IMPL_R_DATA_C_LOCAL, impl
+        int local = 1;
+        (void)local;
+    }
+  truth:
+    - {id: IMPL_R_DATA_C_ENUMERATOR, outcome: fallback, entity_kind: "enum", qualified_name: "colour", start: 1, mechanism: enclosing, compiler: "clang.cindex 18.1.1: ENUM_CONSTANT_DECL colour::RED -- an enumerator is no entity, so the enum around it"}
+    - {id: IMPL_R_DATA_C_MEMBER, outcome: fallback, entity_kind: "struct", qualified_name: "gauge", start: 6, mechanism: enclosing, compiler: "clang.cindex 18.1.1: FIELD_DECL gauge::level -- a data member is no entity, so the struct around it"}
+    - {id: IMPL_R_DATA_C_LOCAL, outcome: fallback, entity_kind: "function", qualified_name: "f", start: 10, mechanism: enclosing, compiler: "clang.cindex 18.1.1: a local variable of f -- nothing in a function's body is a data entity, so the function"}
+
+rule_cpp_data_namespace_level:
+  # At file and namespace level: a global variable, a static member's definition (named
+  # as written, its qualifier a ``scope``), a variable in ``extern "C"``, a namespace
+  # variable, a ``using`` alias, a typedef, a variable template, a structured binding
+  # (named by its first name), a documented variable, a macro (named by its name alone,
+  # never by the namespace around it) and a variable in an anonymous namespace.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    struct W { static int total; };
+    struct Pair { int a; int b; };
+    // @Global variable, IMPL_R_DATA_CPP_GLOBAL, impl
+    int g_counter = 1;
+    // @Static member definition, IMPL_R_DATA_CPP_STATIC_DEF, impl
+    int W::total = 0;
+    // @Extern C variable, IMPL_R_DATA_CPP_EXTERN_C, impl
+    extern "C" int c_counter;
+    namespace ns {
+    // @Namespace variable, IMPL_R_DATA_CPP_NS_VAR, impl
+    int counter = 1;
+    // @Using alias, IMPL_R_DATA_CPP_USING, impl
+    using Id = unsigned;
+    // @Namespace typedef, IMPL_R_DATA_CPP_TYPEDEF, impl
+    typedef unsigned long count_t;
+    // @Variable template, IMPL_R_DATA_CPP_VAR_TEMPLATE, impl
+    template <typename T> constexpr T pi = T(3.14);
+    // @Structured binding, IMPL_R_DATA_CPP_BINDING, impl
+    auto [first, second] = Pair{1, 2};
+    /// @need-ids: IMPL_R_DATA_CPP_DOC_VAR
+    int documented = 2;
+    // @Macro in a namespace, IMPL_R_DATA_CPP_NS_MACRO, impl
+    #define NS_LIMIT 4
+    void f();
+    }
+    namespace {
+    // @Anonymous namespace variable, IMPL_R_DATA_CPP_ANON_VAR, impl
+    int hidden = 1;
+    }
+  truth:
+    - {id: IMPL_R_DATA_CPP_GLOBAL, outcome: exact, entity_kind: "variable", qualified_name: "g_counter", start: 4, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL g_counter"}
+    - {id: IMPL_R_DATA_CPP_STATIC_DEF, outcome: exact, entity_kind: "variable", qualified_name: "W::total", start: 6, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL W::total"}
+    - {id: IMPL_R_DATA_CPP_EXTERN_C, outcome: exact, entity_kind: "variable", qualified_name: "c_counter", start: 8, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL c_counter in a LINKAGE_SPEC"}
+    - {id: IMPL_R_DATA_CPP_NS_VAR, outcome: exact, entity_kind: "variable", qualified_name: "ns::counter", start: 11, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL ns::counter"}
+    - {id: IMPL_R_DATA_CPP_USING, outcome: exact, entity_kind: "typedef", qualified_name: "ns::Id", start: 13, mechanism: leading, compiler: "clang.cindex 18.1.1: TYPE_ALIAS_DECL ns::Id"}
+    - {id: IMPL_R_DATA_CPP_TYPEDEF, outcome: exact, entity_kind: "typedef", qualified_name: "ns::count_t", start: 15, mechanism: leading, compiler: "clang.cindex 18.1.1: TYPEDEF_DECL ns::count_t"}
+    - {id: IMPL_R_DATA_CPP_VAR_TEMPLATE, outcome: exact, entity_kind: "variable", qualified_name: "ns::pi", start: 17, mechanism: leading, compiler: "clang.cindex 18.1.1: a variable template ns::pi"}
+    - {id: IMPL_R_DATA_CPP_BINDING, outcome: fallback, entity_kind: "variable", qualified_name: "ns::first", start: 19, mechanism: leading, compiler: "clang.cindex 18.1.1: a decomposition ns::[first, second] -- named by its first name"}
+    - {id: IMPL_R_DATA_CPP_DOC_VAR, outcome: exact, entity_kind: "variable", qualified_name: "ns::documented", start: 21, mechanism: doc_comment, compiler: "clang.cindex 18.1.1: VAR_DECL ns::documented, its raw comment the marker's"}
+    - {id: IMPL_R_DATA_CPP_NS_MACRO, outcome: exact, entity_kind: "macro", qualified_name: "NS_LIMIT", start: 23, mechanism: leading, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION NS_LIMIT"}
+    - {id: IMPL_R_DATA_CPP_ANON_VAR, outcome: exact, entity_kind: "variable", qualified_name: "(anonymous namespace)::hidden", start: 28, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL (anonymous namespace)::hidden"}
+
+rule_cpp_data_in_a_class:
+  # In a class: a nested struct or enum is an entity of its own; a data member (trailing
+  # or not), a static data member, a member alias and a member typedef are members, so a
+  # marker on one stays with the class. So does a marker on an enumerator, with its enum.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace ns {
+    struct Outer {
+        // @Nested struct, IMPL_R_DATA_CPP_NESTED, impl
+        struct Inner { int x; };
+        // @Nested enum, IMPL_R_DATA_CPP_NESTED_ENUM, impl
+        enum class Mode : int { On, Off };
+        // @Data member, IMPL_R_DATA_CPP_MEMBER, impl
+        int x;
+        int y; // @Trailing data member, IMPL_R_DATA_CPP_MEMBER_TRAIL, impl
+        // @Static data member, IMPL_R_DATA_CPP_STATIC_MEMBER, impl
+        static int count;
+        // @Member alias, IMPL_R_DATA_CPP_MEMBER_ALIAS, impl
+        using size_type = unsigned;
+        // @Member typedef, IMPL_R_DATA_CPP_MEMBER_TYPEDEF, impl
+        typedef int value_type;
+        void f();
+    };
+    enum Colour {
+        // @Enumerator, IMPL_R_DATA_CPP_ENUMERATOR, impl
+        RED,
+        GREEN, // @Trailing enumerator, IMPL_R_DATA_CPP_ENUMERATOR_TRAIL, impl
+        BLUE
+    };
+    }
+  truth:
+    - {id: IMPL_R_DATA_CPP_NESTED, outcome: exact, entity_kind: "struct", qualified_name: "ns::Outer::Inner", start: 4, mechanism: leading, compiler: "clang.cindex 18.1.1: STRUCT_DECL ns::Outer::Inner"}
+    - {id: IMPL_R_DATA_CPP_NESTED_ENUM, outcome: exact, entity_kind: "enum", qualified_name: "ns::Outer::Mode", start: 6, mechanism: leading, compiler: "clang.cindex 18.1.1: ENUM_DECL ns::Outer::Mode"}
+    - {id: IMPL_R_DATA_CPP_MEMBER, outcome: fallback, entity_kind: "struct", qualified_name: "ns::Outer", start: 2, mechanism: enclosing, compiler: "clang.cindex 18.1.1: FIELD_DECL ns::Outer::x -- a data member is no entity, so the struct around it"}
+    - {id: IMPL_R_DATA_CPP_MEMBER_TRAIL, outcome: fallback, entity_kind: "struct", qualified_name: "ns::Outer", start: 2, mechanism: enclosing, compiler: "clang.cindex 18.1.1: FIELD_DECL ns::Outer::y -- a data member is no entity, so the struct around it"}
+    - {id: IMPL_R_DATA_CPP_STATIC_MEMBER, outcome: fallback, entity_kind: "struct", qualified_name: "ns::Outer", start: 2, mechanism: enclosing, compiler: "clang.cindex 18.1.1: VAR_DECL ns::Outer::count -- a static data member is a member, so the struct around it"}
+    - {id: IMPL_R_DATA_CPP_MEMBER_ALIAS, outcome: fallback, entity_kind: "struct", qualified_name: "ns::Outer", start: 2, mechanism: enclosing, compiler: "clang.cindex 18.1.1: TYPE_ALIAS_DECL ns::Outer::size_type -- a member alias is a member, so the struct around it"}
+    - {id: IMPL_R_DATA_CPP_MEMBER_TYPEDEF, outcome: fallback, entity_kind: "struct", qualified_name: "ns::Outer", start: 2, mechanism: enclosing, compiler: "clang.cindex 18.1.1: TYPEDEF_DECL ns::Outer::value_type -- a member typedef is a member, so the struct around it"}
+    - {id: IMPL_R_DATA_CPP_ENUMERATOR, outcome: fallback, entity_kind: "enum", qualified_name: "ns::Colour", start: 18, mechanism: enclosing, compiler: "clang.cindex 18.1.1: ENUM_CONSTANT_DECL ns::Colour::RED -- an enumerator is no entity, so the enum around it"}
+    - {id: IMPL_R_DATA_CPP_ENUMERATOR_TRAIL, outcome: fallback, entity_kind: "enum", qualified_name: "ns::Colour", start: 18, mechanism: enclosing, compiler: "clang.cindex 18.1.1: ENUM_CONSTANT_DECL ns::Colour::GREEN -- an enumerator is no entity, so the enum around it"}
+
+rule_cpp_data_not_in_a_body:
+  # Nothing in a function's body is a data entity: a marker above a local variable stays
+  # with the function, and one in a lambda that initialises a namespace variable with the
+  # namespace, as before.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace ns {
+    void f() {
+        // @A local variable, IMPL_R_DATA_CPP_LOCAL, impl
+        int local = 1;
+        (void)local;
+    }
+    auto handler = [](int v) {
+        // @Inside a lambda that initialises a variable, IMPL_R_DATA_CPP_LAMBDA, impl
+        return v;
+    };
+    }
+  truth:
+    - {id: IMPL_R_DATA_CPP_LOCAL, outcome: fallback, entity_kind: "function", qualified_name: "ns::f", start: 2, mechanism: enclosing, compiler: "clang.cindex 18.1.1: a local variable of ns::f -- nothing in a function's body is a data entity, so the function"}
+    - {id: IMPL_R_DATA_CPP_LAMBDA, outcome: fallback, entity_kind: "namespace", qualified_name: "ns", start: 1, mechanism: enclosing, compiler: "clang.cindex 18.1.1: the lambda's operator() initialising VAR_DECL ns::handler -- a marker in a body is no data entity's, so the namespace around it"}
+
+rule_cpp_data_multiline_need:
+  # A multi-line need above a variable is attached to the variable, as a one-line need is.
+  lang: cpp
+  config: default
+  extract: [multiline]
+  source: |
+    namespace ns {
+    // @need impl: Gain table
+    // :id: IMPL_R_DATA_ML_GAINS
+    // @endneed
+    const float gains[] = {1.0f, 2.0f};
+    }
+  truth:
+    - {id: IMPL_R_DATA_ML_GAINS, outcome: exact, entity_kind: "variable", qualified_name: "ns::gains", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL ns::gains"}
+
+rule_cpp_data_only_where_the_placement_found_nothing:
+  # The data step reads only a marker the placement left on no entity or on the entity
+  # around it: a marker trailing the first line of a namespace, after a variable on that
+  # line, is the namespace's (trailing), as before. A data member in a conditional's arm
+  # is still a member: the marker above it stays with the struct.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace ns { int a = 1; // @On the namespace's line, IMPL_R_DATA_CPP_NS_LINE, impl
+    int b = 2;
+    }
+    struct Gauge {
+    #if WIDE
+        // @A member in an arm, IMPL_R_DATA_CPP_ARM_MEMBER, impl
+        long level;
+    #endif
+        void set();
+    };
+  truth:
+    - {id: IMPL_R_DATA_CPP_NS_LINE, outcome: fallback, entity_kind: "namespace", qualified_name: "ns", start: 1, mechanism: trailing, compiler: "clang.cindex 18.1.1: VAR_DECL ns::a -- the placement gives the namespace starting on the marker's line (trailing), which the data step leaves alone"}
+    - {id: IMPL_R_DATA_CPP_ARM_MEMBER, outcome: fallback, entity_kind: "struct", qualified_name: "Gauge", start: 4, mechanism: enclosing, compiler: "clang.cindex 18.1.1 with -DWIDE: FIELD_DECL Gauge::level -- a data member is no entity, in a conditional's arm too, so the struct around it"}
+
+rule_cpp_data_under_libclang:
+  # The libclang engine attaches no marker to any entity (its comments have no syntax
+  # tree node), a data entity as a function: every scope here is null, where the
+  # tree-sitter engine names the macro, the typedef and the variable.
+  lang: cpp
+  engine: libclang
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace ns {
+    // @Macro, IMPL_R_DATA_LC_MACRO, impl
+    #define LIMIT 10
+    // @Typedef, IMPL_R_DATA_LC_TYPEDEF, impl
+    typedef unsigned int u32;
+    // @Variable, IMPL_R_DATA_LC_VAR, impl
+    int counter = 1;
+    }
+  truth:
+    - {id: IMPL_R_DATA_LC_MACRO, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the libclang engine attaches no marker (tree-sitter: macro LIMIT)"}
+    - {id: IMPL_R_DATA_LC_TYPEDEF, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the libclang engine attaches no marker (tree-sitter: typedef ns::u32)"}
+    - {id: IMPL_R_DATA_LC_VAR, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the libclang engine attaches no marker (tree-sitter: variable ns::counter)"}
+
+rule_cpp_data_macro_in_a_class_body:
+  # A macro is never a member: a marker above a ``#define`` in a class body documents the
+  # macro, named by its name alone.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    struct MC {
+        // @A macro in a class body, IMPL_R_DATA_CPP_CLASS_MACRO, impl
+        #define INCL 1
+        int x;
+    };
+  truth:
+    - {id: IMPL_R_DATA_CPP_CLASS_MACRO, outcome: exact, entity_kind: "macro", qualified_name: "INCL", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION INCL"}
+
+rule_cpp_data_between_namespace_macros:
+  # A data entity between the invocations of a namespace macro the file defines is named
+  # in the macro's namespace, as a function there is.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    #define LIB_NAMESPACE_BEGIN namespace lib {
+    #define LIB_NAMESPACE_END }
+    LIB_NAMESPACE_BEGIN
+    // @Between namespace macros, IMPL_R_DATA_CPP_NSM_VAR, impl
+    int counter = 1;
+    void f();
+    LIB_NAMESPACE_END
+  truth:
+    - {id: IMPL_R_DATA_CPP_NSM_VAR, outcome: exact, entity_kind: "variable", qualified_name: "lib::counter", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL lib::counter"}
+
+rule_cpp_data_written_names:
+  # A trailing marker after a second comment on its row still documents the variable
+  # the row declares; a qualified name written with spaces and a comment in it is
+  # squeezed, the comment left out.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    int x = 1; /* note */ // @After a second comment, IMPL_R_DATA_CPP_TRAIL_SECOND, impl
+    struct W { static int total; };
+    // @Written with spaces and a comment, IMPL_R_DATA_CPP_SPACED, impl
+    int W :: /* the count */ total = 0;
+  truth:
+    - {id: IMPL_R_DATA_CPP_TRAIL_SECOND, outcome: exact, entity_kind: "variable", qualified_name: "x", start: 1, mechanism: trailing, compiler: "clang.cindex 18.1.1: VAR_DECL x"}
+    - {id: IMPL_R_DATA_CPP_SPACED, outcome: exact, entity_kind: "variable", qualified_name: "W::total", start: 4, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL W::total"}
+
+rule_cpp_data_pointers_to_members_and_template_members:
+  # A pointer to a data member or to a member function is named by the name it
+  # declares, not by its class; a template's static member defined out of line is named
+  # without the template's own parameters, as its out-of-line methods are.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    struct P { int a; int f(int); };
+    // @A pointer to a data member, IMPL_R_DATA_CPP_PTR_MEMBER, impl
+    int P::*pm = &P::a;
+    // @A pointer to a member function, IMPL_R_DATA_CPP_PTR_MEMBER_FN, impl
+    int (P::*pf)(int) = &P::f;
+    template <typename T> struct V { static int t; };
+    // @A template's static member, IMPL_R_DATA_CPP_TEMPLATE_STATIC, impl
+    template <typename T> int V<T>::t = 0;
+  truth:
+    - {id: IMPL_R_DATA_CPP_PTR_MEMBER, outcome: exact, entity_kind: "variable", qualified_name: "pm", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL pm"}
+    - {id: IMPL_R_DATA_CPP_PTR_MEMBER_FN, outcome: exact, entity_kind: "variable", qualified_name: "pf", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL pf"}
+    - {id: IMPL_R_DATA_CPP_TEMPLATE_STATIC, outcome: exact, entity_kind: "variable", qualified_name: "V::t", start: 8, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL V::t"}
+
+rule_c_data_function_returning_a_function_pointer:
+  # A prototype of a function that returns a pointer to a function (``signal``'s shape)
+  # is no data entity: its marker stays where it was, on no entity here. A variable
+  # holding a function pointer, and an array of them, are variables.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @Returns a function pointer, IMPL_R_DATA_C_RET_FNPTR, impl
+    int (*get_handler(int))(int);
+    // @signal, IMPL_R_DATA_C_SIGNAL, impl
+    void (*signal(int, void (*)(int)))(int);
+    // @A function pointer variable, IMPL_R_DATA_C_FNPTR_VAR, impl
+    int (*callback)(int);
+    // @An array of function pointers, IMPL_R_DATA_C_FNPTR_ARRAY, impl
+    int (*handlers[4])(int);
+  truth:
+    - {id: IMPL_R_DATA_C_RET_FNPTR, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL get_handler -- a function the syntax does not take for one, so no entity, as before"}
+    - {id: IMPL_R_DATA_C_SIGNAL, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL signal -- a function the syntax does not take for one, so no entity, as before"}
+    - {id: IMPL_R_DATA_C_FNPTR_VAR, outcome: exact, entity_kind: "variable", qualified_name: "callback", start: 6, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL callback"}
+    - {id: IMPL_R_DATA_C_FNPTR_ARRAY, outcome: exact, entity_kind: "variable", qualified_name: "handlers", start: 8, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL handlers"}
+
+rule_c_data_open_naming_questions:
+  # Two names the rule gives that clang does not (open questions in the design): a
+  # tagged struct in a typedef is named by the typedef, and a struct defined with a
+  # variable gives the comment to the variable.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    void a(void);
+    // @A tagged struct in a typedef, IMPL_R_DATA_C_TAGGED_TYPEDEF, impl
+    typedef struct P { int x; } P_t;
+    // @A struct defined with a variable, IMPL_R_DATA_C_STRUCT_VAR, impl
+    struct R { int a; } rv;
+  truth:
+    - {id: IMPL_R_DATA_C_TAGGED_TYPEDEF, outcome: fallback, entity_kind: "struct", qualified_name: "P_t", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: STRUCT_DECL P and TYPEDEF_DECL P_t -- a known difference: the rule names the struct by its typedef, not its tag"}
+    - {id: IMPL_R_DATA_C_STRUCT_VAR, outcome: fallback, entity_kind: "variable", qualified_name: "rv", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1: STRUCT_DECL R and VAR_DECL rv, the raw comment R's -- a known difference: the rule gives the comment to the variable"}
+
+rule_cpp_data_return_type_around_the_name:
+  # A prototype whose return type is written around its name, a pointer or a reference
+  # to an array, is no data entity: its marker stays where it was, on no entity here. An
+  # array of function pointers and a pointer to an array are variables.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    void a();
+    // @Returns a pointer to an array, IMPL_R_DATA_CPP_RET_ARRAY_PTR, impl
+    int (*get_arr(int))[4];
+    // @Returns a reference to an array, IMPL_R_DATA_CPP_RET_ARRAY_REF, impl
+    int (&get_ref(int))[4];
+    // @An array of function pointers, IMPL_R_DATA_CPP_FNPTR_TABLE, impl
+    int (*table[4])(int);
+    // @A pointer to an array, IMPL_R_DATA_CPP_ARRAY_PTR, impl
+    static int (*pa)[4];
+  truth:
+    - {id: IMPL_R_DATA_CPP_RET_ARRAY_PTR, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL get_arr -- a function the syntax does not take for one, so no entity, as before"}
+    - {id: IMPL_R_DATA_CPP_RET_ARRAY_REF, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL get_ref -- a function the syntax does not take for one, so no entity, as before"}
+    - {id: IMPL_R_DATA_CPP_FNPTR_TABLE, outcome: exact, entity_kind: "variable", qualified_name: "table", start: 7, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL table"}
+    - {id: IMPL_R_DATA_CPP_ARRAY_PTR, outcome: exact, entity_kind: "variable", qualified_name: "pa", start: 9, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL pa"}
+
+rule_cpp_data_qualified_and_referenced_declarators:
+  # A qualified prototype returning a function pointer and a function returning a
+  # reference to a function are no data entities (no entity, as before); a pointer to a
+  # member of a class in a namespace is named by the name it declares.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace n { int (*get_n(int))(int); }
+    namespace q { struct P { int a; }; }
+    // @A qualified prototype, IMPL_R_DATA_CPP_RET_QUALIFIED, impl
+    int (*n::get_n(int))(int);
+    // @A pointer to a member of a class in a namespace, IMPL_R_DATA_CPP_PTR_NS_MEMBER, impl
+    int q::P::*pm = nullptr;
+    // @Returns a reference to a function, IMPL_R_DATA_CPP_RET_FN_REF, impl
+    int (&get_rf(int))(int);
+  truth:
+    - {id: IMPL_R_DATA_CPP_RET_QUALIFIED, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL n::get_n -- a function the syntax does not take for one, so no entity, as before"}
+    - {id: IMPL_R_DATA_CPP_PTR_NS_MEMBER, outcome: exact, entity_kind: "variable", qualified_name: "pm", start: 6, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL pm"}
+    - {id: IMPL_R_DATA_CPP_RET_FN_REF, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL get_rf -- a function the syntax does not take for one, so no entity, as before"}
+
+rule_c_data_deep_return_type_around_the_name:
+  # The refusal's walk reaches the function's declarator through several declarators:
+  # a function returning a pointer to a function returning a pointer, and one returning
+  # a pointer to a two-dimensional array, are no data entities (no entity, as before).
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    void a(void);
+    // @Returns a pointer to a function returning a pointer, IMPL_R_DATA_C_RET_DEEP_FN, impl
+    const char *(*get(void))(int);
+    // @Returns a pointer to a two-dimensional array, IMPL_R_DATA_C_RET_DEEP_ARRAY, impl
+    int (*get_arr2(int))[4][5];
+  truth:
+    - {id: IMPL_R_DATA_C_RET_DEEP_FN, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL get -- a function the syntax does not take for one, so no entity, as before"}
+    - {id: IMPL_R_DATA_C_RET_DEEP_ARRAY, outcome: fallback, entity_kind: null, qualified_name: null, start: null, compiler: "clang.cindex 18.1.1: FUNCTION_DECL get_arr2 -- a function the syntax does not take for one, so no entity, as before"}
+
+rule_c_above_if_one_item:
+  # A marker directly above an #if, #ifdef or #ifndef that wraps one item is attached to that
+  # item, as if the line were not there: a prototype, a definition, a typedef, a variable, a
+  # struct, a macro. The rule is design/above-a-conditional.md.
+  # The names are clang's; clang itself attaches a comment to nothing across a ``#`` line.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @A prototype, IMPL_R_COND_C_PROTO, impl
+    #if A
+    void init(int a);
+    #endif
+    // @A definition, IMPL_R_COND_C_DEF, impl
+    #ifdef A
+    void run(int a) { a = 1; }
+    #endif
+    // @A typedef, IMPL_R_COND_C_TYPEDEF, impl
+    #ifndef B
+    typedef unsigned short u16;
+    #endif
+    // @A variable, IMPL_R_COND_C_VAR, impl
+    #if A
+    static int counter = 1;
+    #endif
+    // @A struct, IMPL_R_COND_C_STRUCT, impl
+    #if A
+    struct point { int x; };
+    #endif
+    // @A function-like macro, IMPL_R_COND_C_MACRO, impl
+    #if A
+    #define TWICE(x) ((x) * 2)
+    #endif
+    // @need-ids: REQ_R_COND_C_REF
+    #if A
+    void referenced(void);
+    #endif
+  truth:
+    - {id: IMPL_R_COND_C_PROTO, outcome: exact, entity_kind: "function", qualified_name: "init", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL init"}
+    - {id: IMPL_R_COND_C_DEF, outcome: exact, entity_kind: "function", qualified_name: "run", start: 7, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL run"}
+    - {id: IMPL_R_COND_C_TYPEDEF, outcome: exact, entity_kind: "typedef", qualified_name: "u16", start: 11, mechanism: leading, compiler: "clang.cindex 18.1.1: TYPEDEF_DECL u16"}
+    - {id: IMPL_R_COND_C_VAR, outcome: exact, entity_kind: "variable", qualified_name: "counter", start: 15, mechanism: leading, compiler: "clang.cindex 18.1.1: VAR_DECL counter"}
+    - {id: IMPL_R_COND_C_STRUCT, outcome: exact, entity_kind: "struct", qualified_name: "point", start: 19, mechanism: leading, compiler: "clang.cindex 18.1.1: STRUCT_DECL point"}
+    - {id: IMPL_R_COND_C_MACRO, outcome: exact, entity_kind: "macro", qualified_name: "TWICE", start: 23, mechanism: leading, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION TWICE"}
+    - {id: REQ_R_COND_C_REF, outcome: exact, entity_kind: "function", qualified_name: "referenced", start: 27, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL referenced"}
+
+rule_c_above_if_other_arms:
+  # Another arm may hold comments, or items that declare the first arm's name (another
+  # signature, a macro of that name, each #elif); an arm that declares another name refuses.
+  # The arms are read as written: which one is compiled never counts.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @The same name in the else, IMPL_R_COND_C_ELSE_SAME, impl
+    #if A
+    void send(int a);
+    #else
+    void send(long a);
+    #endif
+    // @A macro of that name in the else, IMPL_R_COND_C_ELSE_MACRO, impl
+    #if A
+    void trace(int a);
+    #else
+    #define trace(a)
+    #endif
+    // @Another name in the else, IMPL_R_COND_C_ELSE_OTHER, impl
+    #if A
+    void fast(void);
+    #else
+    void slow(void);
+    #endif
+    // @Only a comment in the else, IMPL_R_COND_C_ELSE_COMMENT, impl
+    #if A
+    void only(void);
+    #else
+    /* nothing */
+    #endif
+    // @The same name in every arm, IMPL_R_COND_C_ELIF_SAME, impl
+    #if A
+    #define LEVEL 1
+    #elif B
+    #define LEVEL 2
+    #else
+    #define LEVEL 3
+    #endif
+    // @Another name in the elif, IMPL_R_COND_C_ELIF_OTHER, impl
+    #if A
+    #define SIZE 1
+    #elif B
+    #define WIDTH 2
+    #else
+    #define SIZE 3
+    #endif
+    // @Another name beside the same one, IMPL_R_COND_C_ELSE_TWO, impl
+    #if A
+    void open(void);
+    #else
+    void open(void);
+    void reopen(void);
+    #endif
+    // @Nothing in the first arm, IMPL_R_COND_C_EMPTY, impl
+    #if A
+    #else
+    void late(void);
+    #endif
+  truth:
+    - {id: IMPL_R_COND_C_ELSE_SAME, outcome: exact, entity_kind: "function", qualified_name: "send", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL send"}
+    - {id: IMPL_R_COND_C_ELSE_MACRO, outcome: exact, entity_kind: "function", qualified_name: "trace", start: 9, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL trace"}
+    - {id: IMPL_R_COND_C_ELSE_OTHER, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the #else declares slow"}
+    - {id: IMPL_R_COND_C_ELSE_COMMENT, outcome: exact, entity_kind: "function", qualified_name: "only", start: 21, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL only"}
+    - {id: IMPL_R_COND_C_ELIF_SAME, outcome: exact, entity_kind: "macro", qualified_name: "LEVEL", start: 27, mechanism: leading, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION LEVEL"}
+    - {id: IMPL_R_COND_C_ELIF_OTHER, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the #elif defines WIDTH"}
+    - {id: IMPL_R_COND_C_ELSE_TWO, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the #else declares reopen too"}
+    - {id: IMPL_R_COND_C_EMPTY, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the first arm holds nothing"}
+
+rule_c_above_if_not_one_declaration:
+  # More than one item, a directive other than a #define, or something that is no entity and
+  # no member: the marker is attached to nothing, with its warning.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @Two items, IMPL_R_COND_C_SEVERAL, impl
+    #if A
+    void one(void);
+    void two(void);
+    #endif
+    // @A nested if first, IMPL_R_COND_C_NESTED, impl
+    #if A
+    #if B
+    void inner(void);
+    #endif
+    #endif
+    // @An include first, IMPL_R_COND_C_INCLUDE, impl
+    #if A
+    #include "other.h"
+    void after(void);
+    #endif
+    // @An include alone, IMPL_R_COND_C_INCLUDE_ALONE, impl
+    #if A
+    #include "other.h"
+    #endif
+    // @A forward declaration, IMPL_R_COND_C_FORWARD, impl
+    #if A
+    struct opaque;
+    #endif
+  truth:
+    - {id: IMPL_R_COND_C_SEVERAL, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two items"}
+    - {id: IMPL_R_COND_C_NESTED, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the item is a conditional"}
+    - {id: IMPL_R_COND_C_INCLUDE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: an #include and a prototype"}
+    - {id: IMPL_R_COND_C_INCLUDE_ALONE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the item is an #include"}
+    - {id: IMPL_R_COND_C_FORWARD, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a declaration of no entity"}
+
+rule_c_above_if_defaults:
+  # A default with a value is documented across its #if; a flag's default written as an
+  # include guard (#ifndef X, #define X with no value, #endif) is refused as a guard is, a
+  # comment after the name being no value.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @A default with a value, IMPL_R_COND_C_NOT_DEFINED, impl
+    #if !defined LIMIT
+    #define LIMIT 1
+    #endif
+    // @A default of zero, IMPL_R_COND_C_IFNDEF_ZERO, impl
+    #ifndef DEBUG
+    #define DEBUG 0
+    #endif
+    // @A flag's default, IMPL_R_COND_C_FLAG, impl
+    #ifndef FLAG
+    #define FLAG
+    #endif
+    // @A flag's default and a comment, IMPL_R_COND_C_FLAG_COMMENT, impl
+    #ifndef MARK
+    #define MARK /* on */
+    #endif
+    // @Another flag's default, IMPL_R_COND_C_FLAG_OTHER, impl
+    #ifndef NO_CACHE
+    #define CACHE
+    #endif
+    // @An empty function-like default, IMPL_R_COND_C_FLAG_FN, impl
+    #ifndef HOOK
+    #define HOOK()
+    #endif
+    // @A flag's default with an else, IMPL_R_COND_C_FLAG_ELSE, impl
+    #ifndef WIDE
+    #define WIDE
+    #else
+    /* as given */
+    #endif
+  truth:
+    - {id: IMPL_R_COND_C_NOT_DEFINED, outcome: exact, entity_kind: "macro", qualified_name: "LIMIT", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION LIMIT"}
+    - {id: IMPL_R_COND_C_IFNDEF_ZERO, outcome: exact, entity_kind: "macro", qualified_name: "DEBUG", start: 7, mechanism: leading, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION DEBUG"}
+    - {id: IMPL_R_COND_C_FLAG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: written as an include guard"}
+    - {id: IMPL_R_COND_C_FLAG_COMMENT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: written as an include guard"}
+    - {id: IMPL_R_COND_C_FLAG_OTHER, outcome: exact, entity_kind: "macro", qualified_name: "CACHE", start: 19, mechanism: leading, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION CACHE"}
+    - {id: IMPL_R_COND_C_FLAG_FN, outcome: exact, entity_kind: "macro", qualified_name: "HOOK", start: 23, mechanism: leading, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION HOOK"}
+    - {id: IMPL_R_COND_C_FLAG_ELSE, outcome: exact, entity_kind: "macro", qualified_name: "WIDE", start: 27, mechanism: leading, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION WIDE"}
+
+rule_c_above_if_include_guard:
+  # A header's first comment, directly above its include guard, documents nothing.
+  lang: cpp_header
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @Above an include guard, IMPL_R_COND_GUARD, impl
+    #ifndef WIDGET_H
+    #define WIDGET_H
+    void widget(void);
+    #endif
+  truth:
+    - {id: IMPL_R_COND_GUARD, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: an include guard"}
+
+rule_c_above_if_position:
+  # Only a comment with no code before it, and only comments and no blank line between it and
+  # the #if, is placed across the line. A blank line is the way out: the marker is on what is
+  # around it (here nothing). In a function's body the function keeps it, as before.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    void before(void);
+    // @A blank line below, IMPL_R_COND_C_BLANK, impl
+
+    #if A
+    void blank(void);
+    #endif
+    // @Another comment below, IMPL_R_COND_C_SECOND, impl
+    /* a note */
+    #if A
+    void second(void);
+    #endif
+    int x = 1; // @Code before it, IMPL_R_COND_C_TRAILING, impl
+    #if A
+    void trailing(void);
+    #endif
+    // @A comment in the arm, IMPL_R_COND_C_INNER, impl
+    #if A /* when A */ && \
+        !B
+    // inner
+
+    void inner(void);
+    #endif
+    void body(void) {
+        // @In a body, IMPL_R_COND_C_BODY, impl
+    #if A
+        int local;
+    #endif
+    }
+    // @Above the else, IMPL_R_COND_C_ABOVE, impl
+    #if A
+    void above(void);
+    // @Below the item, IMPL_R_COND_C_BELOW, impl
+    #else
+    void above(void);
+    #endif
+  truth:
+    - {id: IMPL_R_COND_C_BLANK, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a blank line between, and nothing around"}
+    - {id: IMPL_R_COND_C_SECOND, outcome: exact, entity_kind: "function", qualified_name: "second", start: 10, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL second"}
+    - {id: IMPL_R_COND_C_TRAILING, outcome: exact, entity_kind: "variable", qualified_name: "x", start: 12, mechanism: trailing, compiler: "clang.cindex 18.1.1: VAR_DECL x"}
+    - {id: IMPL_R_COND_C_INNER, outcome: exact, entity_kind: "function", qualified_name: "inner", start: 21, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL inner"}
+    - {id: IMPL_R_COND_C_BODY, outcome: exact, entity_kind: "function", qualified_name: "body", start: 23, mechanism: enclosing, compiler: "clang.cindex 18.1.1: FUNCTION_DECL body"}
+    - {id: IMPL_R_COND_C_ABOVE, outcome: exact, entity_kind: "function", qualified_name: "above", start: 31, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL above"}
+    - {id: IMPL_R_COND_C_BELOW, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: directly above the #else, no #if"}
+
+rule_c_above_if_parse_error:
+  # An item holding a parse error is refused (broken), but for a prototype whose only unread
+  # part is one bare identifier between its parameters and the ``;``, a macro the grammar does
+  # not know: it is attached, as the same prototype with no #if above it is. The
+  # grammar recovers with an error node after the parameters (exported, plain) or with a
+  # missing ``;`` and a statement (xEventGroupClear), by the length of the text.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @A macro after the prototype, IMPL_R_COND_C_ERROR_MACRO, impl
+    #if A
+    void exported(int a) EXPORT;
+    #endif
+    // @The same with no if, IMPL_R_COND_C_ERROR_PLAIN, impl
+    void plain(int a) EXPORT;
+    // @A longer prototype and macro, IMPL_R_COND_C_ERROR_LONG, impl
+    #if A
+    BaseType_t xEventGroupClear( EventGroupHandle_t xEventGroup, int uxBits ) PRIVILEGED_FUNCTION;
+    #endif
+    // @The longer one with no if, IMPL_R_COND_C_ERROR_LONG_PLAIN, impl
+    BaseType_t xEventGroupClear( EventGroupHandle_t xEventGroup, int uxBits ) PRIVILEGED_FUNCTION;
+    // @An error in a body, IMPL_R_COND_C_ERROR_BODY, impl
+    #if A
+    void broken(int a) { int b = ; }
+    #endif
+  truth:
+    - {id: IMPL_R_COND_C_ERROR_MACRO, outcome: exact, entity_kind: "function", qualified_name: "exported", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL exported"}
+    - {id: IMPL_R_COND_C_ERROR_PLAIN, outcome: exact, entity_kind: "function", qualified_name: "plain", start: 6, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL plain"}
+    - {id: IMPL_R_COND_C_ERROR_LONG, outcome: exact, entity_kind: "function", qualified_name: "xEventGroupClear", start: 9, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL xEventGroupClear"}
+    - {id: IMPL_R_COND_C_ERROR_LONG_PLAIN, outcome: exact, entity_kind: "function", qualified_name: "xEventGroupClear", start: 12, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL xEventGroupClear"}
+    - {id: IMPL_R_COND_C_ERROR_BODY, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: an error in the definition"}
+
+rule_cpp_above_if_cplusplus:
+  # A condition that names __cplusplus refuses, whatever the arm holds; a longer name that
+  # contains it does not.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @Above an extern C opening, IMPL_R_COND_CPP_LINKAGE, impl
+    #ifdef __cplusplus
+    extern "C" {
+    #endif
+    void linked();
+    #ifdef __cplusplus
+    }
+    #endif
+    // @One prototype, IMPL_R_COND_CPP_CPLUSPLUS, impl
+    #if defined(A) && defined(__cplusplus)
+    void modern();
+    #endif
+    // @A longer name, IMPL_R_COND_CPP_LONGER, impl
+    #ifndef __cplusplus_cli
+    void native();
+    #endif
+  truth:
+    - {id: IMPL_R_COND_CPP_LINKAGE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the condition names __cplusplus"}
+    - {id: IMPL_R_COND_CPP_CPLUSPLUS, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the condition names __cplusplus"}
+    - {id: IMPL_R_COND_CPP_LONGER, outcome: exact, entity_kind: "function", qualified_name: "native", start: 15, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL native"}
+
+rule_cpp_above_if_in_a_class:
+  # In a class body: a method, a nested type and a friend are attached to; a data member stays
+  # with the class, as with no #if. A member comment (///<) alone on its line is not placed
+  # across the line, nor is a friend class.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    class Widget {
+        // @A method, IMPL_R_COND_CPP_METHOD, impl
+    #if A
+        void open();
+    #endif
+        // @A data member, IMPL_R_COND_CPP_MEMBER, impl
+    #if A
+        int size;
+    #endif
+        // @A nested type, IMPL_R_COND_CPP_NESTED, impl
+    #if A
+        struct Part { int x; };
+    #endif
+        ///< @A member comment, IMPL_R_COND_CPP_MEMBER_DOC, impl
+    #if A
+        void close();
+    #endif
+        // @A friend function, IMPL_R_COND_CPP_FRIEND, impl
+    #if A
+        friend void swap(Widget &);
+    #endif
+        // @A friend class, IMPL_R_COND_CPP_FRIEND_CLASS, impl
+    #if A
+        friend class Other;
+    #endif
+        // @A conversion in both arms, IMPL_R_COND_CPP_CONVERSION, impl
+    #if A
+        operator bool() const;
+    #else
+        explicit operator bool() const;
+    #endif
+        // @Another conversion in the else, IMPL_R_COND_CPP_CONVERSION_OTHER, impl
+    #if A
+        operator int() const;
+    #else
+        operator long() const;
+    #endif
+    };
+  truth:
+    - {id: IMPL_R_COND_CPP_METHOD, outcome: exact, entity_kind: "method", qualified_name: "Widget::open", start: 4, mechanism: leading, compiler: "clang.cindex 18.1.1: CXX_METHOD Widget::open"}
+    - {id: IMPL_R_COND_CPP_MEMBER, outcome: fallback, entity_kind: "class", qualified_name: "Widget", start: 1, mechanism: enclosing, compiler: "clang.cindex 18.1.1: FIELD_DECL Widget::size -- a data member stays with its class"}
+    - {id: IMPL_R_COND_CPP_NESTED, outcome: exact, entity_kind: "struct", qualified_name: "Widget::Part", start: 12, mechanism: leading, compiler: "clang.cindex 18.1.1: STRUCT_DECL Widget::Part"}
+    - {id: IMPL_R_COND_CPP_MEMBER_DOC, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a member comment alone on its line"}
+    - {id: IMPL_R_COND_CPP_FRIEND, outcome: exact, entity_kind: "function", qualified_name: "swap", start: 20, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL swap"}
+    - {id: IMPL_R_COND_CPP_FRIEND_CLASS, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a friend class is no entity"}
+    - {id: IMPL_R_COND_CPP_CONVERSION, outcome: exact, entity_kind: "operator", qualified_name: "Widget::operator bool", start: 28, mechanism: leading, compiler: "clang.cindex 18.1.1: CONVERSION_FUNCTION Widget::operator bool"}
+    - {id: IMPL_R_COND_CPP_CONVERSION_OTHER, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the #else declares operator long"}
+
+rule_cpp_above_if_enumerator:
+  # An enumerator stays with its enum, as with no #if.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    enum Colour {
+        // @An enumerator, IMPL_R_COND_CPP_ENUMERATOR, impl
+    #if A
+        RED,
+    #endif
+        GREEN
+    };
+  truth:
+    - {id: IMPL_R_COND_CPP_ENUMERATOR, outcome: fallback, entity_kind: "enum", qualified_name: "Colour", start: 1, mechanism: enclosing, compiler: "clang.cindex 18.1.1: ENUM_CONSTANT_DECL Colour::RED -- an enumerator stays with its enum"}
+
+rule_cpp_above_if_namespace_level:
+  # In a namespace: the names of two arms are compared as written, a qualifier included; a
+  # documentation comment is one across the line too; a template and an extern "C" prototype
+  # are read through; a namespace is an item.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    namespace lib {
+    struct V { void f(); void g(); };
+    struct W { void f(); };
+    /// @A documentation comment, IMPL_R_COND_CPP_DOC, impl
+    #if A
+    void documented();
+    #endif
+    // @A template, IMPL_R_COND_CPP_TEMPLATE, impl
+    #if A
+    template <typename T> T first(T);
+    #else
+    template <typename T> T first(const T &);
+    #endif
+    // @An extern C prototype, IMPL_R_COND_CPP_EXTERN_C, impl
+    #if A
+    extern "C" void c_entry();
+    #endif
+    // @The same method, IMPL_R_COND_CPP_QUALIFIED, impl
+    #if A
+    void V::f() {}
+    #else
+    void V :: f() { }
+    #endif
+    // @The method of another class, IMPL_R_COND_CPP_QUALIFIED_OTHER, impl
+    #if A
+    void W::f() {}
+    #else
+    void V::f() {}
+    #endif
+    // @An alias or a typedef, IMPL_R_COND_CPP_ALIAS, impl
+    #if A
+    using id_t = unsigned;
+    #else
+    typedef unsigned id_t;
+    #endif
+    }
+    // @A namespace, IMPL_R_COND_CPP_NAMESPACE, impl
+    #if A
+    namespace extra { void more(); }
+    #endif
+  truth:
+    - {id: IMPL_R_COND_CPP_DOC, outcome: exact, entity_kind: "function", qualified_name: "lib::documented", start: 6, mechanism: doc_comment, compiler: "clang.cindex 18.1.1: FUNCTION_DECL lib::documented"}
+    - {id: IMPL_R_COND_CPP_TEMPLATE, outcome: exact, entity_kind: "function", qualified_name: "lib::first", start: 10, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_TEMPLATE lib::first"}
+    - {id: IMPL_R_COND_CPP_EXTERN_C, outcome: exact, entity_kind: "function", qualified_name: "lib::c_entry", start: 16, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL lib::c_entry"}
+    - {id: IMPL_R_COND_CPP_QUALIFIED, outcome: exact, entity_kind: "method", qualified_name: "lib::V::f", start: 20, mechanism: leading, compiler: "clang.cindex 18.1.1: CXX_METHOD lib::V::f"}
+    - {id: IMPL_R_COND_CPP_QUALIFIED_OTHER, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the #else defines V::f"}
+    - {id: IMPL_R_COND_CPP_ALIAS, outcome: exact, entity_kind: "typedef", qualified_name: "lib::id_t", start: 32, mechanism: leading, compiler: "clang.cindex 18.1.1: TYPE_ALIAS_DECL lib::id_t"}
+    - {id: IMPL_R_COND_CPP_NAMESPACE, outcome: exact, entity_kind: "namespace", qualified_name: "extra", start: 39, mechanism: leading, compiler: "clang.cindex 18.1.1: NAMESPACE extra"}
+
+rule_cpp_above_if_macro_defined_function:
+  # A function a macro defines has no name the syntax can read: with one arm its definition is
+  # attached to, and with another arm there is no name to compare, so the marker is refused.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @One arm, IMPL_R_COND_CPP_TEST, impl
+    #if A
+    TEST(Suite, one) {}
+    #endif
+    // @Two arms, IMPL_R_COND_CPP_TEST_ELSE, impl
+    #if A
+    TEST(Suite, two) {}
+    #else
+    TEST(Suite, three) {}
+    #endif
+  truth:
+    - {id: IMPL_R_COND_CPP_TEST, outcome: fallback, node_kind: function_definition, entity_kind: null, qualified_name: null, start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL Suite_one -- a macro-defined function, which the syntax cannot name"}
+    - {id: IMPL_R_COND_CPP_TEST_ELSE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: no name to compare the arms by"}
+
+rule_cpp_above_if_multiline_need:
+  # A multi-line need follows the rule too.
+  lang: cpp
+  config: default
+  extract: [multiline]
+  source: |
+    // @need impl: Above a conditional
+    // :id: IMPL_R_COND_CPP_ML
+    // @endneed
+    #if A
+    void multi();
+    #endif
+  truth:
+    - {id: IMPL_R_COND_CPP_ML, outcome: exact, entity_kind: "function", qualified_name: "multi", start: 5, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL multi"}
+
+rule_cpp_above_if_under_libclang:
+  # Under [preprocessor] the libclang engine attaches no marker to any entity, so the rule has
+  # nothing to do there, and no marker is warned about.
+  lang: cpp
+  config: default
+  engine: libclang
+  extract: [oneline, need_refs]
+  source: |
+    // @Above an if, IMPL_R_COND_LC, impl
+    #ifndef A
+    void init(int a);
+    #endif
+  truth:
+    - {id: IMPL_R_COND_LC, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the libclang engine attaches no marker (tree-sitter: function init)"}
+
+rule_cpp_above_if_refused_warnings:
+  # Above a conditional the rule refuses, each marker is warned about at its line, typed
+  # as itself: two needs in one comment run, a reference, a multi-line need at its open
+  # line.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs, multiline]
+  source: |
+    // @First of two, IMPL_R_COND_WARN_A, impl
+    // @Second of two, IMPL_R_COND_WARN_B, impl
+    #if A
+    void one();
+    void two();
+    #endif
+    // @need-ids: REQ_R_COND_WARN_REF
+    #if A
+    void three();
+    #else
+    void four();
+    #endif
+    // @need impl: Above a conditional
+    // :id: IMPL_R_COND_WARN_ML
+    // @endneed
+    #if A
+    #include "five.h"
+    #endif
+  truth:
+    - {id: IMPL_R_COND_WARN_A, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two items"}
+    - {id: IMPL_R_COND_WARN_B, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two items"}
+    - {id: REQ_R_COND_WARN_REF, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the #else declares four"}
+    - {id: IMPL_R_COND_WARN_ML, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the item is an #include"}
+
+rule_cpp_above_if_edges:
+  # Every other arm is read, not only the next; a comment inside a written name is left
+  # out of it; ``#ifdef X`` around ``#define X`` is no include guard; a comment may
+  # continue the directive line.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    struct V { void f(); };
+    // @Another name in the last arm, IMPL_R_COND_CPP_LAST_ARM, impl
+    #if A
+    void open();
+    #elif B
+    void open();
+    #else
+    void shut();
+    #endif
+    // @A comment inside a name, IMPL_R_COND_CPP_NAME_COMMENT, impl
+    #if A
+    void V::f() {}
+    #else
+    void V:: /* the slow one */ f() {}
+    #endif
+    // @An ifdef around a define, IMPL_R_COND_CPP_IFDEF_DEFINE, impl
+    #ifdef TRACE
+    #define TRACE
+    #endif
+    // @A comment on the line, IMPL_R_COND_CPP_LINE_COMMENT, impl
+    #ifdef A /* two
+                rows */
+    void noted();
+    #endif
+  truth:
+    - {id: IMPL_R_COND_CPP_LAST_ARM, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the #else declares shut"}
+    - {id: IMPL_R_COND_CPP_NAME_COMMENT, outcome: exact, entity_kind: "method", qualified_name: "V::f", start: 12, mechanism: leading, compiler: "clang.cindex 18.1.1: CXX_METHOD V::f"}
+    - {id: IMPL_R_COND_CPP_IFDEF_DEFINE, outcome: exact, entity_kind: "macro", qualified_name: "TRACE", start: 18, mechanism: leading, compiler: "clang.cindex 18.1.1: MACRO_DEFINITION TRACE"}
+    - {id: IMPL_R_COND_CPP_LINE_COMMENT, outcome: exact, entity_kind: "function", qualified_name: "noted", start: 23, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL noted"}
+
+rule_cpp_above_if_later_arms:
+  # What a later arm may hold: only the opening line's condition is read for __cplusplus,
+  # and only the name of a later arm's item, which may hold a parse error. A namespace, a
+  # nested type with a body and an enumerator have names to compare too.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @__cplusplus in a later arm, IMPL_R_COND_CPP_LATER_CPLUSPLUS, impl
+    #if A
+    void later(int a);
+    #elif defined(__cplusplus)
+    void later(int a);
+    #endif
+    // @A namespace in both arms, IMPL_R_COND_CPP_BOTH_NAMESPACE, impl
+    #if A
+    namespace both { void one(); }
+    #else
+    namespace both { void two(); }
+    #endif
+    class Holder {
+        // @A nested type in both arms, IMPL_R_COND_CPP_BOTH_NESTED, impl
+    #if A
+        struct In { int x; };
+    #else
+        struct In { long x; };
+    #endif
+    };
+    enum Shade {
+        // @An enumerator in both arms, IMPL_R_COND_CPP_BOTH_ENUMERATOR, impl
+    #if A
+        DARK = 1,
+    #else
+        DARK = 2,
+    #endif
+        LIGHT
+    };
+    // @A parse error in a later arm, IMPL_R_COND_CPP_LATER_ERROR, impl
+    #if A
+    void body(int a) { a = 1; }
+    #else
+    void body(int a) { int b = ; }
+    #endif
+  truth:
+    - {id: IMPL_R_COND_CPP_LATER_CPLUSPLUS, outcome: exact, entity_kind: "function", qualified_name: "later", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL later"}
+    - {id: IMPL_R_COND_CPP_BOTH_NAMESPACE, outcome: exact, entity_kind: "namespace", qualified_name: "both", start: 9, mechanism: leading, compiler: "clang.cindex 18.1.1: NAMESPACE both"}
+    - {id: IMPL_R_COND_CPP_BOTH_NESTED, outcome: exact, entity_kind: "struct", qualified_name: "Holder::In", start: 16, mechanism: leading, compiler: "clang.cindex 18.1.1: STRUCT_DECL Holder::In"}
+    - {id: IMPL_R_COND_CPP_BOTH_ENUMERATOR, outcome: fallback, entity_kind: "enum", qualified_name: "Shade", start: 21, mechanism: enclosing, compiler: "clang.cindex 18.1.1: ENUM_CONSTANT_DECL Shade::DARK -- an enumerator stays with its enum"}
+    - {id: IMPL_R_COND_CPP_LATER_ERROR, outcome: exact, entity_kind: "function", qualified_name: "body", start: 32, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL body"}
+
+rule_c_above_if_macro_after_prototype:
+  # A prototype whose only unread part is one bare identifier between its parameters and the
+  # ``;`` is one item without error, whether the identifier is on the row the parameters end
+  # on, however many rows they run over, or on the next: an error node around it, or a missing
+  # ``;`` and a statement. Every arm is read so.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @A long macro on the next row, IMPL_R_COND_C_AFTER_ROW_LONG, impl
+    #if A
+    int row_long( int a, char b )
+        PRIVILEGED_FUNCTION;
+    #endif
+    // @The same with no if, IMPL_R_COND_C_AFTER_ROW_LONG_PLAIN, impl
+    int row_long_plain( int a, char b )
+        PRIVILEGED_FUNCTION;
+    // @A short macro on the next row, IMPL_R_COND_C_AFTER_ROW_SHORT, impl
+    #if A
+    void row_short(int a)
+        EXPORT;
+    #endif
+    // @The same with no if, IMPL_R_COND_C_AFTER_ROW_SHORT_PLAIN, impl
+    void row_short_plain(int a)
+        EXPORT;
+    // @Comments around a long macro, IMPL_R_COND_C_AFTER_NOTED_LONG, impl
+    #if A
+    int noted_long( int a, char b ) /* one */ PRIVILEGED_FUNCTION /* two */;
+    #endif
+    // @Comments around a short macro, IMPL_R_COND_C_AFTER_NOTED_SHORT, impl
+    #if A
+    void noted_short(int a) /* one */ EXPORT /* two */;
+    #endif
+    // @A pointer returned, IMPL_R_COND_C_AFTER_POINTER, impl
+    #ifdef A
+    extern const char *pointer(int a) EXPORT;
+    #endif
+    // @The same name in the else, IMPL_R_COND_C_AFTER_ELSE_LONG, impl
+    #if A
+    int else_long( int a, char b ) PRIVILEGED_FUNCTION;
+    #else
+    int else_long( int a, char b ) PRIVILEGED_FUNCTION;
+    #endif
+    // @The same name in the else and a short macro, IMPL_R_COND_C_AFTER_ELSE_SHORT, impl
+    #if A
+    void else_short(int a) EXPORT;
+    #else
+    void else_short(int a) EXPORT;
+    #endif
+    // @A macro of the name in the else, IMPL_R_COND_C_AFTER_ELSE_MACRO, impl
+    #if A
+    int else_macro( int a, char b ) PRIVILEGED_FUNCTION;
+    #else
+    #define else_macro( a, b ) 0
+    #endif
+    // @The unknown macro only in the else, IMPL_R_COND_C_AFTER_ELSE_ONLY, impl
+    #if A
+    int else_only( int a, char b );
+    #else
+    int else_only( int a, char b ) PRIVILEGED_FUNCTION;
+    #endif
+    // @An asm name before the macro, IMPL_R_COND_C_AFTER_ASM, impl
+    #if A
+    int renamed(int a) __asm__("other") EXPORT;
+    #endif
+    // @An attribute after the macro, IMPL_R_COND_C_AFTER_ATTRIBUTE, impl
+    #if A
+    int attributed(int a) EXPORT __attribute__((pure));
+    #endif
+    // @A comment on the row of the parameters, IMPL_R_COND_C_AFTER_NOTED_ROW, impl
+    #if A
+    int noted_row( int a, char b ) // one
+        PRIVILEGED_FUNCTION;
+    #endif
+    // @The same and a short macro, IMPL_R_COND_C_AFTER_NOTED_ROW_SHORT, impl
+    #if A
+    void noted_row_short(int a) // one
+        EXPORT;
+    #endif
+    // @Parameters over three rows and a long macro, IMPL_R_COND_C_AFTER_ROWS_LONG, impl
+    #if A
+    int rows_long( int a,
+                   char b,
+                   int c ) PRIVILEGED_FUNCTION;
+    #endif
+    // @Parameters over three rows and a short macro on the next, IMPL_R_COND_C_AFTER_ROWS_SHORT, impl
+    #if A
+    void rows_short(int a,
+                    char b,
+                    int c)
+        EXPORT;
+    #endif
+    // @A comment from the parameters' row to the macro's, IMPL_R_COND_C_AFTER_NOTED_ROWS, impl
+    #if A
+    int noted_rows( int a, char b ) /* one
+        two */ PRIVILEGED_FUNCTION;
+    #endif
+  truth:
+    - {id: IMPL_R_COND_C_AFTER_ROW_LONG, outcome: exact, entity_kind: "function", qualified_name: "row_long", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL row_long"}
+    - {id: IMPL_R_COND_C_AFTER_ROW_LONG_PLAIN, outcome: exact, entity_kind: "function", qualified_name: "row_long_plain", start: 7, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL row_long_plain"}
+    - {id: IMPL_R_COND_C_AFTER_ROW_SHORT, outcome: exact, entity_kind: "function", qualified_name: "row_short", start: 11, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL row_short"}
+    - {id: IMPL_R_COND_C_AFTER_ROW_SHORT_PLAIN, outcome: exact, entity_kind: "function", qualified_name: "row_short_plain", start: 15, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL row_short_plain"}
+    - {id: IMPL_R_COND_C_AFTER_NOTED_LONG, outcome: exact, entity_kind: "function", qualified_name: "noted_long", start: 19, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL noted_long"}
+    - {id: IMPL_R_COND_C_AFTER_NOTED_SHORT, outcome: exact, entity_kind: "function", qualified_name: "noted_short", start: 23, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL noted_short"}
+    - {id: IMPL_R_COND_C_AFTER_POINTER, outcome: exact, entity_kind: "function", qualified_name: "pointer", start: 27, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL pointer"}
+    - {id: IMPL_R_COND_C_AFTER_ELSE_LONG, outcome: exact, entity_kind: "function", qualified_name: "else_long", start: 31, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL else_long"}
+    - {id: IMPL_R_COND_C_AFTER_ELSE_SHORT, outcome: exact, entity_kind: "function", qualified_name: "else_short", start: 37, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL else_short"}
+    - {id: IMPL_R_COND_C_AFTER_ELSE_MACRO, outcome: exact, entity_kind: "function", qualified_name: "else_macro", start: 43, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL else_macro"}
+    - {id: IMPL_R_COND_C_AFTER_ELSE_ONLY, outcome: exact, entity_kind: "function", qualified_name: "else_only", start: 49, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL else_only"}
+    - {id: IMPL_R_COND_C_AFTER_ASM, outcome: exact, entity_kind: "function", qualified_name: "renamed", start: 55, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL renamed"}
+    - {id: IMPL_R_COND_C_AFTER_ATTRIBUTE, outcome: exact, entity_kind: "function", qualified_name: "attributed", start: 59, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL attributed"}
+    - {id: IMPL_R_COND_C_AFTER_NOTED_ROW, outcome: exact, entity_kind: "function", qualified_name: "noted_row", start: 63, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL noted_row"}
+    - {id: IMPL_R_COND_C_AFTER_NOTED_ROW_SHORT, outcome: exact, entity_kind: "function", qualified_name: "noted_row_short", start: 68, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL noted_row_short"}
+    - {id: IMPL_R_COND_C_AFTER_ROWS_LONG, outcome: exact, entity_kind: "function", qualified_name: "rows_long", start: 73, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL rows_long"}
+    - {id: IMPL_R_COND_C_AFTER_ROWS_SHORT, outcome: exact, entity_kind: "function", qualified_name: "rows_short", start: 79, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL rows_short"}
+    - {id: IMPL_R_COND_C_AFTER_NOTED_ROWS, outcome: exact, entity_kind: "function", qualified_name: "noted_rows", start: 86, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL noted_rows"}
+
+rule_c_above_if_macro_after_prototype_refused:
+  # What the one bare identifier does not cover is refused, with the warning: two prototypes,
+  # a second declaration, two macros (one before the return type included), a macro called, a
+  # variable, a function pointer or a typedef with a macro, a second declarator, a character
+  # the grammar skips, a forgotten ``;``, another name in the ``#else``, a macro in a
+  # parameter, a definition, a macro before the parameters, more than one bare identifier, and
+  # a bare identifier after a blank line or with a comment of its own, which stands apart from
+  # the prototype.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @Two prototypes with a long macro, IMPL_R_COND_C_AFTER_NOT_TWO_LONG, impl
+    #if A
+    int two_long( int a, char b ) PRIVILEGED_FUNCTION;
+    int two_more( int a, char b ) PRIVILEGED_FUNCTION;
+    #endif
+    // @Two prototypes with a short macro, IMPL_R_COND_C_AFTER_NOT_TWO_SHORT, impl
+    #if A
+    void two_short(int a) EXPORT;
+    void two_other(int a) EXPORT;
+    #endif
+    // @A declaration after a long macro, IMPL_R_COND_C_AFTER_NOT_SECOND_LONG, impl
+    #if A
+    int second_long( int a, char b ) PRIVILEGED_FUNCTION;
+    int second_flag;
+    #endif
+    // @A declaration after a short macro, IMPL_R_COND_C_AFTER_NOT_SECOND_SHORT, impl
+    #if A
+    void second_short(int a) EXPORT;
+    void second_other(void);
+    #endif
+    // @Two long macros, IMPL_R_COND_C_AFTER_NOT_MACROS_LONG, impl
+    #if A
+    int macros_long( int a, char b ) PRIVILEGED_FUNCTION WARN_UNUSED_RESULT;
+    #endif
+    // @Two short macros, IMPL_R_COND_C_AFTER_NOT_MACROS_SHORT, impl
+    #if A
+    void macros_short(int a) EXPORT WARN;
+    #endif
+    // @A macro before the return type too, IMPL_R_COND_C_AFTER_NOT_BOTH_ENDS, impl
+    #if A
+    STATIC void both_ends( void ) PRIVILEGED_FUNCTION;
+    #endif
+    // @A long macro called, IMPL_R_COND_C_AFTER_NOT_CALL_LONG, impl
+    #if A
+    int call_long( int a, char b ) PRIVILEGED_FUNCTION( 1 );
+    #endif
+    // @A call after a forgotten semicolon, IMPL_R_COND_C_AFTER_NOT_CALL_ROW, impl
+    #if A
+    int call_row( int a, char b )
+    REGISTER_IT_WITH_THIS( 1 );
+    #endif
+    // @A short macro called, IMPL_R_COND_C_AFTER_NOT_CALL_SHORT, impl
+    #if A
+    void call_short(int a) ATTR(1);
+    #endif
+    // @A variable with a macro, IMPL_R_COND_C_AFTER_NOT_VARIABLE, impl
+    #if A
+    int variable EXPORT;
+    #endif
+    // @A function pointer with a short macro, IMPL_R_COND_C_AFTER_NOT_CALLBACK, impl
+    #if A
+    int (*callback)(int a) EXPORT;
+    #endif
+    // @A function pointer with a long macro, IMPL_R_COND_C_AFTER_NOT_CALLBACK_LONG, impl
+    #if A
+    int (*callback_long)( int a, char b ) PRIVILEGED_FUNCTION;
+    #endif
+    // @A typedef with a macro, IMPL_R_COND_C_AFTER_NOT_TYPEDEF, impl
+    #if A
+    typedef void handler_t(int a) EXPORT;
+    #endif
+    // @A second declarator before the macro, IMPL_R_COND_C_AFTER_NOT_DECLARATORS, impl
+    #if A
+    int declarators(int a), other EXPORT;
+    #endif
+    // @A character no token holds, IMPL_R_COND_C_AFTER_NOT_STRAY, impl
+    #if A
+    void stray(int a) @EXPORT;
+    #endif
+    // @A character no token holds after a macro, IMPL_R_COND_C_AFTER_NOT_STRAY_AFTER, impl
+    #if A
+    void stray_after(int a) EXPORT @;
+    #endif
+    // @An error in the parameters too, IMPL_R_COND_C_AFTER_NOT_PARAMETERS, impl
+    #if A
+    void parameters(BAD WORSE x) EXPORT;
+    #endif
+    // @A function pointer with a macro in the else, IMPL_R_COND_C_AFTER_NOT_CALLBACK_ELSE, impl
+    #if A
+    int (*callback_else)( int a, char b );
+    #else
+    int (*callback_else)( int a, char b ) PRIVILEGED_FUNCTION;
+    #endif
+    // @A typedef with a macro in the else, IMPL_R_COND_C_AFTER_NOT_TYPEDEF_ELSE, impl
+    #if A
+    typedef void typedef_else( int a, char b );
+    #else
+    typedef void typedef_else( int a, char b ) PRIVILEGED_FUNCTION;
+    #endif
+    // @A forgotten semicolon and nothing after, IMPL_R_COND_C_AFTER_NOT_FORGOTTEN_LAST, impl
+    #if A
+    void forgotten_last(int a)
+    #endif
+    // @A forgotten semicolon before a function, IMPL_R_COND_C_AFTER_NOT_FORGOTTEN, impl
+    #if A
+    void forgotten(int a)
+    void forgotten_next(void);
+    #endif
+    // @A forgotten semicolon before a variable, IMPL_R_COND_C_AFTER_NOT_FORGOTTEN_VAR, impl
+    #if A
+    int forgotten_var( int a, char b )
+    flag_t forgotten_flag;
+    #endif
+    // @Another name in the else and a long macro, IMPL_R_COND_C_AFTER_NOT_OTHER_LONG, impl
+    #if A
+    int other_long( int a, char b ) PRIVILEGED_FUNCTION;
+    #else
+    int other_name( int a, char b ) PRIVILEGED_FUNCTION;
+    #endif
+    // @Another name in the else and a short macro, IMPL_R_COND_C_AFTER_NOT_OTHER_SHORT, impl
+    #if A
+    void other_short(int a) EXPORT;
+    #else
+    void other_little(int a) EXPORT;
+    #endif
+    // @A macro in a parameter, IMPL_R_COND_C_AFTER_NOT_PARAMETER, impl
+    #if A
+    void parameter(int (*cb)(int) EXPORT const);
+    #endif
+    // @A definition with a macro, IMPL_R_COND_C_AFTER_NOT_DEFINITION, impl
+    #if A
+    void definition(int a) EXPORT { }
+    #endif
+    // @A definition with a long macro, IMPL_R_COND_C_AFTER_NOT_DEFINITION_LONG, impl
+    #if A
+    int definition_long( int a, char b ) PRIVILEGED_FUNCTION { return a; }
+    #endif
+    // @A long macro after a blank line, IMPL_R_COND_C_AFTER_NOT_BLANK_LONG, impl
+    #if A
+    int blank_long( int a, char b )
+
+    PRIVILEGED_FUNCTION;
+    #endif
+    // @A short macro after a blank line, IMPL_R_COND_C_AFTER_NOT_BLANK_SHORT, impl
+    #if A
+    void blank_short(int a)
+
+    EXPORT;
+    #endif
+    // @A long macro with a comment of its own, IMPL_R_COND_C_AFTER_NOT_OWN_LONG, impl
+    #if A
+    int own_long( int a, char b )
+    /** The next one */
+    PRIVILEGED_FUNCTION;
+    #endif
+    // @A short macro with a comment of its own, IMPL_R_COND_C_AFTER_NOT_OWN_SHORT, impl
+    #if A
+    void own_short(int a)
+    // the next one
+    EXPORT;
+    #endif
+    // @A long macro and its comment on one row, IMPL_R_COND_C_AFTER_NOT_OWN_ROW_LONG, impl
+    #if A
+    int own_row_long( int a, char b )
+    /** The next one */ PRIVILEGED_FUNCTION;
+    #endif
+    // @A short macro and its comment on one row, IMPL_R_COND_C_AFTER_NOT_OWN_ROW_SHORT, impl
+    #if A
+    void own_row_short(int a)
+    /* the next one */ EXPORT;
+    #endif
+    // @A macro before the return type only, IMPL_R_COND_C_AFTER_NOT_BEFORE_TYPE, impl
+    #if A
+    EXPORT_IT int before_type(int a, ...);
+    #endif
+    // @A macro before the name only, IMPL_R_COND_C_AFTER_NOT_BEFORE_NAME, impl
+    #if A
+    void EXPORT_IT before_name ( int a );
+    #endif
+    // @A second bare identifier, IMPL_R_COND_C_AFTER_NOT_BARE_TWICE, impl
+    #if A
+    int bare_twice( int a, char b ) PRIVILEGED_FUNCTION;
+    WARN;
+    #endif
+    // @Two functions and a long macro, IMPL_R_COND_C_AFTER_NOT_DECLARATORS_LONG, impl
+    #if A
+    int declarators_long( int a ), declarators_more( int b ) PRIVILEGED_FUNCTION;
+    #endif
+  truth:
+    - {id: IMPL_R_COND_C_AFTER_NOT_TWO_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two prototypes"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_TWO_SHORT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two prototypes"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_SECOND_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two declarations"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_SECOND_SHORT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two declarations"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_MACROS_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two macros"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_MACROS_SHORT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two macros"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_BOTH_ENDS, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two macros"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_CALL_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a macro with arguments"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_CALL_ROW, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a call after a forgotten ;"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_CALL_SHORT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a macro with arguments"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_VARIABLE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a variable with a macro"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_CALLBACK, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a variable with a macro"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_CALLBACK_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a variable with a macro"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_TYPEDEF, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a typedef with a macro"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_DECLARATORS, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two declarators"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_STRAY, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: an error beside the identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_STRAY_AFTER, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: an error beside the identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_PARAMETERS, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a second error"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_CALLBACK_ELSE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the #else holds a variable with a macro"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_TYPEDEF_ELSE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the #else holds a typedef with a macro"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_FORGOTTEN_LAST, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a forgotten ;"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_FORGOTTEN, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a forgotten ;"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_FORGOTTEN_VAR, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a forgotten ;"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_OTHER_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the #else declares other_name"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_OTHER_SHORT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the #else declares other_little"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_PARAMETER, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the error is in a parameter"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_DEFINITION, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a definition, not a prototype"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_DEFINITION_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a definition, not a prototype"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_BLANK_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a blank line before the identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_BLANK_SHORT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a blank line before the identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_OWN_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a comment of its own before the identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_OWN_SHORT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a comment of its own before the identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_OWN_ROW_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a comment of its own before the identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_OWN_ROW_SHORT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a comment of its own before the identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_BEFORE_TYPE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the macro is before the parameters"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_BEFORE_NAME, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the macro is before the parameters"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_BARE_TWICE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: more than one bare identifier"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_DECLARATORS_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two declarators"}
+
+rule_c_above_if_macro_read_as_the_name_refused:
+  # A prototype whose name and parameters take at most ten characters, with a longer macro, is
+  # read as a declaration of the macro, its function in an error: refused, with the warning.
+  # With no ``#if`` a marker above it is on nothing too, with no warning.
+  lang: c
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @A short prototype with a longer macro, IMPL_R_COND_C_AFTER_NOT_NAME, impl
+    #if A
+    void f( void ) PRIVILEGED_FUNCTION;
+    #endif
+    // @The same with no if, IMPL_R_COND_C_AFTER_NOT_NAME_PLAIN, impl
+    void g( void ) PRIVILEGED_FUNCTION;
+  truth:
+    - {id: IMPL_R_COND_C_AFTER_NOT_NAME, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the grammar reads a declaration of the macro"}
+    - {id: IMPL_R_COND_C_AFTER_NOT_NAME_PLAIN, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the grammar reads a declaration of the macro, no #if"}
+
+rule_cpp_above_if_macro_after_prototype:
+  # The one bare identifier in C++: through ``extern "C"``, a template and a namespace, and in
+  # a class body, where the grammar reads a long macro as a member of its own. What the
+  # grammar reads around the identifier (``const``, ``override``, ``= 0``) is read as ever.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    // @Linkage and a long macro, IMPL_R_COND_CPP_AFTER_LINKAGE, impl
+    #if A
+    extern "C" int linkage( int a, char b ) PRIVILEGED_FUNCTION;
+    #endif
+    // @A template and a long macro, IMPL_R_COND_CPP_AFTER_TEMPLATE, impl
+    #if A
+    template <class T> int templated( T a, char b ) PRIVILEGED_FUNCTION;
+    #endif
+    // @A template and a short macro, IMPL_R_COND_CPP_AFTER_TEMPLATE_SHORT, impl
+    #if A
+    template <class T> void templated_short(T a) EXPORT;
+    #endif
+    namespace lib {
+    // @In a namespace, IMPL_R_COND_CPP_AFTER_NAMESPACE, impl
+    #if A
+    int inside( int a, char b ) noexcept PRIVILEGED_FUNCTION;
+    #endif
+    }
+    struct Base { virtual void redo(int a); };
+    class Port : Base {
+        // @A method and a long macro, IMPL_R_COND_CPP_AFTER_METHOD_LONG, impl
+    #if A
+        int open( int a, char b ) PRIVILEGED_FUNCTION;
+    #endif
+        // @The same with no if, IMPL_R_COND_CPP_AFTER_METHOD_LONG_PLAIN, impl
+        int open_plain( int a, char b ) PRIVILEGED_FUNCTION;
+        // @A method and a short macro, IMPL_R_COND_CPP_AFTER_METHOD_SHORT, impl
+    #if A
+        void shut(int a) const EXPORT;
+    #endif
+        // @An override after the macro, IMPL_R_COND_CPP_AFTER_OVERRIDE, impl
+    #if A
+        void redo(int a) EXPORT override;
+    #endif
+        // @A pure virtual method, IMPL_R_COND_CPP_AFTER_PURE, impl
+    #if A
+        virtual void pure(int a) EXPORT = 0;
+    #endif
+        // @A constructor, IMPL_R_COND_CPP_AFTER_CONSTRUCTOR, impl
+    #if A
+        Port( int a, char b ) PRIVILEGED_FUNCTION;
+    #endif
+        // @A conversion operator, IMPL_R_COND_CPP_AFTER_CONVERSION, impl
+    #if A
+        operator bool() const EXPORT;
+    #endif
+        // @A method over three rows, IMPL_R_COND_CPP_AFTER_METHOD_ROWS, impl
+    #if A
+        int spread( int a,
+                    char b,
+                    int c ) PRIVILEGED_FUNCTION;
+    #endif
+    };
+  truth:
+    - {id: IMPL_R_COND_CPP_AFTER_LINKAGE, outcome: exact, entity_kind: "function", qualified_name: "linkage", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL linkage"}
+    - {id: IMPL_R_COND_CPP_AFTER_TEMPLATE, outcome: exact, entity_kind: "function", qualified_name: "templated", start: 7, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_TEMPLATE templated"}
+    - {id: IMPL_R_COND_CPP_AFTER_TEMPLATE_SHORT, outcome: exact, entity_kind: "function", qualified_name: "templated_short", start: 11, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_TEMPLATE templated_short"}
+    - {id: IMPL_R_COND_CPP_AFTER_NAMESPACE, outcome: exact, entity_kind: "function", qualified_name: "lib::inside", start: 16, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL lib::inside"}
+    - {id: IMPL_R_COND_CPP_AFTER_METHOD_LONG, outcome: exact, entity_kind: "method", qualified_name: "Port::open", start: 23, mechanism: leading, compiler: "clang.cindex 18.1.1: CXX_METHOD Port::open"}
+    - {id: IMPL_R_COND_CPP_AFTER_METHOD_LONG_PLAIN, outcome: exact, entity_kind: "method", qualified_name: "Port::open_plain", start: 26, mechanism: leading, compiler: "clang.cindex 18.1.1: CXX_METHOD Port::open_plain"}
+    - {id: IMPL_R_COND_CPP_AFTER_METHOD_SHORT, outcome: exact, entity_kind: "method", qualified_name: "Port::shut", start: 29, mechanism: leading, compiler: "clang.cindex 18.1.1: CXX_METHOD Port::shut"}
+    - {id: IMPL_R_COND_CPP_AFTER_OVERRIDE, outcome: exact, entity_kind: "method", qualified_name: "Port::redo", start: 33, mechanism: leading, compiler: "clang.cindex 18.1.1: CXX_METHOD Port::redo"}
+    - {id: IMPL_R_COND_CPP_AFTER_PURE, outcome: exact, entity_kind: "method", qualified_name: "Port::pure", start: 37, mechanism: leading, compiler: "clang.cindex 18.1.1: CXX_METHOD Port::pure"}
+    - {id: IMPL_R_COND_CPP_AFTER_CONSTRUCTOR, outcome: exact, entity_kind: "constructor", qualified_name: "Port::Port", start: 41, mechanism: leading, compiler: "clang.cindex 18.1.1: CONSTRUCTOR Port::Port"}
+    - {id: IMPL_R_COND_CPP_AFTER_CONVERSION, outcome: exact, entity_kind: "operator", qualified_name: "Port::operator bool", start: 45, mechanism: leading, compiler: "clang.cindex 18.1.1: CONVERSION_FUNCTION Port::operator bool"}
+    - {id: IMPL_R_COND_CPP_AFTER_METHOD_ROWS, outcome: exact, entity_kind: "method", qualified_name: "Port::spread", start: 49, mechanism: leading, compiler: "clang.cindex 18.1.1: CXX_METHOD Port::spread"}
+
+rule_cpp_above_if_macro_after_prototype_refused:
+  # Refused in C++, with the warning: several members, two macros, a macro called, a data
+  # member with a macro, a forgotten ``;`` before a member the grammar reads into the error
+  # (its value or width is no pure virtual function's ``= 0``), a friend (on the class around
+  # it with no ``#if``), a qualified name, a macro before a template's function, and a
+  # trailing return type, into which the grammar reads what follows it: two macros, or the
+  # next declaration after a forgotten ``;``, would look like one.
+  lang: cpp
+  config: default
+  extract: [oneline, need_refs]
+  source: |
+    class Port {
+        // @Two methods with a long macro, IMPL_R_COND_CPP_AFTER_NOT_TWO_LONG, impl
+    #if A
+        int one( int a, char b ) PRIVILEGED_FUNCTION;
+        int two( int a, char b ) PRIVILEGED_FUNCTION;
+    #endif
+        // @A data member after a short macro, IMPL_R_COND_CPP_AFTER_NOT_SECOND, impl
+    #if A
+        void three(int a) EXPORT;
+        int count;
+    #endif
+        // @Two long macros, IMPL_R_COND_CPP_AFTER_NOT_MACROS, impl
+    #if A
+        int four( int a, char b ) PRIVILEGED_FUNCTION WARN_UNUSED_RESULT;
+    #endif
+        // @A long macro called, IMPL_R_COND_CPP_AFTER_NOT_CALL, impl
+    #if A
+        int five( int a, char b ) PRIVILEGED_FUNCTION( 1 );
+    #endif
+        // @A data member with a macro, IMPL_R_COND_CPP_AFTER_NOT_DATA, impl
+    #if A
+        int size EXPORT;
+    #endif
+        // @A forgotten semicolon before a bit-field, IMPL_R_COND_CPP_AFTER_NOT_WIDTH, impl
+    #if A
+        void six(int a)
+        width : 3;
+    #endif
+        // @A forgotten semicolon before a value, IMPL_R_COND_CPP_AFTER_NOT_VALUE, impl
+    #if A
+        void seven(int a)
+        value = 1;
+    #endif
+        // @A friend and a short macro, IMPL_R_COND_CPP_AFTER_NOT_FRIEND, impl
+    #if A
+        friend void eight(int a) EXPORT;
+    #endif
+        // @A friend and a long macro, IMPL_R_COND_CPP_AFTER_NOT_FRIEND_LONG, impl
+    #if A
+        friend int nine( int a, char b ) PRIVILEGED_FUNCTION;
+    #endif
+        // @A trailing return type and a forgotten semicolon, IMPL_R_COND_CPP_AFTER_NOT_TRAILING_MEMBER, impl
+    #if A
+        auto ten(int a) -> int
+        unsigned eleven = 0;
+    #endif
+    };
+    // @A trailing return type, IMPL_R_COND_CPP_AFTER_NOT_TRAILING, impl
+    #if A
+    auto trailing(int a) -> int EXPORT;
+    #endif
+    // @A qualified name, IMPL_R_COND_CPP_AFTER_NOT_QUALIFIED, impl
+    #if A
+    int qualified( int a, char b ) ns::PRIVILEGED_FUNCTION;
+    #endif
+    // @A trailing return type and one letter, IMPL_R_COND_CPP_AFTER_NOT_TRAILING_SHORT, impl
+    #if A
+    auto trailing_short(int a) -> int E;
+    #endif
+    // @A trailing return type and two macros, IMPL_R_COND_CPP_AFTER_NOT_TRAILING_TWO, impl
+    #if A
+    auto trailing_two(int a) -> unsigned EXPORT WARN;
+    #endif
+    // @A trailing return type and two long macros, IMPL_R_COND_CPP_AFTER_NOT_TRAILING_TWO_LONG, impl
+    #if A
+    auto trailing_two_long(int a, char b) -> long PRIVILEGED_FUNCTION WARN_UNUSED_RESULT;
+    #endif
+    // @A trailing return type before a declaration, IMPL_R_COND_CPP_AFTER_NOT_TRAILING_NEXT, impl
+    #if A
+    auto trailing_next(int a) -> size_t
+    unsigned trailing_total;
+    #endif
+    // @A macro before a template's function, IMPL_R_COND_CPP_AFTER_NOT_TEMPLATE_BEFORE, impl
+    #if A
+    template < class T > void EXPORT_IT func ( T a, int b );
+    #endif
+  truth:
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_TWO_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two methods"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_SECOND, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two members"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_MACROS, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: two macros"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_CALL, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a macro with arguments"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_DATA, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a data member with a macro"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_WIDTH, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a forgotten ;"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_VALUE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a forgotten ;"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_FRIEND, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a friend the grammar misreads"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_FRIEND_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a friend the grammar misreads"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_TRAILING_MEMBER, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a trailing return type, a forgotten ;"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_TRAILING, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the grammar reads EXPORT as the return type"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_QUALIFIED, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a qualified name"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_TRAILING_SHORT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a trailing return type"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_TRAILING_TWO, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a trailing return type, two macros"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_TRAILING_TWO_LONG, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a trailing return type, two macros"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_TRAILING_NEXT, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: a trailing return type, a forgotten ;"}
+    - {id: IMPL_R_COND_CPP_AFTER_NOT_TEMPLATE_BEFORE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the macro is before the parameters"}
+
+rule_cpp_above_if_stray_endif_in_a_class:
+  # The line below the marker is a stray ``#endif``, so the marker is above no ``#if``:
+  # nothing, with the warning, whatever conditional comes after that line. The words the
+  # grammar cannot read (``[[x]]`` before a comment, ``#endif A``) have it read the
+  # ``#endif`` as a bare token.
+  lang: cpp
+  config: default
+  extract: [oneline]
+  source: |
+    class K {
+    [[x]]
+    // @Above a stray endif, IMPL_R_COND_CPP_STRAY_CLASS, impl
+    #endif
+    # if A
+    void f(int a) {}
+    #endif A
+    };
+  truth:
+    - {id: IMPL_R_COND_CPP_STRAY_CLASS, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the next line is an #endif"}
+
+rule_cpp_above_if_stray_endif_at_file_level:
+  # The same at file level, after a stray ``}``.
+  lang: cpp
+  config: default
+  extract: [oneline]
+  source: |
+    }
+    // @Above a stray endif, IMPL_R_COND_CPP_STRAY_FILE, impl
+    #endif
+    # if A
+    void f(int a) {}
+    #endif A
+  truth:
+    - {id: IMPL_R_COND_CPP_STRAY_FILE, outcome: none, entity_kind: null, qualified_name: null, start: null, compiler: "syntax-only: the next line is an #endif"}
+
+rule_cpp_above_if_cplusplus_in_a_comment:
+  # A comment on the opening line is no part of the condition, so the condition does not
+  # name ``__cplusplus``.
+  lang: cpp
+  config: default
+  extract: [oneline]
+  source: |
+    // @The name in a comment, IMPL_R_COND_CPP_NAMED_IN_COMMENT, impl
+    #if A // __cplusplus
+    void active(int a);
+    #endif
+  truth:
+    - {id: IMPL_R_COND_CPP_NAMED_IN_COMMENT, outcome: exact, entity_kind: "function", qualified_name: "active", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1: FUNCTION_DECL active"}
+
+rule_cpp_above_if_nested_templates:
+  # An item is read through every ``template <…>`` before it, in each arm.
+  lang: cpp
+  config: default
+  extract: [oneline]
+  source: |
+    // @Nested templates in both arms, IMPL_R_COND_CPP_NESTED_TEMPLATES, impl
+    #if FEATURE
+    template <class A> template <class B> void K<A>::f(B) {}
+    #else
+    template <class A> template <class B> void K<A>::f(B) {}
+    #endif
+  truth:
+    - {id: IMPL_R_COND_CPP_NESTED_TEMPLATES, outcome: exact, entity_kind: "method", qualified_name: "K::f", start: 3, mechanism: leading, compiler: "clang.cindex 18.1.1, after a declaration of K: FUNCTION_TEMPLATE K::f"}

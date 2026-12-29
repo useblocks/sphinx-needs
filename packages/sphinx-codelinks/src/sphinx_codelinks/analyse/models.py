@@ -5,7 +5,7 @@ from typing import Any, TypedDict
 
 from tree_sitter import Node as TreeSitterNode
 
-from sphinx_codelinks.analyse.entity import CodeScope, CppNames
+from sphinx_codelinks.analyse.entity import CodeScope, CppNames, last_row
 
 
 class MarkedContentType(str, Enum):  # noqa: UP042  # StrEnum changes str(member), which reaches CLI warnings and error messages
@@ -146,13 +146,20 @@ class Metadata:
 
     def tagged_scope_text(self) -> bytes | None:
         """The text of ``tagged_scope`` as the file writes it (``SourceFile.node_text``),
-        ``None`` without one."""
-        if self.tagged_scope is None:
+        ``None`` without one. It ends where the entity's last row ends
+        (:func:`~sphinx_codelinks.analyse.entity.last_row`): a macro definition's node
+        holds its line break, which the text leaves out."""
+        node = self.tagged_scope
+        if node is None:
             return None
         source_file = self.source_comment.source_file if self.source_comment else None
-        if source_file is None:
-            return self.tagged_scope.text
-        return source_file.node_text(self.tagged_scope)
+        written = (
+            (node.text or b"") if source_file is None else source_file.node_text(node)
+        )
+        if last_row(node) < node.end_point.row:
+            # a CRLF file is read with LF line ends, so the break is one ``\n``
+            written = written.removesuffix(b"\n")
+        return written
 
     def add_src_comment(self, src_comment: SourceComment) -> None:
         self.source_comment = src_comment

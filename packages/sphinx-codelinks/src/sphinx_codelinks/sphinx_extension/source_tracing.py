@@ -249,8 +249,26 @@ def setup(app: Sphinx) -> dict[str, Any]:
         # the class around it;
         # 24: a `*` then a tab is a block comment's line leader, so a multi-line need
         # written behind such leaders is a need, where an environment at 23 holds a
-        # `multiline_need_header` refusal
-        "env_version": 24,
+        # `multiline_need_header` refusal;
+        # 25: a C or C++ marker above (or trailing) a macro, a typedef or `using` alias,
+        # a variable outside every function body or a type nested in a class is
+        # attached to it (`cpp_data_target`, `analyse/entity.py`), where an environment
+        # at 24 holds the marker on no entity or on the namespace or class around it;
+        # 26: a C or C++ marker directly above an `#if`, `#ifdef` or `#ifndef` that wraps
+        # one declaration is attached to it (`cpp_wrapped_item`, `analyse/entity.py`),
+        # where an environment at 25 holds the marker on no entity;
+        # 27: so is one above an `#if` around a prototype with one macro after its
+        # parameters (`void f(int a) EXPORT;`: `_cpp_items`, `analyse/entity.py`), where
+        # an environment at 26 holds the marker on no entity;
+        # 28: a marker directly above a stray `#endif` or `#else` that the grammar reads
+        # as a bare token is on no entity (`across_conditional`, `analyse/utils.py`),
+        # where an environment at 27 may hold the declaration of the `#if` after it;
+        # 29: a link names the repository its file is in (`SourceAnalyse.repository`,
+        # #2735), where an environment at 28 holds, for a file of a repository nested
+        # below `src_dir`, a link of the enclosing one's commit, in a need's URL field
+        # and in a reference's record.
+        # Whichever branch bumping this merges later renumbers.
+        "env_version": 29,
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }

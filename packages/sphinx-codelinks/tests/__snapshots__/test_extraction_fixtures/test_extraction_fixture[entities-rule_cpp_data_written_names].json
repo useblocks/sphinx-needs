@@ -1,0 +1,82 @@
+[
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 0,
+        "column": 26
+      },
+      "end": {
+        "row": 0,
+        "column": 84
+      }
+    },
+    "tagged_scope": "int x = 1;",
+    "scope": {
+      "kind": "declaration",
+      "start": 1,
+      "end": 1,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "x",
+      "semantic": [
+        {
+          "kind": "variable",
+          "name": "x"
+        }
+      ],
+      "mechanism": "trailing"
+    },
+    "need": {
+      "title": "After a second comment",
+      "id": "IMPL_R_DATA_CPP_TRAIL_SECOND",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  },
+  {
+    "filepath": "case.cpp",
+    "remote_url": null,
+    "source_map": {
+      "start": {
+        "row": 2,
+        "column": 4
+      },
+      "end": {
+        "row": 2,
+        "column": 67
+      }
+    },
+    "tagged_scope": "int W :: /* the count */ total = 0;",
+    "scope": {
+      "kind": "declaration",
+      "start": 4,
+      "end": 4,
+      "language": "cpp",
+      "entity_kind": "variable",
+      "qualified_name": "W::total",
+      "semantic": [
+        {
+          "kind": "scope",
+          "name": "W"
+        },
+        {
+          "kind": "variable",
+          "name": "total"
+        }
+      ],
+      "mechanism": "leading"
+    },
+    "need": {
+      "title": "Written with spaces and a comment",
+      "id": "IMPL_R_DATA_CPP_SPACED",
+      "type": "impl",
+      "links": []
+    },
+    "type": "need",
+    "tagged_scope_type": "declaration"
+  }
+]

@@ -109,3 +109,15 @@ swift_crlf:
     /// :id: IMPL_SWIFT_CRLF_RUN
     /// @endneed
     func run() {}
+
+crlf_marker_above_a_macro:
+  # CRLF before and after a ``#define`` a marker documents: the macro's text ends with
+  # its line, no ``\r`` or ``\n`` kept, as with LF.
+  lang: c
+  config: default
+  line_endings: crlf
+  source: |
+    void a(void);
+    // @Above a macro, IMPL_CRLF_MACRO, impl
+    #define CRLF_LIMIT 1
+    int x;

@@ -61,7 +61,7 @@ def test_source_directory_is_worker_local(
                 "comment_type": "java",
             },
             [
-                "Schema validation error in field 'comment_type': 'java' is not one of ['bash', 'cpp', 'cs', 'go', 'jsonc', 'powershell', 'python', 'rust', 'swift', 'ts', 'vhdl', 'yaml']"
+                "Schema validation error in field 'comment_type': 'java' is not one of ['bash', 'cpp', 'cs', 'csharp', 'go', 'jsonc', 'powershell', 'python', 'rust', 'swift', 'ts', 'vhdl', 'yaml']"
             ],
         ),
         (
@@ -206,6 +206,7 @@ def create_source_files(tmp_path: Path) -> Path:
         ("powershell", 3),
         ("vhdl", len(COMMENT_FILETYPE["vhdl"])),
         ("swift", 1),
+        ("csharp", len(COMMENT_FILETYPE["cs"])),
     ],
 )
 def test_comment_filetype(
