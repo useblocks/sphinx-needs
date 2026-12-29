@@ -15,6 +15,7 @@ from sphinx.environment import BuildEnvironment
 from sphinx.util.docutils import SphinxDirective
 
 import ub_needs_exchange as exchange
+from sphinx_needs._address import failure_reason, masked_address, reduced_address
 from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs._imported_content import (
     ImportedContent,
@@ -66,9 +67,9 @@ def _refused(
     needimport is written, as its own findings are."""
     needs_config = NeedsSphinxConfig(directive.config)
     path = needs_config.import_keys.get(directive.arguments[0], directive.arguments[0])
-    return directive._refuse(
-        f"Could not load needs import file {path}: it is written "
-        f"in the content of imported need {context.parent!r}",
+    return directive._refuse_file(
+        path,
+        f": it is written in the content of imported need {context.parent!r}",
         context.scope.location,
     )
 
@@ -127,10 +128,8 @@ class NeedimportDirective(SphinxDirective):
             # under ``needs_import_restrict_content``: it reads a file into the page, so
             # it reads, notes and looks for none there. Not docutils' own switch: a
             # project can turn that off for its pages, and their own imports still read
-            return self._refuse(
-                f"Could not load needs import file {need_import_path}: "
-                "needs_import_restrict_content is on",
-                location,
+            return self._refuse_file(
+                need_import_path, ": needs_import_restrict_content is on", location
             )
 
         # a namespace is its prefix: resolved here, once, and the import then does what
@@ -151,15 +150,27 @@ class NeedimportDirective(SphinxDirective):
                 return self._refuse(f"needimport: :namespace: {err}", location)
 
         # check if given argument is downloadable needs.json path
-        url = urlparse(need_import_path)
+        try:
+            url = urlparse(need_import_path)
+        except ValueError as err:
+            # brackets that hold no IPv6 address, in a password say
+            return self._refuse_file(
+                need_import_path,
+                f": getting it failed: {failure_reason(err)}",
+                location,
+            )
         # a file:// URL has no netloc: it is fetched as the external reader fetches it
         if url.scheme and (url.netloc or url.scheme == "file"):
             # download needs.json
-            logger.info(f"Downloading needs.json from url {need_import_path}")
             source_name = source_label = need_import_path
+            logger.info(
+                f"Downloading needs.json from url {masked_address(source_name)}"
+            )
+            # the need never holds the address' user, password or query; the label, which
+            # tells one unnamed file from another, is the address as given
             imported = NeedSourceHop(
                 kind="file",
-                physical=NeedSourcePhysical(url=need_import_path),
+                physical=NeedSourcePhysical(url=reduced_address(need_import_path)),
                 language=os.path.splitext(url.path)[1] or None,
             )
             s = requests.Session()
@@ -168,10 +179,8 @@ class NeedimportDirective(SphinxDirective):
                 response = s.get(need_import_path)
                 response.raise_for_status()
             except Exception as e:
-                return self._refuse(
-                    f"Could not load needs import file {need_import_path}: "
-                    f"getting it failed: {e}",
-                    location,
+                return self._refuse_file(
+                    source_name, f": getting it failed: {failure_reason(e)}", location
                 )
             read = partial(exchange.parse, response.content)
         else:
@@ -199,10 +208,7 @@ class NeedimportDirective(SphinxDirective):
             self.env.note_dependency(correct_need_import_path)
 
             if not os.path.exists(correct_need_import_path):
-                return self._refuse(
-                    f"Could not load needs import file {correct_need_import_path}",
-                    location,
-                )
+                return self._refuse_file(source_name, "", location)
             read = partial(exchange.load, correct_need_import_path)
 
         try:
@@ -210,10 +216,9 @@ class NeedimportDirective(SphinxDirective):
             # behind needs_json_format_version
             selected = read().select_version(version, drafts=read_drafts())
         except exchange.ExchangeError as err:
-            return self._refuse(
-                f"Could not load needs import file {source_name}: {err.message}",
-                location,
-            )
+            return self._refuse_file(source_name, f": {err.message}", location)
+        # what every message names the file by
+        shown = masked_address(source_name)
         records = selected.records()
         for diagnostic in (
             *selected.diagnostics,
@@ -221,7 +226,7 @@ class NeedimportDirective(SphinxDirective):
         ):
             log_warning(
                 logger,
-                f"Needs import file {source_name}: {diagnostic.message} "
+                f"Needs import file {shown}: {diagnostic.message} "
                 f"(at {diagnostic.path})",
                 "needimport",
                 location=location,
@@ -247,8 +252,7 @@ class NeedimportDirective(SphinxDirective):
             if absent := [i for i in id_list if i not in all_needs]:
                 log_warning(
                     logger,
-                    f"Needs import file {source_name} has no needs with the ids "
-                    f"{absent!r}",
+                    f"Needs import file {shown} has no needs with the ids {absent!r}",
                     "needimport",
                     location=location,
                 )
@@ -294,7 +298,7 @@ class NeedimportDirective(SphinxDirective):
 
         if namespace is not None:
             report_import_namespace(
-                f"Needs import file {source_name}",
+                f"Needs import file {shown}",
                 namespace,
                 id_prefix,
                 needs_list,
@@ -462,11 +466,27 @@ class NeedimportDirective(SphinxDirective):
             return f"{absolute}:{line}"
         return (self.env.docname, self.lineno)
 
-    def _refuse(
-        self, message: str, location: str | tuple[str, int]
+    def _refuse_file(
+        self, name: str, reason: str, location: str | tuple[str, int]
     ) -> list[nodes.Node]:
-        """Report a file no need can be imported from: one warning at the directive,
-        and the warning node in its place."""
+        """Report the file ``name``, a path or an address as given, that no need can be
+        imported from. The page is published, so of an address it says less than the
+        warning: the reduced address, where the warning keeps the query.
+
+        :param reason: What follows the name, holding no part of an address.
+        """
+        could_not = "Could not load needs import file"
+        return self._refuse(
+            f"{could_not} {masked_address(name)}{reason}",
+            location,
+            page=f"{could_not} {reduced_address(name)}{reason}",
+        )
+
+    def _refuse(
+        self, message: str, location: str | tuple[str, int], *, page: str | None = None
+    ) -> list[nodes.Node]:
+        """Report that the directive imports nothing: one warning at the directive, and
+        the warning node in its place, which says ``page`` where that is given."""
         log_warning(
             logger,
             message,
@@ -474,7 +494,7 @@ class NeedimportDirective(SphinxDirective):
             location=location,
         )
         warning = nodes.warning()
-        warning += nodes.paragraph(text=message)
+        warning += nodes.paragraph(text=message if page is None else page)
         return [warning]
 
     def _content_markup(

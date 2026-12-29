@@ -15,6 +15,7 @@ from docutils import nodes
 from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
 
+from sphinx_needs._address import mask_addresses
 from sphinx_needs._jinja import render_template_string
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
@@ -862,21 +863,29 @@ def match_string_link(
         return ref_item
 
 
-pattern = r"(https://|http://|www\.|[\w]*?)([\w\-/.]+):([\w\-/.]+)@([\w\-/.]+)"
-data_compile = re.compile(pattern)
+# an address, from its scheme to the next white space
+_ADDRESS = re.compile(r"([\w+.\-]*://\S*)")
+# a login written without a scheme (``www.user:password@host``)
+_LOGIN = re.compile(r"(www\.|[\w]*?)([\w\-/.]+):([\w\-/.]+)@([\w\-/.]+)")
 
 
 def clean_log(data: str) -> str:
-    """
-     Function for cleaning login credentials like username & password from log output.
+    """Hide the user and the password of each address in a text, for a log or a warning.
 
-    :param data: The login url entered by the user.
-    :type data: str
-    :return: Cleaned login string or None
-    """
+    Each address (``<scheme>://...``, up to the next white space) is given by
+    :func:`~sphinx_needs._address.mask_addresses`, which says which text is the user and
+    the password; in the text around the addresses, a login written without a scheme
+    (``www.user:password@host``) is hidden too. More than the login may be hidden: such a
+    login is any ``name:word@host``, so ``C:/repo@1`` is one; and an address with a port
+    and an ``@`` in its path is hidden up to that ``@``.
 
-    clean_credentials = data_compile.sub(r"\1****:****@\4", data)
-    return clean_credentials
+    :param data: The text.
+    :return: The text, each login replaced by ``****:****``.
+    """
+    return "".join(
+        mask_addresses(part) if index % 2 else _LOGIN.sub(r"\1****:****@\4", part)
+        for index, part in enumerate(_ADDRESS.split(data))
+    )
 
 
 def node_match(
