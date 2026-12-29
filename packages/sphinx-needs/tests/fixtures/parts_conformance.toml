@@ -1754,6 +1754,94 @@ IMPL_1 = []
 [case.expect.back]
 "SPEC_1.s1" = { links = ["IMPL_1"] }
 
+[[case]]
+name = "links-a-source-naming-the-need-twice-is-one"
+section = "links"
+why = "a source is one back link of the need however often it names it: a need one test names twice satisfies a rule asking for exactly one test, and nothing is reported"
+clean = true
+config = '''
+[needs]
+schema_definitions_from_json = "schemas.json"
+
+[needs.links.tests]
+'''
+source = '''
+.. req:: A requirement
+   :id: REQ_1
+
+.. test:: Names it twice
+   :id: TEST_1
+   :tests: REQ_1, REQ_1
+'''
+files = { "schemas.json" = '''{"schemas": [{"select": {"properties": {"type": {"const": "req"}}}, "validate": {"network_back": {"tests": {"contains": {"local": {"properties": {"type": {"const": "test"}}}}, "minContains": 1, "maxContains": 1}}}}]}''' }
+[case.expect]
+findings = []
+[case.expect.dead]
+TEST_1 = []
+[case.expect.back]
+"REQ_1" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "links-a-source-naming-two-parts-is-one"
+section = "links"
+why = "a source is one back link of the need however many of its parts it names: a need one test names two parts of satisfies a rule asking for exactly one test, and the test is one back link of each part"
+clean = true
+config = '''
+[needs]
+schema_definitions_from_json = "schemas.json"
+
+[needs.links.tests]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) one` and :np:`(p2) two`
+
+.. test:: Names two parts
+   :id: TEST_1
+   :tests: REQ_1.p1, REQ_1.p2
+'''
+files = { "schemas.json" = '''{"schemas": [{"select": {"properties": {"type": {"const": "req"}}}, "validate": {"network_back": {"tests": {"contains": {"local": {"properties": {"type": {"const": "test"}}}}, "minContains": 1, "maxContains": 1}}}}]}''' }
+[case.expect]
+findings = []
+[case.expect.dead]
+TEST_1 = []
+[case.expect.back]
+"REQ_1" = { tests = ["TEST_1"] }
+"REQ_1.p1" = { tests = ["TEST_1"] }
+"REQ_1.p2" = { tests = ["TEST_1"] }
+
+[[case]]
+name = "links-a-source-naming-the-need-and-a-part-is-one"
+section = "links"
+why = "a source is one back link of the need whether it names the need as well as its part: a need one test names whole and by a part satisfies a rule asking for exactly one test, and the test is one back link of the part"
+clean = true
+config = '''
+[needs]
+schema_definitions_from_json = "schemas.json"
+
+[needs.links.tests]
+'''
+source = '''
+.. req:: Parts
+   :id: REQ_1
+
+   :np:`(p1) the part`
+
+.. test:: Names the need and its part
+   :id: TEST_1
+   :tests: REQ_1, REQ_1.p1
+'''
+files = { "schemas.json" = '''{"schemas": [{"select": {"properties": {"type": {"const": "req"}}}, "validate": {"network_back": {"tests": {"contains": {"local": {"properties": {"type": {"const": "test"}}}}, "minContains": 1, "maxContains": 1}}}}]}''' }
+[case.expect]
+findings = []
+[case.expect.dead]
+TEST_1 = []
+[case.expect.back]
+"REQ_1" = { tests = ["TEST_1"] }
+"REQ_1.p1" = { tests = ["TEST_1"] }
+
 # --- answers ---------------------------------------------------------------------------
 
 [[case]]
