@@ -1,5 +1,7 @@
 import unittest
 
+import pytest
+
 from sphinx_needs.utils import clean_log
 
 
@@ -22,6 +24,96 @@ class CleanLogTestCase(unittest.TestCase):
             "json_path and json_url are both configured, but only one is allowed. "
             "json_path: '/v1/needs.json' json_url: 'www.****:****@gh.com'.",
         )
+
+
+@pytest.mark.parametrize(
+    ("text", "result"),
+    [
+        # the userinfo ends at the authority's last "@", whatever it is made of
+        (
+            "https://user:p%40ss@h.example.org/n.json?x=1#f",
+            "https://****:****@h.example.org/n.json?x=1#f",
+        ),
+        (
+            "https://user:pa$$w!rd@h.example.org/n.json",
+            "https://****:****@h.example.org/n.json",
+        ),
+        (
+            "https://user:@h.example.org/n.json",
+            "https://****:****@h.example.org/n.json",
+        ),
+        (
+            "https://ghp_TOKEN@h.example.org/n.json",
+            "https://****:****@h.example.org/n.json",
+        ),
+        (
+            "https://user:p@ss@h.example.org/n.json",
+            "https://****:****@h.example.org/n.json",
+        ),
+        ("HTTPS://user:pw@h.example.org/", "HTTPS://****:****@h.example.org/"),
+        ("https://user:pw@[::1]:80/n.json", "https://****:****@[::1]:80/n.json"),
+        # no "@" in the authority but a ":" there: hidden up to the last "@" (a
+        # password holding a character that ends an authority)
+        ("https://u:p/a@host/n.json", "https://****:****@host/n.json"),
+        (
+            "http://user:se#cret@h.example.org/n.json",
+            "http://****:****@h.example.org/n.json",
+        ),
+        (
+            "http://user:12?cret@h.example.org/n.json",
+            "http://****:****@h.example.org/n.json",
+        ),
+        (
+            "http://user:se\\cr@et@h.example.org/n.json",
+            "http://****:****@h.example.org/n.json",
+        ),
+        # ... which hides too much of this one, on purpose
+        (
+            "https://h.example.org:8443/pkg@1.2.3/n.json",
+            "https://****:****@1.2.3/n.json",
+        ),
+        # no ":" in the authority: no userinfo
+        (
+            "https://pkgs.example.org/pkg@1.2.3/needs.json",
+            "https://pkgs.example.org/pkg@1.2.3/needs.json",
+        ),
+        (
+            "https://h.example.org/n.json?mail=a@b.org",
+            "https://h.example.org/n.json?mail=a@b.org",
+        ),
+        ("http://user:secret", "http://user:secret"),
+        # every address of a text, each to the next white space
+        (
+            "from 'https://a:b@one.example/x' to https://c:p%40d@two.example/y?r=1.",
+            "from 'https://****:****@one.example/x' to "
+            "https://****:****@two.example/y?r=1.",
+        ),
+        (
+            "http://h.example:80/n.json, mail a@b.org",
+            "http://h.example:80/n.json, mail a@b.org",
+        ),
+        # a login with no scheme beside an address
+        (
+            "www.u:pw@one.example and https://two.example/pkg@1/n",
+            "www.****:****@one.example and https://two.example/pkg@1/n",
+        ),
+        ("no address: at 10:30, line 4", "no address: at 10:30, line 4"),
+        ("", ""),
+    ],
+)
+def test_a_login_is_masked(text: str, result: str) -> None:
+    assert clean_log(text) == result
+
+
+def test_masking_twice_masks_no_further() -> None:
+    once = clean_log("https://u:p@h.example/n.json and www.u:p@gh.example")
+    assert clean_log(once) == once
+
+
+def test_a_local_path_can_look_like_a_login() -> None:
+    """Why a ``needimport`` masks an address only, and never a path: a login without a
+    scheme is read as ``name:word@host``, and so is a drive, a directory and its "@"."""
+    assert clean_log("C:/repo@1/needs.json") == "****:****@1/needs.json"
 
 
 if __name__ == "__main__":
