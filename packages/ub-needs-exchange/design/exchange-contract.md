@@ -50,7 +50,7 @@ the others will diverge from. (sphinx-needs has a seventh: the `needs` builder's
 `needs_file`, see §13.) The
 Python half of the contract is this package; the executable half is the corpus
 [`tests/fixtures/needs_json_reading_conformance.toml`](../tests/fixtures/needs_json_reading_conformance.toml),
-which this repository holds canonically and ubCode is to vendor.
+which this repository holds canonically and ubCode vendors.
 
 Audience: implementers of a second reader, and anyone changing this package.
 
@@ -81,7 +81,9 @@ object identity). A rule marked **(not pinned)** has neither.
    `Diagnostic` values (§8.2) — a `code`, a `path` and a `message` — returned, never
    logged. Codes and paths are the contract; messages are not.
    Enforced by: every corpus case (a refusal states only its code; a read states its
-   findings as code + path); `test_reader.py::test_parse_refuses_bytes_that_are_not_utf8`.
+   findings as code + path); `test_reader.py::test_parse_refuses_bytes_that_are_not_utf8`,
+   `…::test_a_document_nested_too_deep_is_invalid_json`,
+   `…::test_an_integer_of_too_many_digits_is_invalid_json`.
 4. How a file is obtained — a path, a URL, a cache, a revalidation window — is each
    reader's own. The package reads text (`parse`) or a local file (`load`).
 5. The **writer** (`NeedsList` in sphinx-needs' `needsfile.py`) is not here yet; §10 describes the one property of its output another feature depends on.
@@ -109,11 +111,16 @@ object identity). A rule marked **(not pinned)** has neither.
    `…::test_load_of_a_missing_file_is_invalid_json`,
    `…::test_load_of_a_file_that_is_not_utf8_is_invalid_json`; every corpus case through
    `test_case_read_from_a_file`.
-4. Out of contract **(not pinned)**: pathological input (nesting ~1 000 levels deep, which
-   Python's recursion limit refuses; integers beyond 64 bits), and what is not JSON but
-   Python's `json` accepts — the three constants `NaN`, `Infinity` and `-Infinity`, and lone
-   surrogate escapes (`"\ud800"`). This reader reads them; a strict reader refuses the file.
-   A file meant for every reader carries none of them.
+4. Out of contract **(not pinned)**: pathological input, and what is not JSON but Python's
+   `json` accepts. Pathological input is a document nested deeper than about 100 levels, an
+   integer beyond 64 bits, and a number beyond the range of a float (`1e400`). This reader
+   reads the last two (the number as an infinity; an integer of as many digits as its
+   interpreter converts), and reads nesting as deep as its interpreter's JSON parser does,
+   which differs between Python versions; a document beyond either limit is `invalid_json`.
+   What is not JSON: the three constants `NaN`, `Infinity` and `-Infinity`, and lone
+   surrogate escapes (`"\ud800"`), which this reader reads. A strict reader refuses a file
+   with any of these, or reads it differently. A file meant for every reader carries none of
+   them.
 
 ## 3. The envelope
 
@@ -332,7 +339,7 @@ object identity). A rule marked **(not pinned)** has neither.
 
 | code | when |
 |---|---|
-| `invalid_json` | the text is not JSON; bytes or a file that are not UTF-8; a file that cannot be read (§2) |
+| `invalid_json` | the text is not JSON; bytes or a file that are not UTF-8; a file that cannot be read (§2); a document nested deeper, or an integer of more digits, than the interpreter reads (§2.4) |
 | `not_an_object` | the top level is not a JSON object (§2) |
 | `format_version_invalid` | `format_version` is present, and is neither an integer of 1 or more nor a pre-release string (§3.1) |
 | `format_version_unsupported` | `format_version` names a format other than 1: an integer above 1, or a pre-release string such as `"2a1"` (§3.1) |
@@ -443,11 +450,11 @@ contract, with examples and not every row (read at ubCode `701fd102a7`):
 
 - **reading the text** (§2) — a number or a nesting beyond what one of the two readers
   holds. A positive integer beyond 64 bits as the `format_version` is refused by both,
-  under different codes, and is out of contract (§2.4). Two cases §2.4 does not cover: a
-  number beyond the range of a float (`1e400`) as a need's value, which this reader reads
-  as an infinity where ubCode refuses the file; and a document nested 128 levels deep or
-  more, which ubCode refuses and this reader reads, far below the depth §2.4 names. No
-  corpus case holds any of the three;
+  under different codes; a number beyond the range of a float (`1e400`) as a need's value
+  is read by this reader as an infinity where ubCode refuses the file; and a document
+  nested 128 levels deep or more is refused by ubCode and read by this reader, as deep as
+  its interpreter reads. All three are out of contract (§2.4), and no corpus case holds
+  any of them;
 - **remote sources** — their revalidation, and whether a finding shows the user name and
   the password of a source's URL (how a file is obtained and what a message says: out of
   scope, §1.4 and §11);
@@ -484,7 +491,7 @@ is the local id `REQ_1` in the namespace `nc::m2`. This section is the one state
 how an id splits; the module `ub_needs_exchange.need_id` is its Python half and the only
 module of the package that knows the separator, and the corpus
 [`tests/fixtures/need_id_conformance.toml`](../tests/fixtures/need_id_conformance.toml) —
-held canonically here, which ubCode is to vendor like the reading corpus — is its
+held canonically here, which ubCode vendors like the reading corpus — is its
 executable half, run by `tests/test_need_id_conformance.py` (`::test_split`,
 `::test_namespace`, `::test_join`, `::test_prefix`, and the laws below). Corpus names in
 this section are cases of that file.
