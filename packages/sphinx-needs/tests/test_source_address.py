@@ -58,8 +58,8 @@ UPSTREAM = ("uuser", "us3cret", "UTOKEN", "ufrag")
 #: ... and the ones an extension's need holds.
 EXTENSION = ("xuser", "xs3cret", "XTOKEN", "xfrag")
 
-UPSTREAM_URL = "https://uuser:us3cret@up.example/deep/needs.json?sig=UTOKEN#ufrag"
-UPSTREAM_REDUCED = "https://up.example/deep/needs.json"
+UPSTREAM_URL = "https://uuser:us3cret@up.example/deep@1/needs.json?sig=UTOKEN#ufrag"
+UPSTREAM_REDUCED = "https://up.example/deep@1/needs.json"
 #: The link to a need's page: written as held, whatever it holds.
 UPSTREAM_PAGE = "https://puser:ppass@up.example/docs/index.html?v=1#DEEP"
 EXTENSION_URL = "https://xuser:xs3cret@ext.example/needs.json?sig=XTOKEN#xfrag"
@@ -1056,10 +1056,21 @@ FAILING: dict[str, tuple[str, tuple[str, ...], str]] = {
         ("wuser", "Zabxy"),
         "InvalidURL*",
     ),
+    # a login in front of the scheme, and one after it too
+    "before-the-scheme": (
+        "quser:zcret@http://127.0.0.1/n.json",
+        ("quser", "zcret"),
+        "InvalidSchema",
+    ),
+    "before-and-after-the-scheme": (
+        "quser:zcret@http://wuser:pw3secret@127.0.0.1/n.json",
+        ("quser", "zcret", "wuser", "pw3secret"),
+        "InvalidSchema",
+    ),
 }
 
-#: ... of these, the one a needimport takes for a path: it fetches nothing.
-TAKEN_FOR_A_PATH = "three-slashes"
+#: ... of these, the ones a needimport takes for a path: it fetches nothing.
+TAKEN_FOR_A_PATH = ("three-slashes", "before-the-scheme", "before-and-after-the-scheme")
 
 
 @pytest.fixture
@@ -1101,12 +1112,14 @@ def test_a_failed_fetch_says_no_piece_of_the_login(
     url = template.replace("{host}", served.host).replace(
         "{closed}", str(_closed_port())
     )
-    tail = url.rpartition("@")[2]
-    masked = f"{url.partition('://')[0]}://****:****@{tail}"
+    masked = "://".join(
+        f"****:****@{part.rpartition('@')[2]}" if "@" in part else part
+        for part in url.split("://")
+    )
     said_reason = f": getting it failed: {reason}"
     if reader == "import":
         app = _build(make_app, tmp_path / "src", f".. needimport:: {url}\n")
-        if failure == TAKEN_FOR_A_PATH:
+        if failure in TAKEN_FOR_A_PATH:
             said_reason = ""
         expected = f"{COULD_NOT}{masked}{said_reason} [needs.needimport]"
         assert _matches(said_reason, _page_warning(app))
@@ -1138,6 +1151,28 @@ def test_the_page_of_a_failed_fetch_holds_no_password(
     )
     app = _build(make_app, tmp_path / "src", f".. needimport:: {url}\n")
     assert _published(app, pieces) == []
+
+
+def test_a_json_path_with_a_login_in_front_of_a_scheme_names_none(
+    make_app: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The reason repeats the path, in the text around an address."""
+    source = {
+        "base_url": "http://site.example",
+        "json_path": "quser:zcret@http://h.example/n.json",
+    }
+    app = _build(make_app, tmp_path / "src", "", needs_external_needs=[source])
+    (warning,) = build_warnings(app)
+    assert warning.startswith(
+        "WARNING: Could not load external needs from "
+        "'****:****@http://h.example/n.json': the file "
+    )
+    assert warning.endswith(
+        "****:****@http://h.example/n.json does not exist [needs.external_needs]"
+    )
+    said = _said(app, capsys)
+    assert [piece for piece in ("quser", "zcret") if piece in said] == []
+    assert _published(app, ("quser", "zcret")) == []
 
 
 @pytest.mark.parametrize("name", REFUSALS)
@@ -1174,6 +1209,8 @@ PAGE_NAMES = {
     "http://qzuwx:/qzpwx@h.example/n.json": "url",
     "http://QZCWX/qzuwx:qzpwx@h.example/n.json": "url",
     "http://qzawx/qzbwx@h.example/n.json": "url",
+    "http://QZCWX\\qzuwx:qzpwx@h.example/n.json": "url",
+    "http://h.example\\qzawx@v2/n.json": "url",
     "http://qzuwx:za/qzbwx?qzcwx@h.example/n.json": "url",
     "http://qzuwx:p@qzawx/qzbwx@h.example/n.json": "url",
     "http://qzawx#qzuwx:qzpwx@h.example/n.json": "url",
@@ -1184,6 +1221,8 @@ PAGE_NAMES = {
     "https://reg.example/repo@sha256:abc/n.json": "url",
     "https://h.example/n.json?mail=a@b.example": "url",
     "https://h.example/n.json#L3@v2": "url",
+    # a login in front of the scheme
+    "qzuwx:qzpwx@http://h.example/n.json": "url",
 }
 #: ... and where none does, or the address is a ``file:`` one: as a file holds it.
 PAGE_NAMES_KEPT = {
@@ -1287,6 +1326,9 @@ REDUCED = {
     ),
     "https://h.example.org/s/TOKEN/n.json": "https://h.example.org/s/TOKEN/n.json",
     "https://user:secret": "url",
+    # a limit: a login in front of the scheme is kept. No file is fetched from such an
+    # address, so no import makes a hop that holds one: an extension or a file read can
+    "user:pw@http://h.example/n.json": "user:pw@http://h.example/n.json",
     "https://user:1é@h/x:y": "https://h/x:y",
     "https://user:se#cret@h.example.org/n.json": "url",
     "https://user:12?cret@h.example.org/n.json": "https://user:12",
@@ -1524,6 +1566,8 @@ MASKED = {
     "https://h.example.org/n.json?mail=a@b.org": None,
     "https://reg.example/repo@sha256:abc/n.json": None,
     "https://h.example.org\\pkg@1.2.3/n.json": None,
+    # ... of a token alone that holds a "/" too: a limit, it reads as a path
+    "https://a/b@h/n.json": None,
     "https://h.example.org#pkg@1.2.3/n.json": None,
     # a ``file:`` address: the ":" of a login stands in the authority
     "file:///C:/repo@1/needs.json": None,
@@ -1545,6 +1589,16 @@ def test_an_address_is_masked(address: str) -> None:
     assert masked_address(address) == result
     assert mask_addresses(address) == result
     assert clean_log(f"from {address!r}: 404") == f"from {result!r}: 404"
+    # an external source's name is masked, and its message then masked again
+    assert (
+        clean_log(f"from {masked_address(address)!r}: 404") == f"from {result!r}: 404"
+    )
+
+
+def test_a_line_break_ends_no_page_address() -> None:
+    from sphinx_needs._address import page_address
+
+    assert page_address("http://user:7/\npw@h.example/n.json") == "url"
 
 
 def test_the_rule_is_per_address() -> None:
@@ -1562,6 +1616,18 @@ def test_the_rule_is_per_address() -> None:
         ("http://user:pa ss/x y@h.example/n", "http://****:****@h.example/n"),
         ("http://user:a\nb@h.example/n.json", "http://****:****@h.example/n.json"),
         ("http://user:a\nb/c@h.example/n.json", "http://****:****@h.example/n.json"),
+        # a login in front of the scheme, or of a later address: up to the last "@" there
+        ("user:pw@http://h.example/n.json", "****:****@http://h.example/n.json"),
+        ("us/er:p@w@http://h.example/n.json", "****:****@http://h.example/n.json"),
+        (
+            "u:p@http://v:q@h.example/n.json",
+            "****:****@http://****:****@h.example/n.json",
+        ),
+        ("user:pw@h/n.json?u=http://x/", "****:****@h/n.json?u=http://x/"),
+        # ... which hides too much of a path with an "@" and an address after it
+        ("a@b/http://h/n.json", "****:****@b/http://h/n.json"),
+        # what starts with the mask is an address like any other
+        ("http://****:****@u:p@h.example/n.json", "http://****:****@h.example/n.json"),
         ("C:/repo@1/needs.json", "C:/repo@1/needs.json"),
         ("user:pw@h.example/n.json", "user:pw@h.example/n.json"),
     ],

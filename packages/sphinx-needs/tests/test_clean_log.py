@@ -98,6 +98,11 @@ class CleanLogTestCase(unittest.TestCase):
             "www.****:****@one.example and https://two.example/pkg@1/n",
         ),
         ("no address: at 10:30, line 4", "no address: at 10:30, line 4"),
+        # a login in front of the scheme of an address
+        (
+            "from user:pw@http://h.example/n.json",
+            "from ****:****@http://h.example/n.json",
+        ),
         ("", ""),
     ],
 )
@@ -108,6 +113,14 @@ def test_a_login_is_masked(text: str, result: str) -> None:
 def test_masking_twice_masks_no_further() -> None:
     once = clean_log("https://u:p@h.example/n.json and www.u:p@gh.example")
     assert clean_log(once) == once
+
+
+def test_what_follows_a_mask_in_a_text_is_left() -> None:
+    """A limit: an address that starts with the mask is taken for a masked one, so what
+    stands after it is shown. An address a reader knows is masked whole before it comes
+    into a text (``test_a_known_address_is_masked_to_its_end``)."""
+    text = "from http://****:****@u:p@h.example/n.json"
+    assert clean_log(text) == text
 
 
 def test_a_local_path_can_look_like_a_login() -> None:
