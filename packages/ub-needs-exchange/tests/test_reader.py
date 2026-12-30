@@ -11,6 +11,8 @@ are not UTF-8, files that cannot be read, a ``null`` default (TOML has no null),
 from __future__ import annotations
 
 import json
+import sys
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -122,6 +124,109 @@ def test_utf16_bytes_are_invalid_json():
     with pytest.raises(nx.ExchangeError) as info:
         nx.parse(json.dumps(envelope({"A": record("A")})).encode("utf-16"))
     assert info.value.code == "invalid_json"
+
+
+#: A nesting no supported interpreter reads. How deep ``json.loads`` reads is a function
+#: of the interpreter: its recursion limit (3.11), a fixed count of its own (3.12, 3.13),
+#: or the size of the thread's stack (3.14 on: the most measured is 65,065 levels, on 3.15
+#: with 8 MiB). This is more than ten times that. An interpreter that reads it turns the
+#: tests red on purpose: size it again.
+TOO_DEEP = 1_000_000
+
+
+def nested(kind: str, depth: int) -> str:
+    """The JSON text of ``depth`` arrays, or objects, one in the other."""
+    if kind == "array":
+        return "[" * depth + "]" * depth
+    return '{"k":' * depth + "1" + "}" * depth
+
+
+def text_of(value: str, *, format_version: str = "1") -> str:
+    """A document whose need ``A`` has the JSON text ``value`` as its ``deep``: spelled,
+    not dumped, as the encoder has limits of its own."""
+    return (
+        f'{{"format_version": {format_version}, "current_version": "1.0", "versions": '
+        f'{{"1.0": {{"needs": {{"A": {{"id": "A", "deep": {value}}}}}}}}}}}'
+    )
+
+
+def refusal(read: Callable[[], object]) -> nx.ExchangeError:
+    with pytest.raises(nx.ExchangeError) as info:
+        read()
+    return info.value
+
+
+@pytest.mark.parametrize("kind", ["array", "object"])
+def test_a_document_nested_too_deep_is_invalid_json(tmp_path: Path, kind: str):
+    text = text_of(nested(kind, TOO_DEEP))
+    path = tmp_path / "needs.json"
+    path.write_text(text, encoding="utf-8")
+    for read in (
+        lambda: nx.parse(text),
+        lambda: nx.parse(text.encode("utf-8")),
+        lambda: nx.load(path),
+    ):
+        error = refusal(read)
+        assert error.code == "invalid_json"
+        assert error.message.startswith("nested too deep to read")
+
+
+@pytest.fixture
+def digit_limit() -> Iterator[int]:
+    """The interpreter's default limit on the digits of an integer, whatever the
+    environment set."""
+    before = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(4300)
+    try:
+        yield 4300
+    finally:
+        sys.set_int_max_str_digits(before)
+
+
+def test_an_integer_of_too_many_digits_is_invalid_json(
+    tmp_path: Path, digit_limit: int
+):
+    path = tmp_path / "needs.json"
+    for text in (
+        text_of("9" * 5000),
+        text_of("1", format_version="9" * 5000),
+    ):
+        path.write_text(text, encoding="utf-8")
+        for read in (lambda text=text: nx.parse(text), lambda: nx.load(path)):
+            error = refusal(read)
+            assert error.code == "invalid_json"
+            assert error.message.startswith("a number too long to read")
+    # as many digits as the interpreter converts are read
+    (read_record,) = nx.parse(text_of("9" * digit_limit)).select_version(None).records()
+    assert read_record.fields["deep"] == 10**digit_limit - 1
+
+
+@pytest.mark.parametrize("kind", ["array", "object"])
+def test_a_document_nested_300_levels_deep_is_read(kind: str):
+    """The reader sets no limit of its own. This is how THIS reader behaves, not a rule of
+    the contract, which pins nothing for a document nested deeper than about 100 levels
+    (section 2.4): 300 is read by every supported interpreter, under a test runner's own
+    frames too."""
+    expected: Any = [] if kind == "array" else {"k": 1}
+    for _ in range(299):
+        expected = [expected] if kind == "array" else {"k": expected}
+    (read_record,) = nx.parse(text_of(nested(kind, 300))).select_version(None).records()
+    assert read_record.fields == {"id": "A", "deep": expected}
+
+
+def test_a_refusal_for_the_interpreters_limits_does_not_quote_the_interpreter(
+    digit_limit: int,
+):
+    """The interpreter's own text differs between versions and by stack depth: it is on
+    the chained error, not in the message."""
+    deep = refusal(lambda: nx.parse(text_of(nested("array", TOO_DEEP))))
+    assert str(deep) == "nested too deep to read by this interpreter's JSON parser"
+    assert deep.message == str(deep)
+    assert isinstance(deep.__cause__, RecursionError)
+    long = refusal(lambda: nx.parse(text_of("9" * (digit_limit + 1))))
+    assert str(long) == "a number too long to read, or an invalid character escape"
+    assert long.message == str(long)
+    assert type(long.__cause__) is ValueError
 
 
 def test_a_duplicated_key_keeps_its_last_value():
