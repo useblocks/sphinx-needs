@@ -1872,7 +1872,7 @@ field = "mentions"
 
 [[case]]
 name = "fields-named-after-link-type"
-why = "a [needs.fields] entry named after a declared link type is refused (each tool's configuration finding, not compared) and ignored; the build goes on, and the link type works. UNPINNED: a [needs.fields.parent_needs] entry, which sphinx-needs refuses and ignores while ubCode keeps it as a field (a registered divergence)"
+why = "a [needs.fields] entry named after a declared link type is refused (each tool's configuration finding, not compared) and ignored; the build goes on, and the link type works. UNPINNED: a [needs.fields.parent_needs] entry, named after the core link type, which is refused and ignored the same way"
 config = '''
 [needs.links.tests]
 
