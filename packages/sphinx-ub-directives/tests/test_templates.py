@@ -8,9 +8,14 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from docutils.parsers.rst import directives
+from docutils.parsers.rst.states import RSTState
+from sphinx.environment import BuildEnvironment
 from sphinx.testing.util import SphinxTestApp
+from sphinx.util.docutils import sphinx_domains
 
 from sphinx_needs_testkit import build_warnings
+from sphinx_ub_directives import _refusal
 
 from .corpus import CONF_PY
 
@@ -608,3 +613,30 @@ def test_a_directive_of_a_domain_in_output_is_a_directive_of_the_output(
     text = app.env.get_doctree("index").astext()
     assert "Its text." in text
     assert "REQ_QUAL" in Path(app.outdir, "index.html").read_text(encoding="utf-8")
+
+
+SEATS = {
+    "docutils' lookup": (directives, "directive"),
+    "Sphinx's lookup": (sphinx_domains, "directive"),
+    "nested parse": (RSTState, "nested_parse"),
+    "dependency note": (BuildEnvironment, "note_dependency"),
+}
+
+
+@pytest.mark.parametrize("seat", SEATS)
+def test_a_wrapper_another_extension_took_away_is_installed_again(
+    monkeypatch: pytest.MonkeyPatch, seat: str
+) -> None:
+    """Each seat is looked at by itself: one that was replaced since (an extension may put
+    docutils' own function back) is wrapped again, and the others are not wrapped twice."""
+    _refusal.install()
+    for owner, name in SEATS.values():
+        monkeypatch.setattr(owner, name, getattr(owner, name))
+    before = {key: getattr(*place) for key, place in SEATS.items()}
+    owner, name = SEATS[seat]
+    monkeypatch.setattr(owner, name, lambda *args, **kwargs: None)
+    _refusal.install()
+    after = {key: getattr(*place) for key, place in SEATS.items()}
+    assert hasattr(after.pop(seat), _refusal.WRAPPED)
+    del before[seat]
+    assert after == before

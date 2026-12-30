@@ -399,7 +399,7 @@ def test_the_pages_own_files_are_the_pages(make_app: MakeApp, tmp_path: Path) ->
     }
 
 
-@pytest.mark.parametrize("cell", ["image", "download", "substitution"])
+@pytest.mark.parametrize("cell", ["image", "download", "substitution", "definition"])
 def test_the_pages_own_file_in_the_table_row_of_a_use(
     make_app: MakeApp, tmp_path: Path, cell: str
 ) -> None:
@@ -409,10 +409,13 @@ def test_the_pages_own_file_in_the_table_row_of_a_use(
         "image": ".. image:: ../secret-two.png",
         "download": ":download:`../secret-two.png`",
         "substitution": "|pic|",
+        # each use of it is a copy a transform makes, on the definition's line
+        "definition": ".. |pic| image:: ../secret-two.png",
     }[cell]
+    below = "|pic|" if cell == "definition" else ".. |pic| image:: ../secret-two.png"
     row = f"| {'.. leak::':38} | {own:38} |\n| {'   :text: .. image:: ../secret-one.png':38} | {'':38} |\n"
     rule = f"+{'-' * 40}+{'-' * 40}+\n"
-    page = _page(f"{rule}{row}{rule}\n.. |pic| image:: ../secret-two.png\n")
+    page = _page(f"{rule}{row}{rule}\n{below}\n")
     app = _build(make_app, tmp_path, {"index.rst": page})
     assert len(findings(app)) == 1
     assert published(app) == {"secret-two.png"}
@@ -469,6 +472,8 @@ def test_a_picture_a_transform_makes_of_output_is_judged(
     finally:
         sys.modules.pop("late_picture", None)
     assert published(app) == {"secret-two.png"}
+    # and before that: a collector registers the pictures of the page for every builder
+    assert set(app.env.images) == {"../secret-two.png"}
     assert len(findings(app)) == 2
 
 

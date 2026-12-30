@@ -14,6 +14,7 @@ from pathlib import Path
 
 import docutils
 import pytest
+from docutils import nodes
 from sphinx.testing.util import SphinxTestApp
 
 from sphinx_needs_testkit import build_warnings
@@ -111,6 +112,10 @@ SAME = {
     "substitution": ("Use |s|.\n\nOUT\n\nAnd |s|.\n", ".. |s| replace:: *text*\n"),
 }
 REFUSED = {
+    "transition-in-a-note": (
+        ".. note::\n\n   OUT\n",
+        "One.\n\n----------\n\nTwo.\n",
+    ),
     "sidebar-in-a-sidebar": (
         ".. sidebar:: Side\n\n   OUT\n",
         ".. sidebar:: Title\n\n   Body.\n",
@@ -206,3 +211,17 @@ def test_a_role_in_output_reports_at_the_use(
     found = [w for w in build_warnings(app) if "nosuch" in w]
     assert found
     assert all(f"index.rst:{line}: " in w for w in found), found
+
+
+def test_the_debug_text_follows_the_output(make_app: MakeApp, tmp_path: Path) -> None:
+    page = ".. ub-template::\n   :debug:\n\n   - {{ 1 + 1 }}\n\n- two\n"
+    app = _build(make_app, tmp_path / "use", page)
+    assert _problems(app) == []
+    section = app.env.get_doctree("index")[0]
+    assert isinstance(section, nodes.section)
+    assert [type(child) for child in section.children[1:]] == [
+        nodes.bullet_list,
+        nodes.literal_block,
+        nodes.bullet_list,
+    ]
+    assert section[2].astext() == "- 2"
