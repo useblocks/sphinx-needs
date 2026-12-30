@@ -3,6 +3,13 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+- 🐛 A file that a reStructuredText page includes twice renders its template directives both
+  times. The second copy's were reported as ``ub_directives.template_nested_expansion`` and
+  rendered nothing
+
 .. _`release:0.3.0`:
 
 0.3.0

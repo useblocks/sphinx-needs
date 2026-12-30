@@ -522,3 +522,41 @@ def test_length_of_an_undefined_value_in_an_include_is_a_render_error(
         render("{% include 'inc.j2' %}", "t", {}, root)
     assert failure.value.code == "template_render_error"
     assert root.reads == [tmp_path / "inc.j2"]
+
+
+INCLUDED_TWICE = {
+    "ubproject.toml": """\
+[parse]
+ub_template_enabled = true
+
+[parse.directive_templates.emit]
+body = "Declared.\\n\\n- .. emit::\\n"
+""",
+    "part.txt": ".. ub-template::\n\n   Inline {{ 1 + 1 }}.\n\n.. emit::\n",
+    "outer.txt": ".. include:: part.txt\n",
+}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        ".. include:: part.txt\n\n.. include:: part.txt\n",
+        ".. include:: outer.txt\n\nBetween.\n\n.. include:: part.txt\n",
+        "- .. include:: part.txt\n\n- .. include:: part.txt\n",
+    ],
+    ids=["twice", "through-another", "in-list-items"],
+)
+def test_a_file_included_twice_renders_its_templates_twice(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, body: str
+) -> None:
+    """The second copy's uses stand on the lines the first copy's output carried, and are
+    uses all the same; what the output itself holds (here a template directive in a list
+    item, whose text is read ahead) is still refused, once per copy."""
+    app = _build(
+        make_app, tmp_path, {**INCLUDED_TWICE, "index.rst": f"Case\n====\n\n{body}"}
+    )
+    text = app.env.get_doctree("index").astext()
+    assert text.count("Inline 2.") == 2, text
+    assert text.count("Declared.") == 2, text
+    nested = [w for w in build_warnings(app) if "template_nested_expansion" in w]
+    assert len(nested) == 2, nested

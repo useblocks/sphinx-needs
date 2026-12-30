@@ -25,7 +25,8 @@ from sphinx.environment import BuildEnvironment
 
 from ._log import at, warn
 
-#: ``env.temp_data`` key: ``{(source, line): use}`` for the lines a template inserted.
+#: ``env.temp_data`` key: ``{(source, line): use}`` for the lines a template inserted and
+#: the page's parse has not left yet (:func:`_leave_output`).
 LINES = "ub_directives_lines"
 #: The use whose output is being parsed synchronously (cross-markup, MyST).
 ACTIVE: ContextVar[str | None] = ContextVar("ub_directives_active", default=None)
@@ -95,6 +96,15 @@ def active_use(document: Any) -> str | None:
     )
     use = lines.get(key)
     return use if isinstance(use, str) else None
+
+
+def _leave_output(document: Any) -> None:
+    """Forget the inserted lines: the page itself writes the directive being looked up, and
+    text is read in order, so all output before it has been read. A file the page includes
+    a second time then has its uses on lines that are the page's again."""
+    env = getattr(getattr(document, "settings", None), "env", None)
+    if env is not None and env.temp_data.get(LINES):
+        env.temp_data[LINES].clear()
 
 
 @contextlib.contextmanager
@@ -430,6 +440,7 @@ def install() -> None:
         cls, messages = original(name, language_module, document)
         use = active_use(document)
         if use is None:
+            _leave_output(document)
             return cls, messages
         env = getattr(getattr(document, "settings", None), "env", None)
         refused = _refusal(name, cls, use, language_module, env)
