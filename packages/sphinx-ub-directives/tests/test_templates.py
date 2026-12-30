@@ -4,6 +4,7 @@ sphinx-needs (§4.6)."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -125,6 +126,56 @@ def test_a_third_party_directive_noting_a_dependency_is_reported(
     ]
     assert len(found) == 1, build_warnings(app)
     assert "secret.txt" in found[0]
+
+
+@pytest.mark.parametrize("source", ["index.rst", "index.md"])
+@pytest.mark.parametrize(
+    ("default", "findings"),
+    [
+        ("card", []),
+        ("deeper/card", []),
+        ("gone", ["needs.template_missing"]),
+        ("undefined", ["needs.template_undefined"]),
+    ],
+)
+def test_the_default_template_of_a_need_in_output_is_no_file_the_output_read(
+    make_app: Callable[..., SphinxTestApp],
+    tmp_path: Path,
+    default: str,
+    findings: list[str],
+    source: str,
+) -> None:
+    """sphinx-needs notes the template it renders for a need as a dependency of the page.
+    For a need in output that is the project's own default, named in its configuration,
+    and not a file that a directive neither tool knows has read: what sphinx-needs says
+    of it is all there is, and the need is kept."""
+    need = {
+        "index.rst": ".. req:: Made\n   :id: R_OUT\n\n   Its body.\n",
+        "index.md": "```{req} Made\n:id: R_OUT\n\nIts body.\n```\n",
+    }[source]
+    use = {
+        "index.rst": "Case\n====\n\n.. emit::\n",
+        "index.md": "# Case\n\n```{emit}\n```\n",
+    }
+    markup = "rst" if source == "index.rst" else "md"
+    files = {
+        "ubproject.toml": (
+            f"[needs]\n\n[parse.directive_templates.emit]\nbody = {json.dumps(need)}\n"
+            f'markup = "{markup}"\n'
+        ),
+        "needs_templates/card.need": "After {{ id }}\n",
+        "needs_templates/deeper/card.need": "After {{ id }}\n",
+        "needs_templates/undefined.need": "After {{ nothing }}\n",
+        source: use[source],
+    }
+    conf = CONF_PY + f'needs_fields = {{"post_template": {{"default": "{default}"}}}}\n'
+    app = _build(make_app, tmp_path, files, conf=conf)
+    warnings = build_warnings(app)
+    assert len(warnings) == len(findings), warnings
+    assert all(code in w for code, w in zip(findings, warnings, strict=True)), warnings
+    assert SphinxNeedsData(app.env).get_needs_view()["R_OUT"]["content"] == "Its body."
+    noted = {Path(p).name for p in app.env.dependencies["index"]}
+    assert f"{Path(default).name}.need" in noted
 
 
 def test_var_without_sphinx_needs_is_read_by_ub_project(

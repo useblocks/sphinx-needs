@@ -827,7 +827,9 @@ that pin this rule, nor any option twice.) Enforced by: corpus
     held to the rule below, as a download is. A third-party directive neither tool knows is the
     project's responsibility: ubCode never runs one, and the Sphinx half additionally
     warns when such a directive notes a dependency while it runs from output
-    (`ub_directives.template_reads_dependency`, Sphinx only, never in the corpus).
+    (`ub_directives.template_reads_dependency`, Sphinx only, never in the corpus). A need
+    template that sphinx-needs renders for a need of the output is no such file: output cannot
+    name one, so it is the project's default, and what it writes is held to this rule.
     Enforced by (the backstop): test `test_templates.py::test_a_third_party_directive_noting_a_dependency_is_reported`.
 
     *The Sphinx half (informative):* refusal happens during the real parse of the output,

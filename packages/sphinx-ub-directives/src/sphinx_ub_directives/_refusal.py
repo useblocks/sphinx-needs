@@ -27,6 +27,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import operator
+import os
 from collections.abc import Callable, Generator, Iterable
 from contextvars import ContextVar
 from typing import Any
@@ -39,7 +40,7 @@ from sphinx.environment import BuildEnvironment
 from sphinx.transforms import SphinxTransform
 from sphinx.util.docutils import sphinx_domains
 
-from ._files import Output, judge, judge_later, note_parsed, refuses
+from ._files import Output, _within, judge, judge_later, note_parsed, refuses
 from ._log import warn
 
 #: The output being parsed.
@@ -553,13 +554,26 @@ def _wrapped_nested_parse(nested_parse: Any) -> Any:
     return parse
 
 
+def _is_need_template(env: BuildEnvironment, filename: Any) -> bool:
+    """Whether ``filename`` is a need template of sphinx-needs, which notes the one it
+    renders for a need. A need of the output cannot name one, so it is the project's
+    default for its needs: a file that the project's configuration chose."""
+    # sphinx-needs' setting, which is there only where the project loads it
+    folder = getattr(env.config, "needs_template_folder", None)
+    if folder is None or not str(filename).endswith(".need"):
+        return False
+    root = os.path.normpath(os.path.join(env.srcdir, folder))
+    path = os.path.normpath(os.path.join(env.srcdir, filename))
+    return _within(path, [root])
+
+
 def _wrapped_note(note: Any) -> Any:
     def note_dependency(
         self: BuildEnvironment, filename: Any, *args: Any, **kwargs: Any
     ) -> None:
         note(self, filename, *args, **kwargs)
         output = ACTIVE.get()
-        if output is None or OWN.get():
+        if output is None or OWN.get() or _is_need_template(self, filename):
             return
         warn(
             "template_reads_dependency",

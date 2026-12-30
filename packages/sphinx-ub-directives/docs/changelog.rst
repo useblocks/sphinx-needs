@@ -46,6 +46,12 @@ Unreleased
   belongs in the template, or in the directive's body
   (`#2760 <https://github.com/useblocks/sphinx-needs/pull/2760>`__)
 
+- 🐛 With Sphinx-Needs 9.5.0, which notes a need template as a dependency of the page, a need
+  in the output of a template is no longer reported as
+  ``ub_directives.template_reads_dependency`` where the project gives its needs a default
+  need template
+  (`#2760 <https://github.com/useblocks/sphinx-needs/pull/2760>`__)
+
 - 🐛 A file that a reStructuredText page includes twice renders its template directives both
   times. The second copy's were reported as ``ub_directives.template_nested_expansion`` and
   rendered nothing
