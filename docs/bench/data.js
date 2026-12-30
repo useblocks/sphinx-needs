@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798632288420,
+  "lastUpdate": 1798633180798,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -35154,6 +35154,48 @@ window.BENCHMARK_DATA = {
             "value": 206.249654,
             "unit": "MB",
             "extra": "Commit: 88e791df331e462bbe6e07e62936be35c5578f07\nBranch: master\nTime: 2026-12-30T13:03:06+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6247e665685dea1cf60f09fd2c2cbbc04b7f1dea",
+          "message": "🐛 Need templates: keep the need, report typos, track dependencies, never re-apply on import (#2474)\n\nFixes the need-template options (`:template:`, `:pre_template:`,\n`:post_template:`, `:jinja_content:`) in place,\nand adds a shared conformance corpus for them, which ubCode is to\nvendor.\n\n## What changes\n\n- **A broken template keeps its need.** A template that is missing (file\nor folder), does not parse, or fails while\nrendering deleted the need, along with every link to it. Through\n`needimport`, it deleted every imported record\nthat named a template the importer lacked. Now the need is created with\nthat template's output empty, and one\nwarning is reported at it: `needs.template_missing`,\n`needs.template_syntax` or `needs.template_render`.\n  `create_need` / `add_need` no longer raise for it.\n- **Undefined names are reported; the output is unchanged.** Each\ntemplate is rendered with strict undefined first\nand leniently again when that fails. That keeps the old output and adds\none `needs.template_undefined` warning,\nwhich names the template and the expression. `is defined` and `default`\nstay silent. A `needs_render_context`\nfunction that returns a plain value (string, number, boolean, `None`) is\ncalled once per call, because the\nsecond render replays it. Any other call runs again in the second render\n(a container, a generator, an object,\na class, a method reached through a value). The strict render always\ngets results unchanged, so a clean\n  template is exactly one render.\n- **Unresolved fields are reported.** A template that names a field\nholding a dynamic function, a variant or a\nderived value gets `needs.template_unresolved`. Such a value is resolved\nonly after every document is read,\nso it renders as its unset value (`None`, or the empty value of its\ntype). A `[[` that is never closed is text, and is shown as such; a\nderived value an\n  imported need's record gives is final, and is shown.\n- **A warning names the file and line the need is written in**: an\nincluded file its own, and the source file for a\nneed sphinx-codelinks' `src-trace` creates from a marker. A need of a\n`needimport` or a `needservice` is reported at\nthat directive. One of `needs_external_needs` has no location and is\nnamed by its id.\n- **Template files are dependencies.** Editing, creating or deleting a\n`.need` file re-reads the documents that\nrender it. A change of `needs_template_folder`, or of a comparable\n`needs_render_context` value, re-reads the\ndocuments with a templated need. A module-level function in the context\nis compared by its name, so editing its\nbody re-reads nothing. This uses `env-get-outdated`, not\n`rebuild=\"env\"`, because a function in the\ncontext would otherwise re-read every document on every build. A value\nwhose `==` is not a boolean (a numpy\n  array) is left out of the comparison instead of failing the build.\n- **`needimport` never re-applies a record's `template` /\n`jinja_content`.** It used to wrap content twice,\nre-render Jinja in transit, and drop needs. Templated records now honour\n`parse_by_doctype`. A record's\n`pre_template` / `post_template` is still applied where the importer has\nthat file, until 10.0, with a\n`needs.deprecated` warning, unless the importer's own default gives the\nneed the same template. Where the importer lacks the file, it is not\napplied and costs no per-build re-read: the\npage is recorded and re-read once the template exists, or when the\ntemplate folder changes.\n- **A heading in pre/post output on a MyST page opens its section in\nplace**, as on RST. It used to land after the\nneed, and took what stood under it out of reach of\n`needs_import_restrict_content`: raw HTML there is now removed\n  from an imported need, and reported (`needs.import_restrict`).\n- **A need written in reStructuredText on a MyST page has the `doctype`\n`.rst`**, the markup its content is written\nin. It had the page's `.md`. That covers `{eval-rst}` and a\nsphinx-ub-directives RST template.\n- `ENV_DATA_VERSION` is 48: the first build after upgrading reads every\ndocument again.\n\nA hidden need's templates render as they did: `needs.json` holds their\noutput, and the page shows nothing of its\npre and post templates.\n\n## What can newly fail a `-W` build\n\n| Warning | When | What to change |\n|---|---|---|\n| `needs.template_undefined` | a template uses a name nothing defines,\ntypically one shared across need types that reads one type's own field |\n`{{ x \\| default('') }}` or `{% if x is defined %}` |\n| `needs.template_unresolved` | a template names a field holding a\ndynamic function, a variant or a derived value | take the field out, or\nwrite a construct resolved later into the output |\n| `needs.deprecated` | a `needimport` applies a record's own pre or post\ntemplate, and the project's default does not give the need the same one\n| name the template on the directive, which decorates every need that\ndirective imports, or as a default in `needs_fields`, which decorates\nevery need of the project (its `predicates` say which). Both reach a\nneed whose record names no template |\n| `needs.import_restrict` | with `needs_import_restrict_content`, raw\nHTML under a heading in the importer's pre or post output on a MyST page\n| take the HTML out of the template |\n\n`needs.template_missing`, `needs.template_syntax` and\n`needs.template_render` replace the warning that reported the lost\nneed: `needs.create_need`, `needs.import_need`,\n`needs.load_external_need`, `needs.load_service_need`,\n`codelinks.oneline`, `codelinks.multiline_need` and `test_reports.need`.\nThey newly fail only a build that suppressed one of\nthose. Each code can be added to `suppress_warnings`.\n\n## Docs and contracts\n\n- `need.rst` gains \"How need templates are rendered\": what a template\nsees and when, the warnings, markup,\nhidden needs, incremental builds, and needs.json `content` + `doctype`\nas the final description of a need's body.\n- `needimport.rst` gains \"A record's templates\".\n- `needs_template_folder` documents its anchoring.\n- The ub-needs-exchange contract §11 names the producer-presentation\nkeys, with a reading-corpus case.\n\n## Tests\n\n- New corpus\n`packages/sphinx-needs/tests/fixtures/need_templates_conformance.toml`:\n43 cases, `# minijinja: 3.1.0`,\n`# sphinx-needs: 9.5.0`. It is run by\n`tests/test_need_templates_conformance.py`, and every case pins\nneeds.json\n  values and bare finding codes.\n- New suites: `test_need_templates_incremental.py`,\n`test_need_templates_strict.py`,\n`test_need_templates_headings.py`, `test_need_templates_external.py`,\n`test_need_templates_locations.py`,\n`test_need_templates_context.py`, `test_need_doctype_suffix.py`,\n`test_needimport_templates.py`, a doctype pin\nin sphinx-ub-directives, and `test_need_template_location.py` in\nsphinx-codelinks.\n- `test_need_templates_diagrams.py` pins templates whose output draws\ndiagrams, behaviour this pull request does not\nchange: a `:template:`'s `needuml` and `needarch` are the need's `arch`,\nand `need()` is that need; a\n`:post_template:`'s stand outside the need, where a `needarch` must be\nwritten in a need of its own.\n- Tests changed to follow the new behaviour:\n- `test_needimport_doctype` pins no re-rendering of imported\njinja/template records.\n  - `test_list2need_behaviour`: an eval-rst need is `.rst`.\n- `test_need_source` expects the pre/post deprecation; two projects of\n`test_needimport_restrict` silence it.\n- `test_hidden_needs` pins a hidden need's template output in the needs,\nand not on the page.",
+          "timestamp": "2026-12-30T13:17:59+01:00",
+          "tree_id": "67bf40c1d0c8ed01457a70d18b0d87609c270395",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/6247e665685dea1cf60f09fd2c2cbbc04b7f1dea"
+        },
+        "date": 1798633179861,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.05371251100001473,
+            "unit": "s",
+            "extra": "Commit: 6247e665685dea1cf60f09fd2c2cbbc04b7f1dea\nBranch: master\nTime: 2026-12-30T13:17:59+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 11.32030918199996,
+            "unit": "s",
+            "extra": "Commit: 6247e665685dea1cf60f09fd2c2cbbc04b7f1dea\nBranch: master\nTime: 2026-12-30T13:17:59+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 213.074724,
+            "unit": "MB",
+            "extra": "Commit: 6247e665685dea1cf60f09fd2c2cbbc04b7f1dea\nBranch: master\nTime: 2026-12-30T13:17:59+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
           }
         ]
       }
