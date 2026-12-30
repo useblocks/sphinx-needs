@@ -216,6 +216,7 @@ To show such a file all the same, do one of these:
   Write it as the build reads it, without an escape:
   in Markdown ``[text](<../secret file.txt>)``, not ``../secret%20file.txt``;
   where the markup needs the escape, name the plain path in the body a second time, say in a comment (``{# ../a b.png #}`` in an inline ``ub-template``).
+  In Markdown that a page includes with ``:relative-images:``, an image's path counts as you wrote it.
   Any mention in the body counts, in a comment, a comparison or a sentence too,
   with white space or a quote after it (not a full stop or a comma):
   it allows that same path when it comes from data.
@@ -227,6 +228,14 @@ a picture beside the page or elsewhere in the mount is shown, and one of the hos
 (``/_static/logo.png``) is not, unless ``path_check_allow`` names it.
 This needs a sphinx-mounts that has ``sphinx_mounts.api.document_roots``;
 with an older one, a mounted page's templates may name files in the page's own folder and below it.
+
+A picture that matplotlib's ``plot`` directive draws in the output is shown,
+though its folder is outside the source directory,
+when the file its code is in (the script it names, else the page) is inside the folder of ``conf.py`` (usually the source directory).
+Otherwise (code written on a mounted page, or in a Markdown file from outside that a page includes)
+give ``plot`` a script file inside that folder, or write the ``plot`` on the page itself.
+Another extension that draws outside the source directory is refused
+(``typer`` of sphinxcontrib-typer with ``:convert-png:``): use its directive on the page itself.
 
 URLs, an image's ``data:`` and an image's ``:target:`` are not files that are copied, and are not checked,
 nor is a substitution that the page itself defines.

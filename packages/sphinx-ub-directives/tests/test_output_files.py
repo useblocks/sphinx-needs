@@ -672,6 +672,34 @@ def test_a_substitution_of_the_project_is_the_projects(
     assert findings(app) == []
 
 
+def test_an_image_of_markdown_included_with_relative_images(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """MyST rewrites the path of an image of the included file for the page, and that is what
+    the node holds: the author's own is allowed, however it is spelled. One from data is
+    judged, and so is a download of a path the text only mentions."""
+    use = (
+        "```{ub-template} d\n![a](assets/logo.png) ![b](./assets/../assets/more.png)"
+        " ![c]({{ pic }})\n{# secret-four.txt #}\n"
+        "{% raw %}{download}{% endraw %}`{{ doc }}`\n```\n"
+    )
+    _write(
+        tmp_path,
+        {"README.md": use, "assets/logo.png": "logo\n", "assets/more.png": "more\n"},
+    )
+    page = "# Case\n\n```{include} ../README.md\n:relative-images:\n```\n"
+    config = (
+        CONFIG + "[parse.template_contexts.d]\n"
+        "pic = 'secret-two.png'\ndoc = '../secret-four.txt'\n"
+    )
+    app = _build(make_app, tmp_path, {"index.md": page, "ubproject.toml": config})
+    assert published(app) == {"logo.png", "more.png"}, build_warnings(app)
+    assert [re.findall("secret-[a-z]+", w) for w in findings(app)] == [
+        ["secret-two"],
+        ["secret-four"],
+    ]
+
+
 def test_a_finding_names_the_target_as_written(
     make_app: MakeApp, tmp_path: Path
 ) -> None:
@@ -931,3 +959,21 @@ def test_a_video_the_page_wrote_is_the_pages(make_app: MakeApp, tmp_path: Path) 
     app = _video(make_app, tmp_path, use)
     assert findings(app) == []
     assert set(app.env.images) == {"../secret-one.png", "../secret-two.png"}
+
+
+def test_a_substitution_in_markdown_included_with_relative_images(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """MyST rewrites the path in a substitution too, by the folder of the included file."""
+    use = '```{ub-template}\n{{ "{{ logo }}" }}\n```\n'
+    _write(tmp_path, {"README.md": use, "assets/logo.png": "logo\n"})
+    page = "# Case\n\n```{include} ../README.md\n:relative-images:\n```\n"
+    app = _build(
+        make_app,
+        tmp_path,
+        {"index.md": page},
+        conf="myst_enable_extensions = ['substitution']\n"
+        "myst_substitutions = {'logo': '![x](assets/logo.png)'}\n",
+    )
+    assert published(app) == {"logo.png"}, build_warnings(app)
+    assert build_warnings(app) == []

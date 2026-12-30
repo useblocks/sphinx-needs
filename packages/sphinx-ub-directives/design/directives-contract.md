@@ -897,6 +897,27 @@ that pin this rule, nor any option twice.) Enforced by: corpus
     `sphinx_mounts.api.document_roots`; a sphinx-mounts without it leaves a page outside the
     source directory with the folder the page is in as its root.
 
+    *One folder more, in the Sphinx half:* while the project loads
+    `matplotlib.sphinxext.plot_directive`, the folder its `plot` directive draws into,
+    `plot_directive` beside the doctrees, is a root of every page, a mounted one too. The
+    output did not name that picture: `plot` drew it, and wrote its path. A file in the folder
+    that the output names itself is allowed as well, since the folder holds only what the
+    project's own `plot` directives wrote (the pictures and their scripts); a `..` out of it
+    is not, and a link in it is judged as in any root (`link/../x` is outside).
+    - *Not covered,* and refused: `plot` whose code is in a file outside the folder of
+      `conf.py`: a script there, a mounted page, a Markdown file from outside that a page
+      includes; or a build with `-c`. There matplotlib folds
+      `plot_directive` away and draws into another folder; and, on Windows, a build folder on
+      another drive, where it writes an absolute path. The ways out: a script file inside the
+      folder of `conf.py`, or the `plot` on the page itself.
+    - *Any other extension that draws into a folder outside the source directory and names
+      the file by its path is held to the rule*: sphinxcontrib-typer's `typer` with
+      `:convert-png:`, say, which draws into the output folder. The way out: use the directive
+      on the page itself, or have it draw into the source directory.
+    - *Why there is no general exception:* the nodes do not say whether a directive drew the
+      file or the output named it, and a search for the path in the rendered text can be got
+      around, since the markup rewrites paths.
+
     **What the page's author wrote is the author's choice.** A target that stands WHOLE in
     the text the author wrote in the directive for the template to print or to be -- the
     body of a declared template directive, the text of an inline `ub-template` -- is not
@@ -905,7 +926,11 @@ that pin this rule, nor any option twice.) Enforced by: corpus
     path (`%20` in a Markdown link, a backslash escape in reStructuredText) the two differ,
     and the path is judged. Two ways to write one that stands: without the escape (in
     Markdown `[x](<../secret file.txt>)`), or beside the reference, in a comment,
-    say -- any place in the text counts where it stands whole. Whole: before it is the text's start,
+    say -- any place in the text counts where it stands whole. One rewriting is followed: the
+    path of a Markdown image in a file that a page includes with `:relative-images:`, which
+    myst-parser writes anew for the page, is compared after the same rewriting of the author's
+    (`assets/a.png` and `./assets/a.png` in `../README.md` are both `../assets/a.png`).
+    Whole: before it is the text's start,
     white space or one of `` ` " ' ( < [ { : ``, and after it the text's end, white space or
     one of `` ` " ' ) > ] } # `` (white space is Unicode's `White_Space`, which U+001C to
     U+001F are not); so `../a.png.bak` in the text allows no `../a.png`. An
@@ -921,7 +946,8 @@ that pin this rule, nor any option twice.) Enforced by: corpus
     sentence of the rule, and `tests/fixtures/authored_targets.toml`, the table behind
     *whole*, which ubCode vendors too; corpus `output-names-file-*` and
     `output-may-name-*`; the second sentence, with real links,
-    `tests/test_output_targets.py`; the published files, `tests/test_output_files.py`.
+    `tests/test_output_targets.py`; the published files, `tests/test_output_files.py`, and those of
+    `plot`, `tests/test_output_plots.py`.
 
     *The Sphinx half (informative):* the NODES of the output are judged, which covers every
     markup and directive that makes one, as soon as they are parsed: after every nested

@@ -15,10 +15,12 @@ Unreleased
   still allowed. Otherwise move the file under the source directory, or link it there and
   name it through the link. On a page of sphinx-mounts the mount's folders, and what its
   ``path_check_allow`` names, take the place of the source directory; with a sphinx-mounts
-  that has no ``sphinx_mounts.api.document_roots``, the page's own folder does. Clean the
-  build once: a page that is not read again keeps what it published.
+  that has no ``sphinx_mounts.api.document_roots``, the page's own folder does. A picture
+  that matplotlib's ``plot`` directive draws in the output from a script, or on a page, inside
+  the folder of ``conf.py`` is still shown. Clean the build once: a page that is not read again keeps what it published.
   See :ref:`templates_files`
-  (`#2760 <https://github.com/useblocks/sphinx-needs/pull/2760>`__)
+  (`#2760 <https://github.com/useblocks/sphinx-needs/pull/2760>`__,
+  `#2763 <https://github.com/useblocks/sphinx-needs/pull/2763>`__)
 
 - 🐛 A directive of a Sphinx domain in the output of a template (``need:req``,
   ``py:function``, ``glossary``) runs once. It also ran while the output was only searched for a section
