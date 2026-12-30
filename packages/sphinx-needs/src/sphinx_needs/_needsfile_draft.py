@@ -19,7 +19,8 @@ record is ``{id, type, fields, links, content, parts?, source}``:
   declares alone is left out too;
 - ``links``: each link type the need's type declares, a list of a bare id, or of
   ``{id, part?, condition?}`` where a part or a condition is given; no back links;
-- ``content``: ``{text, doctype}``;
+- ``content``: ``{text, doctype, rendered?}``, ``rendered`` (``true``) where the text was
+  made by rendering (:func:`content_rendered`), else left out;
 - ``parts``: where the need has parts, a list of ``{id, text}``, in the order the need
   holds them (the parts its content marks in the order written, then the parts it
   states -- its record's, or those it was given -- in the order given): the record's,
@@ -382,6 +383,25 @@ def source_hops(need: NeedItem, /) -> tuple[NeedSourceHop, ...]:
     return (*source.upstream, *source.hops)
 
 
+def content_rendered(need: NeedItem, /) -> bool:
+    """Whether a draft record of ``need`` says that its text was made by rendering
+    (``content.rendered``): the text is then not the body written at the need's source.
+
+    That is where this project made the text by the need's own ``template`` or
+    ``jinja_content`` -- the options in force, which ``needimport`` clears of a record's,
+    so that they are this project's; nothing changes them, or the text, once the text is
+    made -- or where the need was read from a record that said so
+    (:attr:`~sphinx_needs.need_item.NeedItemSource.upstream_rendered`). Decided by what
+    made the text, never by comparing texts: a render can give the very body. A template
+    that is missing or fails made its text too, an empty one. A ``pre_template`` or
+    ``post_template`` makes no content, and the text of a need that a template's output,
+    or a template directive, writes is that need's own."""
+    content, source = need.content, need.source
+    return bool(content.template or content.jinja_content) or (
+        isinstance(source, NeedItemSource) and source.upstream_rendered
+    )
+
+
 class NeedsFileDraft:
     """The records and the envelope of a draft document, for one build's configuration.
 
@@ -459,6 +479,9 @@ class NeedsFileDraft:
             content: dict[str, Any] = {"text": need["content"]}
             if "doctype" not in exclude:
                 content["doctype"] = need["doctype"]
+            if content_rendered(need):
+                # never ``False``: a file without the key says nothing
+                content["rendered"] = True
             record["content"] = content
         # the record's, not the content's: in the order the need holds them, unsorted
         if "parts" not in exclude and (parts := list(need.parts)):

@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 
 LOGGER = getLogger(__name__)
 
-ENV_DATA_VERSION: Final = 48
+ENV_DATA_VERSION: Final = 49
 """Version of the data stored in the environment.
 
 Bumped whenever the shape of that data changes, so that Sphinx re-reads instead of
@@ -385,6 +385,15 @@ applied, and a need inside ``{eval-rst}`` on a MyST page is stored with the doct
 ``.rst``. Every such need is created when its document is read, so without the bump an
 upgraded build would keep the old needs of the documents that did not change. The first
 build after upgrading reads every document again.
+
+Version 49 changes the shape: :class:`~sphinx_needs.need_item.NeedItemSource` gains a
+field ``upstream_rendered``, after ``upstream_origins``: whether the record a need was read
+from, in a file of the draft ``"2a2"``, says that its content was made by rendering. A
+slotted dataclass pickles its fields by position, so an unbumped rebuild over an existing
+``_build`` would unpickle every ``NeedItemSource`` with the old ``dict_repr`` in the new slot
+and ``dict_repr`` itself unset, as for version 44, and the needs imported by the pages it
+does not read again would not hold what their records say. The first build after upgrading
+reads every document again.
 """
 
 

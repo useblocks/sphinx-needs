@@ -134,6 +134,8 @@ def load_external_needs(
         # project's, else the file's as a needimport names it
         origin = writing_project(selected.data) or _source_label(app, source)
         upstream = {r.key: r.source for r in records}
+        # and whether the record says that its content was made by rendering
+        rendered = {r.key for r in records if r.content_rendered}
         held = None
         if selected.format_version == UNRELEASED_DRAFT:
             # the unreleased draft only: the entries of its origins table each hop holds
@@ -219,6 +221,7 @@ def load_external_needs(
                         ),
                         upstream=upstream_hops(upstream[key], origin=origin),
                         upstream_origins=upstream_origins(upstream[key]),
+                        upstream_rendered=key in rendered,
                     ),
                     allow_type_coercion=source.get("allow_type_coercion", True),
                 )
