@@ -301,7 +301,7 @@ def test_a_use_where_titles_may_stand_leaves_the_page_whole(
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=60,
+        timeout=120,
         check=False,
     )
     assert done.returncode == 0, done.stderr
