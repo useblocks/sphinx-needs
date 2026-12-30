@@ -209,7 +209,9 @@ of the ``ub-needs-exchange`` library. In short:
 - ``source`` is the list of places the need's text came through, innermost first: the lines of its directive in the
   file it is written in, each file it was included through, the needs.json it was imported from, the docstring or
   the service it came from, and the page it is placed on, with the sections it is in. Where a hop has no ``origin``,
-  it is the writing project's;
+  it is the writing project's. The URL a file was fetched from is written without its user, password, query and
+  fragment, also on a hop that was read from another project's file; the URL of an ``external`` hop, the link to the
+  need's page, is written whole;
 - nothing computed is written: no back links, no ``is_*``, ``type_*``, ``constraints_*`` or ``section_name``, and none
   of the location keys of format 1 (``docname``, ``lineno``, ``sections``, ...), which a reader projects from the
   source.
@@ -258,8 +260,9 @@ ones this build adds (the needs.json it was read from, the page of the ``needimp
 all, in that order, so a need's source grows with each project it passes through. A hop the file gives no ``origin``
 is given the name of the project that wrote the file (its ``project.name``; where the file names none, the file as
 the reader names it: its path relative to the source directory -- a ``needimport``'s file and an external source's
-``json_path`` alike, whatever the configuration spells -- or its URL as written); an ``origin`` the file states is
-kept. What an imported or external need
+``json_path`` alike, whatever the configuration spells -- or its URL, which a re-export writes without its user,
+password, query and fragment, so two unnamed files whose URLs differ in these alone are one ``origin`` there); an
+``origin`` the file states is kept. What an imported or external need
 answers about where it is from -- ``docname``, ``lineno``, ``sections``, ``section_name``, ``signature``,
 ``is_import``, ``is_external``, ``external_url`` and ``c.source`` in a filter -- is what the same need read from a
 format-1 file answers: the hops of the other project are kept, not read. An external need's ``external_url`` is

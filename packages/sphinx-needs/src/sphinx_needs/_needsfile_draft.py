@@ -27,7 +27,8 @@ record is ``{id, type, fields, links, content, parts?, source}``:
 - ``source``: the need's hops, innermost first -- those it was read with from another
   project's draft file (its ``upstream``, their origins filled), then this build's -- each
   as :class:`~sphinx_needs._need_source.NeedSourceHop` holds it, with ``None`` left out
-  (an absent ``origin`` is the writing project).
+  (an absent ``origin`` is the writing project), but for the address of a file: written
+  without its user, password, query and fragment (:func:`hop_to_json`).
 
 The keys are written in that order and the records in the order of their ids (as v1's
 ``sort_keys`` orders them), compact as v1 is. The draft contract is the
@@ -63,6 +64,7 @@ from sphinx.application import Sphinx
 from sphinx.config import Config
 from sphinx.environment import BuildEnvironment
 
+from sphinx_needs._address import reduced_address
 from sphinx_needs._need_source import NeedSourceHop
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsCoreFields, SphinxNeedsData
@@ -311,17 +313,27 @@ def _project_name_placeholder() -> str | None:
 
 def hop_to_json(hop: NeedSourceHop, /) -> dict[str, Any]:
     """A hop as a draft record writes it: its fields in their order, ``None`` left out,
-    a semantic entry's ``extras`` an object (left out where it has none)."""
+    a semantic entry's ``extras`` an object (left out where it has none).
+
+    A file is published, so no address in it holds a user, a password, a query or a
+    fragment, whoever made the hop -- this build, the project a file was read from, an
+    extension: the ``origin`` (an unnamed file's label is its address) and the
+    ``physical.url`` are written reduced (:func:`~sphinx_needs._address.reduced_address`).
+    But for an ``external`` hop's ``url``: the link to the need's page, its fragment the
+    anchor, which a reader gives the need as its ``external_url``."""
     out: dict[str, Any] = {"kind": hop.kind}
     if hop.origin is not None:
-        out["origin"] = hop.origin
+        out["origin"] = reduced_address(hop.origin)
     if (physical := hop.physical) is not None:
+        url = physical.url
+        if url is not None and hop.kind != "external":
+            url = reduced_address(url)
         out["physical"] = {
             key: value
             for key, value in (
                 ("root", physical.root),
                 ("path", physical.path),
-                ("url", physical.url),
+                ("url", url),
                 ("start_line", physical.start_line),
                 ("end_line", physical.end_line),
             )
@@ -411,7 +423,7 @@ class NeedsFileDraft:
 
         :param upstream_keys: ``"2a3"``: the ``origin`` each of the need's upstream hops is
             written with (rules 21 to 24 of ``v2a3-draft.md``), innermost first; empty for
-            ``"2a2"``, which writes each as the need holds it.
+            ``"2a2"``, which writes each as :func:`hop_to_json` does.
         :param own_roots: ``"2a3"``: the root and the path each of the need's hops of
             this build is written with (rules 28 to 31), innermost first; empty where
             each is written as the need holds it.

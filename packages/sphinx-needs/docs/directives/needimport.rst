@@ -70,6 +70,45 @@ The directive argument can be one of the following formats:
 
      .. needimport:: c:\absolute\path\to\needs.json
 
+.. _needimport_address:
+
+.. rubric:: What is published of a URL
+
+A URL can hold a user and a password (``https://user:password@host/needs.json``), or a signed link's token in its
+query (``?sig=...``). The file is fetched from the URL as given, by ``needimport`` and by the ``json_url`` of
+:ref:`needs_external_needs` alike. Of a URL that is not a ``file://`` one:
+
+- a ``needs.json`` of the draft format (:ref:`needs_builder_format_draft`), and the page where a ``needimport`` that
+  could not read its file says so, hold it without the user, the password, the query and the fragment. Where an ``@``
+  stands after the host, the page names the URL ``url`` alone, since what stands before that ``@`` may be a password.
+  A ``needs.json`` of format 1 does not hold it. But where the directive is written in the content of a need, every
+  ``needs.json`` holds it there as it is written, since it holds the content;
+- the build log and the warnings show the user and the password as ``****:****`` and **keep the query**, which tells
+  ``?ref=dev`` from ``?ref=main``: a token in the query can be read there. They can hide more than the login: a URL with
+  a ``:`` after its ``://`` (a port, a time in its query, an IPv6 host) and an ``@`` later is hidden up to its last
+  ``@``, and so are the host and the path of a URL that has a login and an ``@`` after its host;
+- a URL without its scheme (``user:password@host/needs.json``) or with one slash (``http:/...``) is read as a path by
+  ``needimport``, and one whose ``@`` is written ``%40``, or left out, as one without a login: such a URL can be shown
+  whole, by a ``needimport`` in a message and on the page, by an external source in its messages;
+- a token that is part of the **path** is published and shown as given. In the log and the warnings, so is a token
+  alone in front of the host that holds an unencoded ``/``, ``?``, ``#`` or ``\`` (``https://a/b@host/needs.json``), or
+  that follows three slashes: it cannot be told from a path that holds an ``@``. Percent-encode it.
+
+The reason of a failed download is the HTTP status or the kind of the error, and names no part of the URL. A file that
+was downloaded and is refused for what it holds is reported in words that may quote the file. A ``file://`` URL is
+written, and shown on a page, whole.
+
+A URL written in a page is also in the page's source, which an HTML build copies into its output unless Sphinx's
+``html_copy_source`` is off. Write such a URL in ``conf.py`` and name it in the page by its key
+(:ref:`needs_import_keys`). Three places hold or show a URL whole, and are Sphinx's own. The pickled environment holds the
+configuration, and so every URL in it: the ``json`` and ``pickle`` builders copy it into their output, and
+``sphinx-build`` without ``-d`` keeps it in ``.doctrees`` inside the output directory, so do not publish that file. Sphinx
+prints a directive it cannot run, a ``needimport`` with an unknown option say, with its URL. And ``sphinx-build -vv``
+prints the configuration.
+
+In a user or a password, percent-encode the characters ``/``, ``?``, ``#``, ``\``, ``[``, ``]``
+and ``@`` (``p%40ss`` for ``p@ss``): with one of them written plainly the file may not be found.
+
 The key of each need in the file is its id: a need whose ``id`` differs from its key is
 imported under its key, with a ``needs.needimport`` warning. :ref:`needs_id_regex` is not
 applied to imported needs. A file that cannot be read -- missing, not downloaded, not
@@ -312,14 +351,15 @@ directive's line (:issue:`2144`).
 ``:parse_by_doctype: false`` turns it off; without the option,
 :ref:`needs_import_parse_by_doctype` decides.
 
-A need rendered through a template -- its record's ``template``, the ``:template:``
-option, or a template the project gives through :ref:`needs_fields` (a ``default``, or any
+A need rendered through a template of THIS project -- the ``:template:`` option, or a
+template the project gives through :ref:`needs_fields` (a ``default``, or any
 ``predicates``) -- is parsed in the page's markup, template and content together: the
 template is a file of the importing project, written in its pages' markup. A predicate is
 decided only when the need is created, so a project with any ``template`` predicate parses
 every imported need in the page's markup, also one that no predicate matches.
-``pre_template`` and ``post_template`` are always parsed in the page's markup. Content with
-``jinja_content`` is rendered by Jinja first, and then parsed in its ``doctype``.
+``pre_template`` and ``post_template`` are always parsed in the page's markup. A record's
+own ``template`` or ``jinja_content`` is never applied (see :ref:`needimport_templates`),
+so such a record is parsed in its ``doctype`` like any other.
 
 If this project cannot parse a ``doctype`` -- ``.md`` without myst-parser, or a suffix
 that is not in ``source_suffix`` -- the content of those needs is parsed in the page's
@@ -468,6 +508,35 @@ So you can decide what kind of layout or style to use during import.
 * template
 * pre_template
 * post_template
+
+.. _needimport_templates:
+
+A record's templates
+~~~~~~~~~~~~~~~~~~~~
+
+.. versionchanged:: 9.5.0
+
+A record's ``content`` is what its need's templates rendered in the project that wrote the
+``needs.json``, and its ``template``, ``pre_template``, ``post_template`` and
+``jinja_content`` name templates of THAT project: they are provenance, never instructions to
+the importer (:ref:`need_templates_portability`).
+
+- A record's ``template`` and ``jinja_content`` are never applied again: its content is
+  imported as written (it used to be wrapped twice where this project had a template of the
+  same name, or rendered as Jinja a second time), and the imported need names no template. A
+  record is never lost because this project has no such template.
+- A record's ``pre_template`` or ``post_template`` is still applied where this project has a
+  template of that name. This stops in 10.0, and gives one ``needs.deprecated`` warning per
+  directive and template, unless this project's own default gives every such need the same
+  template, which 10.0 then still applies. To keep the output, name the template on the
+  directive (``:pre_template:``, ``:post_template:``) or give it as a default of the field
+  through :ref:`needs_fields`. A name on the directive decorates every need it imports, and a
+  ``default`` every need, one whose record names no template too; ``predicates`` say which.
+  A name this project has no template for is not applied, and not reported.
+- ``pre_content`` and ``post_content`` are never imported.
+
+The options above, and this project's own defaults, decorate the imported needs as any of
+its needs.
 
 .. _needimport-keys:
 

@@ -189,6 +189,25 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
       URL `https://h.example.org/s/<token>/needs.json`, is written whole; only userinfo, query and fragment are cut.
 
     The writer's own key is its `project.name`, as it is.
+
+    **10a. O-S4** Every `physical.url` a writer WRITES on a hop whose kind is not `external` — a hop of its own build
+    or one it copies — is `w(u)` of the url `u` it holds, as rule 10 says it for a scheme other than `file`; a
+    `file:` url, and a text with no `://`, is written as held (it may hold a path of the building machine: rule 9 is
+    about the table). The `url` of an `external` hop is the link to the need's page, its fragment the anchor, and is
+    written as held. Rule 24 writes no `origin` on a hop of the writer's own build; where an extension states one
+    there, it is written in the same form. So no user, password, query or fragment of an address a file was fetched
+    from stands in the file, whoever made the hop. As in rule 10, a token in the PATH does; and of an address that no
+    file is fetched from as it is meant, a piece of the login can: a password that is empty or all digits up to an
+    unencoded `/`, `?` or `#` reads as a port (`http://user:12/cret@h/x` is written whole), and so does no `:` at all
+    before a `/` (`http://CORP/user:pw@h/x`); and a login in front of the scheme is kept (`user:pw@http://h/x?q=1` is
+    written `user:pw@http://h/x`). A project whose NAME holds `://` is read as an address too: `"2a2"` writes such a
+    name reduced where it is an `origin`; in `"2a3"` a hop of the writer's own build that states it is written reduced
+    while the table's key is the name, so a project that re-exports the file gives that hop a key of no entry.
+
+    Enforced by:
+    `packages/sphinx-needs/tests/test_source_address.py::test_a_draft_file_holds_the_reduced_address`,
+    `test_a_file_url_is_written_as_given`, and `test_the_reduction_is_the_next_draft_s_rule` (Sphinx-Needs' own copy
+    of the rule, held equal to `written_origin`).
 11. Any other key of an entry, at any depth, is kept by a reader and copied by a writer as it is.
 
 ### Reading (this package)
@@ -683,7 +702,8 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     `two-trees-of-two-names-are-written-in-code-point-order`, and
     `packages/ub-needs-exchange/tests/test_draft_2a3_conformance.py::test_the_order_of_a_finished_entry_is_compared`.
 25. **Amends `v2a2-draft.md` §4.** A writer that re-exports a need copies the hops it read as it holds them, except
-    `origin`, which it writes by rules 21 to 24 — a stated origin may be rewritten and re-keyed in the file it writes.
+    `origin`, which it writes by rules 21 to 24 — a stated origin may be rewritten and re-keyed in the file it writes —
+    and `physical.url`, which it writes by rule 10a.
     A reader still never changes a stated origin of a hop it holds.
 
 ### The link fields, and what is not in this draft (slices 1 to 3)
@@ -860,6 +880,11 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
 ## Considered and not done
 
 What was measured or argued and ruled out, so that nobody repeats it or overturns it unknowingly.
+
+- **The reduction of an address (rules 10 and 10a) as one function of this package that Sphinx-Needs calls.**
+  Sphinx-Needs would then need a release of this package that no release is yet, and its fix for a published password
+  could not ship alone. So Sphinx-Needs has a copy, and a test there holds the two equal. What would reopen it: the
+  release that makes these rules public.
 
 - **Composing remote links from the table, so that a writer need not store them on each need.** It is sound only
   when a reader fills the record while it reads it: filled there, the stored and the composed files gave the same
