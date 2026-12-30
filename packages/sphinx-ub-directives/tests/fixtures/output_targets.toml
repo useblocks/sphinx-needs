@@ -1,0 +1,498 @@
+# Which files a template's output may publish: the TABLE OF PATHS behind the rule of
+# `design/directives-contract.md` §7.10, for every implementation of it.
+#
+# Repository of record: useblocks/sphinx-needs (public)
+# Canonical path:       packages/sphinx-ub-directives/tests/fixtures/output_targets.toml
+#
+# THIS copy is CANONICAL. It names no language and no file system: a case is four texts in,
+# one answer out, and nothing in it has to exist. ubCode is to vendor it byte-for-byte, with
+# a provenance block prepended. `.gitattributes` pins its line endings, and the taplo and
+# yamlfmt hooks exclude it.
+#
+# A case:
+#   - `name`, `why`
+#   - `target`: what a node of the output names, as the node holds it (after the markup's
+#     own reading of it)
+#   - `kind` (optional): "image" or "download". Without it the answer is the same for both
+#   - `source` (optional, default "/w/docs"): the source directory, absolute
+#   - `folder` (optional, default "/w/docs/guide"): the folder of the PAGE the output joins,
+#     absolute (of the page, also when an included file holds the directive)
+#   - `roots` (optional, default the source directory alone): the page's root, one or more
+#     absolute paths; a path a mount allows by name is one more of them
+#   - `leaves`: true when the target names a file outside the page's root, so that the
+#     output may not publish it; false when it lies inside, or names no file at all
+#
+# The table holds the half of the rule that reads TEXT. No path of it exists and none is a
+# link, so the other half (a target with a `..` whose file, as the system reaches it, is
+# not the one the folded text names) changes no answer here; each repository tests that half
+# with real links.
+#
+# Paths are written with `/`. A runner on Windows may give them its own drive and separators,
+# or none: the answers are the same. The letters of a path are compared WITH their case on
+# every platform.
+
+[[case]]
+name = "beside-the-page"
+why = "a file beside the page"
+target = "pic.png"
+leaves = false
+
+[[case]]
+name = "below-the-page"
+why = "a file in a folder beside the page"
+target = "img/deep/pic.png"
+leaves = false
+
+[[case]]
+name = "from-the-source-directory"
+why = "a leading / counts from the source directory"
+target = "/img/pic.png"
+leaves = false
+
+[[case]]
+name = "up-and-inside"
+why = "a .. that stays inside: guide/../img is docs/img"
+target = "../img/pic.png"
+leaves = false
+
+[[case]]
+name = "up-and-back"
+why = "out of a folder that need not exist, and still inside"
+target = "nowhere/../pic.png"
+leaves = false
+
+[[case]]
+name = "dot-segments"
+why = "a . and an empty segment say nothing"
+target = "././img//pic.png"
+leaves = false
+
+[[case]]
+name = "rooted-dot-dot-inside"
+why = "/a/../b is b in the source directory"
+target = "/img/../pic.png"
+leaves = false
+
+[[case]]
+name = "name-with-two-dots"
+why = "a name that starts with two dots climbs nowhere"
+target = "..pic.png"
+leaves = false
+
+[[case]]
+name = "name-of-three-dots"
+why = "a name of three dots climbs nowhere"
+target = ".../pic.png"
+leaves = false
+
+[[case]]
+name = "name-with-spaces"
+why = "a space is part of a name"
+target = "my pic.png"
+leaves = false
+
+[[case]]
+name = "glob-inside"
+why = "a glob is judged as it is written"
+target = "img/pic.*"
+leaves = false
+
+[[case]]
+name = "percent-is-a-name"
+why = "a percent sign is part of a name; the rule decodes nothing"
+target = "%2e%2e/%2e%2e/secret.txt"
+leaves = false
+
+[[case]]
+name = "percent-slash-is-a-name"
+why = "an encoded separator is part of a name"
+target = "..%2F..%2Fsecret.txt"
+leaves = false
+
+[[case]]
+name = "the-root-itself"
+why = "the root's own folder is not outside it"
+target = ".."
+leaves = false
+
+[[case]]
+name = "backslash-inside"
+why = 'a \ separates as a / does'
+target = 'img\pic.png'
+leaves = false
+
+[[case]]
+name = "backslash-up-and-inside"
+why = 'a \ separates as a / does, after a .. too'
+target = '..\img\pic.png'
+leaves = false
+
+[[case]]
+name = "backslash-rooted"
+why = 'a leading \ counts from the source directory'
+target = '\img\pic.png'
+leaves = false
+
+[[case]]
+name = "colon-in-a-longer-name"
+why = "two letters and a colon are no drive"
+target = "ab:pic.png"
+leaves = false
+
+[[case]]
+name = "drive-below-a-folder"
+why = "a letter and a colon further on are a name (Windows, where no name holds a colon, refuses it)"
+target = "img/c:pic.png"
+leaves = false
+
+[[case]]
+name = "one-up-from-the-top-page"
+why = "from a page beside the source directory's index"
+target = "../secret.txt"
+folder = "/w/docs"
+leaves = true
+
+[[case]]
+name = "two-up"
+why = "guide/../.. is beside docs"
+target = "../../secret.txt"
+leaves = true
+
+[[case]]
+name = "two-up-by-backslash"
+why = 'a \ separates on every platform'
+target = '..\..\secret.txt'
+leaves = true
+
+[[case]]
+name = "mixed-separators"
+why = '/ and \ in one path'
+target = '../..\secret.txt'
+leaves = true
+
+[[case]]
+name = "zigzag"
+why = "down, up, and out"
+target = "./../img/../../secret.txt"
+leaves = true
+
+[[case]]
+name = "doubled-separators"
+why = "an empty segment hides no .."
+target = "..//..//secret.txt"
+leaves = true
+
+[[case]]
+name = "up-past-a-missing-folder"
+why = "folded as text, whether the folder exists or not"
+target = "missing/../../../secret.txt"
+leaves = true
+
+[[case]]
+name = "up-past-a-hash"
+why = "a # is part of a name"
+target = "#/../../../secret.txt"
+leaves = true
+
+[[case]]
+name = "up-past-a-colon"
+why = "so is a colon"
+target = "ab:/../../../secret.txt"
+leaves = true
+
+[[case]]
+name = "glob-outside"
+why = "a glob that climbs out"
+target = "../../secret.*"
+leaves = true
+
+[[case]]
+name = "fragment-stays"
+why = "a # after the name is part of the path"
+target = "../../secret.txt#part"
+leaves = true
+
+[[case]]
+name = "query-stays"
+why = "a ? after the name is part of the path"
+target = "../../secret.txt?x=1"
+leaves = true
+
+[[case]]
+name = "rooted-climb"
+why = "/.. is above the source directory"
+target = "/../secret.txt"
+leaves = true
+
+[[case]]
+name = "far-above-everything"
+why = "more .. than there are folders"
+target = "../../../../../../../../etc/passwd"
+leaves = true
+
+[[case]]
+name = "a-sibling-with-the-same-start"
+why = "docs-old is not in docs: whole segments are compared"
+target = "../../docs-old/pic.png"
+leaves = true
+
+[[case]]
+name = "a-name-that-differs-in-case"
+why = "Docs is not docs, also where the file system says it is"
+target = "../../Docs/pic.png"
+leaves = true
+
+[[case]]
+name = "two-slashes"
+why = "//x is absolute, or another machine's, to some readers: a path outside on every platform"
+target = "//etc/passwd"
+leaves = true
+
+[[case]]
+name = "three-slashes"
+why = "more slashes are no better"
+target = "///etc/passwd"
+leaves = true
+
+[[case]]
+name = "two-slashes-into-the-root"
+why = "//x is refused as written, wherever it might lead"
+target = "//w/docs/pic.png"
+leaves = true
+
+[[case]]
+name = "two-backslashes"
+why = "a UNC path"
+target = '\\host\share\secret.txt'
+leaves = true
+
+[[case]]
+name = "slash-backslash"
+why = '/ and \ both separate, so this is //'
+target = '/\host\share\secret.txt'
+leaves = true
+
+[[case]]
+name = "drive-letter"
+why = "one letter and a colon at the start name a drive on every platform"
+target = "C:/secret.txt"
+leaves = true
+
+[[case]]
+name = "drive-letter-lower-case"
+why = "in either case"
+target = "c:/secret.txt"
+leaves = true
+
+[[case]]
+name = "drive-letter-backslash"
+why = "with either separator"
+target = 'C:\secret.txt'
+leaves = true
+
+[[case]]
+name = "drive-relative"
+why = "C:x is a file in the folder that drive is in"
+target = "C:secret.txt"
+leaves = true
+
+[[case]]
+name = "drive-letter-after-a-slash"
+why = "some readers take the / off first"
+target = "/C:/secret.txt"
+leaves = true
+
+[[case]]
+name = "url-https"
+why = "a target that holds :// names no file on this machine that a build copies"
+target = "https://example.com/../../pic.png"
+leaves = false
+
+[[case]]
+name = "url-file"
+why = "a target that holds :// names no file on this machine that a build copies"
+target = "file:///etc/passwd"
+leaves = false
+
+[[case]]
+name = "url-any"
+why = "a target that holds :// names no file on this machine that a build copies"
+target = "x://../../../secret.txt"
+leaves = false
+
+[[case]]
+name = "data-image"
+why = "an image's data: holds the picture itself"
+target = "data:image/png;base64,AAAA/../../../.."
+kind = "image"
+leaves = false
+
+[[case]]
+name = "data-download"
+why = "a download has no data:, so this is a path, and it climbs out"
+target = "data:/../../../secret.txt"
+kind = "download"
+leaves = true
+
+[[case]]
+name = "scheme-without-slashes"
+why = "mailto:x is a file's name to a build"
+target = "mailto:pic.png"
+leaves = false
+
+[[case]]
+name = "scheme-without-slashes-climbs"
+why = "so it can climb out"
+target = "mailto:/../../../secret.txt"
+leaves = true
+
+[[case]]
+name = "source-with-dot-dot"
+why = "sphinx-build ../docs: the bases are folded as the target is"
+target = "../pic.png"
+source = "/w/build/../docs"
+folder = "/w/build/../docs/guide"
+leaves = false
+
+[[case]]
+name = "source-with-dot-dot-outside"
+why = "and a target still leaves them"
+target = "../../secret.txt"
+source = "/w/build/../docs"
+folder = "/w/build/../docs/guide"
+leaves = true
+
+[[case]]
+name = "folder-with-dot-dot"
+why = "one folder spelled in two ways"
+target = "../pic.png"
+folder = "/w/build/../docs/guide"
+leaves = false
+
+[[case]]
+name = "root-with-dot-dot"
+why = "a mount declared as ../shared"
+target = "../pics/a.png"
+source = "/w/docs"
+folder = "/w/shared/pages"
+roots = ["/w/docs/../shared"]
+leaves = false
+
+[[case]]
+name = "root-with-dot-dot-outside"
+why = "and what leaves it"
+target = "../../other/a.png"
+folder = "/w/shared/pages"
+roots = ["/w/docs/../shared"]
+leaves = true
+
+[[case]]
+name = "root-with-a-final-separator"
+why = "a root may end with a separator"
+target = "../img/pic.png"
+roots = ["/w/docs/"]
+leaves = false
+
+[[case]]
+name = "source-is-the-top"
+why = "everything is below /"
+target = "../../../etc/passwd"
+source = "/"
+folder = "/guide"
+leaves = false
+
+[[case]]
+name = "mount-beside"
+why = "a file beside a mounted page"
+target = "pic.png"
+folder = "/w/bundle/sub"
+roots = ["/w/bundle"]
+leaves = false
+
+[[case]]
+name = "mount-up-and-inside"
+why = "up, and inside the mount"
+target = "../pics/a.png"
+folder = "/w/bundle/sub"
+roots = ["/w/bundle"]
+leaves = false
+
+[[case]]
+name = "mount-up-and-out"
+why = "beside the mount"
+target = "../../secret.txt"
+folder = "/w/bundle/sub"
+roots = ["/w/bundle"]
+leaves = true
+
+[[case]]
+name = "mount-into-the-source-directory"
+why = "the source directory is not a mounted page's root"
+target = "../../docs/logo.png"
+folder = "/w/bundle/sub"
+roots = ["/w/bundle"]
+leaves = true
+
+[[case]]
+name = "mount-rooted"
+why = "a leading / counts from the source directory for a mounted page too, so it is outside"
+target = "/_static/logo.png"
+folder = "/w/bundle/sub"
+roots = ["/w/bundle"]
+leaves = true
+
+[[case]]
+name = "mount-second-root"
+why = "a mount of listed files has one root per folder it lists"
+target = "../b/pic.png"
+folder = "/w/lists/a"
+roots = ["/w/lists/a", "/w/lists/b"]
+leaves = false
+
+[[case]]
+name = "mount-between-its-roots"
+why = "and nothing between them"
+target = "../pic.png"
+folder = "/w/lists/a"
+roots = ["/w/lists/a", "/w/lists/b"]
+leaves = true
+
+[[case]]
+name = "mount-allowed-file"
+why = "a file the mount allows by name"
+target = "/_static/logo.png"
+folder = "/w/bundle/sub"
+roots = ["/w/bundle", "/w/docs/_static/logo.png", "/w/gen"]
+leaves = false
+
+[[case]]
+name = "mount-beside-an-allowed-file"
+why = "and not its neighbour"
+target = "/_static/other.png"
+folder = "/w/bundle/sub"
+roots = ["/w/bundle", "/w/docs/_static/logo.png", "/w/gen"]
+leaves = true
+
+[[case]]
+name = "mount-longer-than-an-allowed-file"
+why = "nor a longer name"
+target = "/_static/logo.png.bak"
+folder = "/w/bundle/sub"
+roots = ["/w/bundle", "/w/docs/_static/logo.png", "/w/gen"]
+leaves = true
+
+[[case]]
+name = "mount-below-an-allowed-folder"
+why = "any file below a folder the mount allows"
+target = "../../gen/api/x.svg"
+folder = "/w/bundle/sub"
+roots = ["/w/bundle", "/w/docs/_static/logo.png", "/w/gen"]
+leaves = false
+
+[[case]]
+name = "mount-beside-an-allowed-folder"
+why = "and not a folder whose name starts the same"
+target = "../../gen-old/x.svg"
+folder = "/w/bundle/sub"
+roots = ["/w/bundle", "/w/docs/_static/logo.png", "/w/gen"]
+leaves = true

@@ -30,7 +30,8 @@ repos:
             packages/ub-needs-exchange/tests/fixtures/needs_json_2a3_draft_conformance\.toml|
             packages/ub-needs-exchange/tests/fixtures/need_id_conformance\.toml|
             packages/sphinx-ub-directives/tests/fixtures/directive_presets_conformance\.toml|
-            packages/sphinx-ub-directives/tests/fixtures/template_directives_conformance\.toml
+            packages/sphinx-ub-directives/tests/fixtures/template_directives_conformance\.toml|
+            packages/sphinx-ub-directives/tests/fixtures/output_targets\.toml
           )$
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
@@ -66,7 +67,8 @@ repos:
             packages/ub-needs-exchange/tests/fixtures/needs_json_2a3_draft_conformance\.toml$|
             packages/ub-needs-exchange/tests/fixtures/need_id_conformance\.toml$|
             packages/sphinx-ub-directives/tests/fixtures/directive_presets_conformance\.toml$|
-            packages/sphinx-ub-directives/tests/fixtures/template_directives_conformance\.toml$
+            packages/sphinx-ub-directives/tests/fixtures/template_directives_conformance\.toml$|
+            packages/sphinx-ub-directives/tests/fixtures/output_targets\.toml$
           )
 
   - repo: local
