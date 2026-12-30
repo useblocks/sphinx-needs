@@ -507,6 +507,16 @@ FIELD = ":pic: ../secret-one.png"
             id="its-own-template",
         ),
         pytest.param(
+            _spec(
+                "SPEC_1",
+                _spec("SPEC_2", "B", ":template: img", FIELD),
+                ":template: body",
+            ),
+            "Body.",
+            [("SPEC_2", "img")],
+            id="its-own-template-three-deep",
+        ),
+        pytest.param(
             _spec("SPEC_1", IMAGE, ":pre_template: body", ":post_template: body"),
             "Body.",
             [("REQ_1", "nest")],
