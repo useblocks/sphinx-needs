@@ -86,7 +86,10 @@ query (``?sig=...``). The file is fetched from the URL as given, by ``needimport
 - the build log and the warnings show the user and the password as ``****:****`` and **keep the query**, which tells
   ``?ref=dev`` from ``?ref=main``: a token in the query can be read there. They can hide more than the login: a URL with
   a ``:`` after its ``://`` (a port, a time in its query, an IPv6 host) and an ``@`` later is hidden up to its last
-  ``@``, and so is the path of a URL that has a login and an ``@`` in its path;
+  ``@``, and so are the host and the path of a URL that has a login and an ``@`` after its host;
+- a URL without its scheme (``user:password@host/needs.json``) or with one slash (``http:/...``) is read as a path, and
+  one whose ``@`` is written ``%40``, or left out, is read as one without a login: a ``needimport`` can show such a URL
+  whole, in a message and on the page;
 - a token that is part of the **path** is published and shown as given. In the log and the warnings, so is a token
   alone in front of the host that holds an unencoded ``/``, ``?``, ``#`` or ``\`` (``https://a/b@host/needs.json``), or
   that follows three slashes: it cannot be told from a path that holds an ``@``. Percent-encode it.
