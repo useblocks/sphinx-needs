@@ -383,6 +383,52 @@ def test_the_authors_own_targets(
     assert len(findings(app)) == count, build_warnings(app)
 
 
+def _md(need_id: str, body: str, **options: str) -> str:
+    """A need of a MyST page."""
+    fields = "\n".join(f":{k}: {v}" for k, v in {"id": need_id, **options}.items())
+    return f"````{{req}} T\n{fields}\n\n{body}\n````\n"
+
+
+@pytest.mark.parametrize("by", ["project", "page"])
+@pytest.mark.parametrize("option", ["template", "pre_template", "jinja_content"])
+def test_a_myst_substitution_is_text_its_author_wrote(
+    make_app: MakeApp, tmp_path: Path, by: str, option: str
+) -> None:
+    """The page's or the project's, as a reStructuredText substitution of the page is; a
+    path that stands in none of them is a field's all the same."""
+    logo = "![x](../secret-one.png)"
+    front = f"---\nmyst:\n  substitutions:\n    logo: '{logo}'\n---\n\n"
+    text = "{{ content }}\n\n[y]({{ pic }})\n"
+    body, value = "{{ logo }}", "tpl"
+    if option == "jinja_content":
+        body, value = '{{ "{{ logo }}" }}\n\n[y]({{ pic }})', "true"
+    page = "# Case\n\n" + _md(
+        "REQ_1", body, pic="../secret-three.txt", **{option: value}
+    )
+    app = _build(
+        make_app,
+        tmp_path,
+        {
+            "index.md": page if by == "project" else front + page,
+            "needs_templates/tpl.need": text,
+        },
+        conf='myst_enable_extensions = ["substitution"]\n'
+        + (f"myst_substitutions = {{'logo': {logo!r}}}\n" if by == "project" else ""),
+    )
+    assert published(app) == {"secret-one.png", "secret-three.txt"}, build_warnings(app)
+    (found,) = findings(app)
+    assert "'../secret-three.txt'" in found
+
+
+def test_a_myst_substitution_is_none_of_a_restructuredtext_page(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    page = _page(_need(template="img", pic="../secret-one.png"))
+    conf = "myst_substitutions = {'logo': '![x](../secret-one.png)'}\n"
+    app = _build(make_app, tmp_path, {"index.rst": page}, conf=conf)
+    assert len(findings(app)) == 1
+
+
 # --- a need in a need -------------------------------------------------------------------
 #
 # Each need judges what ITS templates wrote against ITS body, and names itself. The need

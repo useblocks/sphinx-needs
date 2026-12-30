@@ -29,7 +29,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from importlib import import_module
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from docutils import nodes
 from sphinx.addnodes import download_reference
@@ -150,6 +150,17 @@ def stands_whole(target: str, text: str) -> bool:
 
 # --- the output of a need's templates --------------------------------------------------
 
+
+def authored_text(body: str, state: Any) -> str:
+    """What the author of a need wrote: its ``body``, and on a MyST page the texts of the
+    substitutions that the page or ``myst_substitutions`` defines, as a file named in a
+    reStructuredText substitution of the page is its author's choice (a copy of
+    sphinx-ub-directives' ``_templates._myst_substitutions``)."""
+    config = getattr(getattr(state, "_renderer", None), "md_config", None)
+    substitutions = (getattr(config, "substitutions", None) or {}).values()
+    return "\n".join((body, *map(str, substitutions)))
+
+
 #: While the output of a need's template is parsed: the nodes in it that a need written there
 #: has reported, by identity, which the need around it does not report again.
 _REPORTED: Final[ContextVar[dict[int, nodes.Node] | None]] = ContextVar(
@@ -220,7 +231,8 @@ class TemplateOutput:
     reported once (:meth:`report`).
 
     :param docname: The page the output is on.
-    :param authored: The need's body as its author wrote it, before any render.
+    :param authored: What the need's author wrote, before any render
+        (:func:`authored_text`).
     :param location: Where the need's template warnings are reported.
     """
 

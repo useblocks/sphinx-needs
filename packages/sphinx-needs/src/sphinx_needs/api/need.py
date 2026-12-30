@@ -34,7 +34,7 @@ from sphinx_needs._need_source import (
     with_page_paths,
 )
 from sphinx_needs._need_templates import TemplateOption, render_need_templates
-from sphinx_needs._template_output_files import TemplateOutput
+from sphinx_needs._template_output_files import TemplateOutput, authored_text
 from sphinx_needs.config import NeedsSphinxConfig, NeedType
 from sphinx_needs.data import (
     NeedsCoreFields,
@@ -2269,7 +2269,7 @@ def _create_need_node(
             app,
             data,
             docname,
-            authored,
+            authored_text(authored, state),
             template_location or (data["docname"], data["lineno"]),
         )
 
