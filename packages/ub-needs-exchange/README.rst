@@ -65,5 +65,5 @@ The contract
 
 ``design/exchange-contract.md`` is the normative specification, and
 ``tests/fixtures/needs_json_reading_conformance.toml`` is its executable half: a corpus of
-needs.json files and expected results that this package's suite runs, and that ubCode is
-to vendor and run against its own readers.
+needs.json files and expected results that this package's suite runs, and that ubCode
+vendors and runs against its own readers.
