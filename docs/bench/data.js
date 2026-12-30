@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798398316311,
+  "lastUpdate": 1798626410425,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -35070,6 +35070,48 @@ window.BENCHMARK_DATA = {
             "value": 206.361516,
             "unit": "MB",
             "extra": "Commit: c50262ae8c131a2d9e6685c6f3bf1cf9bbbc7da3\nBranch: master\nTime: 2026-12-27T19:03:26Z\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b1739a550d22aa886c5259d5b7cd4600245882db",
+          "message": "📚 ub-needs-exchange: the contract's section on ubCode's divergences matches its register again (#2758)\n\n**The problem.** Section 12 of the exchange contract says which subjects\nubCode's divergence register has rows about, \"as of\" a ubCode commit\nfrom October. Several things it says are not true, or no longer:\n\n- \"no `<link>_back` keys\" in ubCode's export: since\nuseblocks/ubcode#6015 ubCode writes a link type's back links as\nSphinx-Needs does;\n- \"link conditions collapsed\": that holds only under\n`json_include_link_conditions = false`;\n- \"`sections` on an imported need\": the same in both tools since\nuseblocks/ubcode#4512;\n- \"none of the register's needs.json rows is a document-layer\nbehaviour\": three rows are about reading the text itself;\n- remote sources are named for their revalidation alone: a second row is\nabout the user name and the password of a source's URL in a finding;\n- \"ubCode's runner fails it until ubCode follows\", of a difference no\nrow registers: one reader of ubCode's, `ubc diff`, differs that way, and\nits runner lists the cases it changes; it does not fail them.\n\n**The idea.** The list keeps its job, which is to say where each subject\nbelongs in this contract, and changes its shape so that it goes stale\nless easily. It names subjects with examples, says that the register is\nthe record of what differs deliberately, and no longer states what\nubCode's export lacks. It gains a line for the drafts of the next\nformat, whose rows belong to their own documents. The closing paragraph\nnames what `ubc diff` does. Each sentence was read against the register\nat ubCode `701fd102a7`; an independent review then ran every example but\nthe two about remote sources in both tools, which is how the `sections`\nexample fell.\n\n**What it does not do.** No rule of the contract changes, and no corpus\ncase's input or expectation (one `why` sentence of the derive corpus is\ncorrected, see the end). Two of the rows about reading the text are\ncases §2.4 (\"out of contract\") does not cover. The section now says so;\nwhether §2.4 should name them is not decided here.\n\n### What was run\n\n| input | this reader (`ub_needs_exchange.parse`) | ubCode\n(`needimport`) |\n|---|---|---|\n| `\"format_version\": 99999999999999999999999` | refused,\n`format_version_unsupported` | refused: \"is 1e+23, which is not a\nneeds.json format version\" |\n| `\"format_version\": 1e400` | refused, `format_version_invalid` |\nrefused: \"number out of range\" |\n| a need's value `1e400` | read; the value is an infinity | refused:\n\"number out of range\" |\n| a document nested 127 levels deep | read | read |\n| a document nested 128 levels deep | read | refused: \"recursion limit\nexceeded\" |\n\nThis reader on Python 3.13, at this branch; ubCode built at\n`0883e36893`. The corpus holds none of these inputs, and no case of it\ncarries a `divergent` marker.\n\nA version through `ubc diff -n` (ubCode built at `ff246c25db`) and\nthrough this reader:\n\n| the version's `needs_schema` | this reader | `ubc diff` |\n|---|---|---|\n| absent | read | refused: \"missing 'needs_schema' key in version '1'\" |\n| `null` | read | refused: \"'needs_schema' is null, not an object\" |\n| `{}` | read | refused: \"missing 'properties' key in needs_schema\" |\n| `{\"properties\": []}` | read | refused: \"'properties' is not an object\nin needs_schema\" |\n| `{\"properties\": {}}` | read | read |\n\n§2.4's own sentence about deep nesting (\"~1 000 levels deep, which\nPython's recursion limit refuses\") is not touched either. It holds on\nPython 3.11; later interpreters read deeper (measured: 3.12 and 3.13\nread 5,000 levels, 3.14 and 3.15 read 20,000).\n\nThe Sphinx-Needs side of one example in the list, a link type's back\nlinks on a need's parts when the export leaves that key out, is #2756.\n\n### One more sentence of the same kind\n\nIn the derive corpus\n(`packages/sphinx-needs/tests/fixtures/derive_conformance.toml`) the\n`why` of the case `fields-named-after-link-type` said that a\n`[needs.fields.parent_needs]` entry is refused and ignored by\nSphinx-Needs and kept as a field by ubCode. Since useblocks/ubcode#6021\nboth tools refuse and ignore it, and the sentence says so. It names the\none difference that is left: where the entry carries a `derive` rule,\nSphinx-Needs reports the rule (`needs.derive_invalid`) and not the\nentry. The entry stays unpinned, and the case's input and expectations\nare unchanged. ubCode owes a re-vendor of the derive corpus.\n\nMeasured on one project (a `[needs.fields.parent_needs]` entry, one need\ninside another):\n\n| tool | finding | the inner need's `parent_needs` in needs.json |\n|---|---|---|\n| Sphinx-Needs, this branch | a warning, `needs.config`: \"needs_fields\nentry 'parent_needs' names the core link type 'parent_needs', which is\nnot a field; the entry is ignored\" | the link to the outer need |\n| ubCode at `ff246c25db` | a warning, `config`: \"a field cannot share a\nlink type's name, so the field is ignored and `parent_needs` stays a\nlink type\" | the link to the outer need |\n| ubCode at `0883e36893`, before that change | none | `null`, a text\nfield |",
+          "timestamp": "2026-12-30T11:24:47+01:00",
+          "tree_id": "c4a42e385bcf74c45255b77cbdb3a8d7206bb50f",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/b1739a550d22aa886c5259d5b7cd4600245882db"
+        },
+        "date": 1798626409454,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07858333599995149,
+            "unit": "s",
+            "extra": "Commit: b1739a550d22aa886c5259d5b7cd4600245882db\nBranch: master\nTime: 2026-12-30T11:24:47+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 16.823740685000075,
+            "unit": "s",
+            "extra": "Commit: b1739a550d22aa886c5259d5b7cd4600245882db\nBranch: master\nTime: 2026-12-30T11:24:47+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 206.36286,
+            "unit": "MB",
+            "extra": "Commit: b1739a550d22aa886c5259d5b7cd4600245882db\nBranch: master\nTime: 2026-12-30T11:24:47+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
