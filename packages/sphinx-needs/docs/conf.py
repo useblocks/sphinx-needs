@@ -295,6 +295,8 @@ linkcheck_ignore = [
     r"http://sourceforge.net/projects/plantuml.*",
     r"http?://beta.plantuml.net/plantuml.jar",
     r"https?://useblocks.com/sphinx-needs/bench/index.html",
+    # answers 403 to GitHub's runners, where the check runs, and 200 to the same request elsewhere
+    r"https://json-schema\.org/",
 ]
 
 linkcheck_request_headers = {
