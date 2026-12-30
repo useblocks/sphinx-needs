@@ -83,7 +83,9 @@ object identity). A rule marked **(not pinned)** has neither.
    Enforced by: every corpus case (a refusal states only its code; a read states its
    findings as code + path); `test_reader.py::test_parse_refuses_bytes_that_are_not_utf8`,
    `…::test_a_document_nested_too_deep_is_invalid_json`,
-   `…::test_an_integer_of_too_many_digits_is_invalid_json`.
+   `…::test_an_integer_of_too_many_digits_is_invalid_json`,
+   `…::test_a_value_read_but_too_deep_to_show_is_named`,
+   `…::test_a_value_is_named_where_the_caller_left_no_room_to_show_it`.
 4. How a file is obtained — a path, a URL, a cache, a revalidation window — is each
    reader's own. The package reads text (`parse`) or a local file (`load`).
 5. The **writer** (`NeedsList` in sphinx-needs' `needsfile.py`) is not here yet; §10 describes the one property of its output another feature depends on.
@@ -116,7 +118,9 @@ object identity). A rule marked **(not pinned)** has neither.
    integer beyond 64 bits, and a number beyond the range of a float (`1e400`). This reader
    reads the last two (the number as an infinity; an integer of as many digits as its
    interpreter converts), and reads nesting as deep as its interpreter's JSON parser does,
-   which differs between Python versions; a document beyond either limit is `invalid_json`.
+   which differs between Python versions (a value that it reads and cannot show in a
+   message is named there as nested too deep); a document beyond either limit is
+   `invalid_json`.
    What is not JSON: the three constants `NaN`, `Infinity` and `-Infinity`, and lone
    surrogate escapes (`"\ud800"`), which this reader reads. A strict reader refuses a file
    with any of these, or reads it differently. A file meant for every reader carries none of

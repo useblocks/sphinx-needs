@@ -2,7 +2,7 @@
 
 Every rule of reading a needs exchange file (needs.json) is pinned by the corpus,
 ``tests/fixtures/needs_json_reading_conformance.toml``, which ``test_conformance.py`` runs
-and ubCode is to vendor. A corpus case compares codes, paths and values; what it cannot
+and ubCode vendors. A corpus case compares codes, paths and values; what it cannot
 state is tested here: the messages (sphinx-needs prints them in its warnings), bytes that
 are not UTF-8, files that cannot be read, a ``null`` default (TOML has no null), the
 ``apply_schema_defaults`` option, and which objects a record shares with the document.
