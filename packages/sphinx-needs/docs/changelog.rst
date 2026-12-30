@@ -99,6 +99,19 @@ Improvements
   of the template, or add ``"needs.template_undefined"`` or ``"needs.template_unresolved"`` to ``suppress_warnings``.
   See :ref:`need_templates_portability`. (:pr:`2474`)
 
+- 👌 **A need template that publishes a file from outside the source directory is reported**: Sphinx copies the file
+  an image, a figure or a download names into the site, and a need template (``:template:``, ``:pre_template:``,
+  ``:post_template:``, ``:jinja_content:``) may take that name from a field, so from data. Output naming a file outside
+  the source directory (``../secret.png``, or ``[text](../secret.txt)`` on a MyST page) is now one
+  ``needs.template_output_reads_file`` warning per file and need, naming both and the template. On a page sphinx-mounts
+  provides, the folders of its mount take the place of the source directory, so ``/_static/logo.png`` from a template
+  is reported there. The file is published as before; **Sphinx-Needs 10.0 will not publish it**. A path that stands
+  whole in the need's own body is not reported, nor is any file a page or a need without a template names. A ``-W``
+  build that has such a template now fails where it passed. Move the file into the source directory, link it there and
+  name it without a ``..``, write its path in the need's body, or, for a mounted page, list it in the mount's
+  ``path_check_allow``; or add ``"needs.template_output_reads_file"`` to ``suppress_warnings`` until 10.0. Nothing a
+  need stores, and nothing the ``needs.json`` writes, changes. See :ref:`need_templates_portability`. (:pr:`XXXX`)
+
 - ⬆️ ``jsonschema-rs`` is allowed up to 0.67 (``>=0.37.1,<0.68``; 9.4.0 capped it below 0.65)
   **(changed output)** (:pr:`2674`, :pr:`2755`)
 

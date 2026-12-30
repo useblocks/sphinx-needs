@@ -776,7 +776,8 @@ How need templates are rendered
 
    A template that cannot be rendered keeps its need; undefined names and unresolved fields are reported;
    template files are dependencies of their documents; a heading in pre/post output on a MyST page opens its
-   section in place; ``needimport`` no longer applies a record's ``template`` or ``jinja_content``.
+   section in place; ``needimport`` no longer applies a record's ``template`` or ``jinja_content``;
+   output naming a file outside the source directory is reported.
 
 :ref:`need_template`, :ref:`need_pre_template`, :ref:`need_post_template` and
 :ref:`jinja_content` share these rules, whether a template is named on the need, on a :ref:`needimport`, by a
@@ -847,6 +848,24 @@ reported at it (``needs.template_missing``, ``needs.template_syntax`` or ``needs
 warning names the file and line the need is written in: an included file its own, and the source file for a need
 sphinx-codelinks' ``src-trace`` creates from a marker. A need a :ref:`needimport` or a :ref:`needservice` creates is
 reported at that directive; one of :ref:`needs_external_needs` has no location, and is named by its id.
+
+**Files the output names.** Sphinx copies the file an image, a figure or a download names into the site, and in a
+template that name may come from data. Output naming one outside the source directory (``../shared/logo.png``) is
+reported, one ``needs.template_output_reads_file`` warning per file and need, and the file is still published.
+**Sphinx-Needs 10.0 will not publish it.** On a page `sphinx-mounts <https://sphinx-mounts.useblocks.com/>`__ provides,
+the folders of its mount take the place of the source directory. A path that stands whole in the need's own body, as
+it is written there, is the author's choice and is not reported; one that stands only in a field of the need is. A
+file or folder linked into the source directory is inside it, but ``link/../x`` is beside the link's target. To keep
+the file, do one of these:
+
+* move it into the source directory;
+* link it there, and name it without a ``..``;
+* write its path in the need's body;
+* on a mounted page, add it to the mount's ``path_check_allow``.
+
+A link of Markdown to a file (``[text](../notes.txt)``) is a download. An image's ``:target:`` is a link, which
+copies nothing. A need written in the output is part of it, its body too. The output is judged as it is parsed: an
+image that a transform makes later, or a file that a directive copies by itself, is not seen.
 
 **Incremental builds.** Each template file a need reads, or tries to read, is a dependency of its document:
 editing, creating or deleting it re-reads the document. Until a missing template exists, its document is re-read
