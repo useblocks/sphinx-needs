@@ -3,6 +3,60 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+- ‼️ The output of a template (a declared template directive or ``ub-template``) publishes
+  only files under the source directory. An image, a figure, a video or a download (in MyST
+  also a link to a file) whose path leaves it, such as ``../../private/a.png`` or ``//etc/hosts``, was
+  copied into the site, though the path may come from data. Now it is left out, a download
+  keeping its text, and reported as ``ub_directives.template_output_reads_file``, which
+  fails a build run with ``-W``. A path written whole in the directive's body on the page is
+  still allowed. Otherwise move the file under the source directory, or link it there and
+  name it through the link. On a page of sphinx-mounts the mount's folders, and what its
+  ``path_check_allow`` names, take the place of the source directory; with a sphinx-mounts
+  that has no ``sphinx_mounts.api.document_roots``, the page's own folder does. Clean the
+  build once: a page that is not read again keeps what it published.
+  See :ref:`templates_files`
+  (`#2760 <https://github.com/useblocks/sphinx-needs/pull/2760>`__)
+
+- 🐛 A directive of a Sphinx domain in the output of a template (``need:req``,
+  ``py:function``, ``glossary``) runs once. It also ran while the output was only searched for a section
+  title, so a need written ``need:req`` was refused because its id was already taken, by itself,
+  and a description was reported as a duplicate. A ``need:req`` with ``:template:`` in the
+  output is now refused as ``req`` with it is
+  (`#2760 <https://github.com/useblocks/sphinx-needs/pull/2760>`__)
+
+- ‼️ On a reStructuredText page the cells of a ``csv-table`` in the output of a template, and
+  what a need in it gets from the project's default need template, are held to the rules of
+  output. They passed as the page's own text: an ``include`` there printed the file, and a
+  ``ub-template`` in a cell was expanded. Now such a directive renders nothing and is reported
+  (``ub_directives.template_output_reads_file``, ``ub_directives.template_nested_expansion``),
+  and so is an image or a download from outside. Read the file with ``{% include %}`` in
+  the template of the directive, or write its text into the need template; a need that needs
+  such a template can be written on the page instead of in a template's output
+  (`#2760 <https://github.com/useblocks/sphinx-needs/pull/2760>`__)
+
+- ‼️ On a reStructuredText page the output of a template is parsed on its own, as it is on a
+  Markdown page and in ubCode, and no longer as if its lines stood on the page. A list at
+  the end of the output and the page's own list after it are two lists (``#.`` starts at 1
+  again); output that ends in ``::`` does not take quoted lines of the page as its
+  literal block, and warns; and with docutils 0.22 or later a transition in a use inside
+  ``only`` is an error, where it was kept with a warning. Text that must join the page's
+  belongs in the template, or in the directive's body
+  (`#2760 <https://github.com/useblocks/sphinx-needs/pull/2760>`__)
+
+- 🐛 With Sphinx-Needs 9.5.0, which notes a need template as a dependency of the page, a need
+  in the output of a template is no longer reported as
+  ``ub_directives.template_reads_dependency`` where the project gives its needs a default
+  need template
+  (`#2760 <https://github.com/useblocks/sphinx-needs/pull/2760>`__)
+
+- 🐛 A file that a reStructuredText page includes twice renders its template directives both
+  times. The second copy's were reported as ``ub_directives.template_nested_expansion`` and
+  rendered nothing
+  (`#2760 <https://github.com/useblocks/sphinx-needs/pull/2760>`__)
+
 .. _`release:0.3.0`:
 
 0.3.0

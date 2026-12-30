@@ -1,4 +1,5 @@
-"""The public API: ``sphinx_mounts.mounted_docnames`` and ``sphinx_mounts.mount_index``.
+"""The public API: ``sphinx_mounts.mounted_docnames``, ``sphinx_mounts.mount_index`` and
+``sphinx_mounts.api.document_roots``.
 
 They exist so an integration can attribute a mounted page to the mount that provided it
 without reading ``_mount_entry_docnames`` off the project -- the private table an
@@ -8,6 +9,8 @@ public answer, not that table: the build is real, and so is what it mounted.
 
 from __future__ import annotations
 
+import os
+from dataclasses import FrozenInstanceError
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -16,6 +19,8 @@ import pytest
 
 import sphinx_mounts
 from sphinx_mounts import mount_index, mounted_docnames
+from sphinx_mounts.api import DocumentRoots, document_roots
+from sphinx_mounts.mounter import _is_within
 from sphinx_needs_testkit import warning_count
 from tests.conftest import write_ubproject_toml
 from tests.test_mount_gating import DIR_MOUNT_TOML, make_project
@@ -178,3 +183,108 @@ def test_an_incremental_build_answers_for_itself(
 
 def test_both_functions_are_exported_from_the_package() -> None:
     assert {"mounted_docnames", "mount_index"} <= set(sphinx_mounts.__all__)
+
+
+def _rooted_mounts(make_host_project, tmp_path: Path) -> Path:
+    """One mount of each kind of root set, and what a mount allows beside its roots."""
+    _page(tmp_path / "tree" / "a" / "deep.rst", "Deep")
+    _page(tmp_path / "loose" / "one.rst", "One")
+    _page(tmp_path / "loose" / "sub" / "two.rst", "Two")
+    _page(tmp_path / "kept" / "guide" / "intro.rst", "Intro")
+    host = make_host_project()
+    (host / "index.rst").write_text(
+        "Host\n====\n\n.. toctree::\n\n   t/a/deep\n   l/one\n   l/two\n"
+        "   k/guide/intro\n",
+        encoding="utf-8",
+    )
+    write_ubproject_toml(
+        host,
+        [
+            {
+                "dir": "../tree",
+                "mount_at": "t",
+                "path_check_allow": ["../BUILD", "../gen/"],
+            },
+            {
+                "files": ["../loose/one.rst", "../loose/sub/two.rst"],
+                "mount_at": "l",
+                "path_check": "off",
+            },
+            {
+                "files": ["../kept/guide/intro.rst"],
+                "files_root": "../kept",
+                "mount_at": "k",
+            },
+        ],
+    )
+    return host
+
+
+def test_document_roots_as_the_mount_declares_them(
+    make_app, make_host_project, tmp_path
+):
+    host = _rooted_mounts(make_host_project, tmp_path)
+    app = make_app(srcdir=host, freshenv=True)
+    app.build()
+
+    assert document_roots(app, "t/a/deep") == DocumentRoots(
+        roots=(tmp_path / "tree",),
+        allowed_files=(tmp_path / "BUILD",),
+        allowed_folders=(tmp_path / "gen",),
+    )
+    # whatever its ``path_check``: the roots are the mount's, the reaction is the check's
+    assert (
+        document_roots(app, "l/one")
+        == document_roots(app, "l/two")
+        == DocumentRoots(roots=(tmp_path / "loose", tmp_path / "loose" / "sub"))
+    )
+    kept = document_roots(app, "k/guide/intro")
+    assert kept is not None
+    assert kept.roots == (tmp_path / "kept", tmp_path / "kept" / "guide")
+    # a host page and a docname the build does not have
+    assert document_roots(app, "index") is None
+    assert document_roots(app, "t/nope") is None
+    assert document_roots(app, "l/one") == document_roots(app.env, "l/one")
+    with pytest.raises(FrozenInstanceError):
+        kept.roots = ()  # type: ignore[misc]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need elevated rights on Windows")
+def test_document_roots_are_the_ones_the_path_check_reads(
+    make_app, make_host_project, tmp_path
+):
+    """Resolved, the answer is the set the check confines each page to, whatever the
+    links; unresolved, it is spelled as the pages' own paths are."""
+    real = tmp_path / "real"
+    _page(real / "tree" / "a" / "deep.rst", "Deep")
+    _page(real / "elsewhere" / "intro.rst", "Intro")
+    (real / "kept").mkdir()
+    (real / "kept" / "guide").symlink_to(real / "elsewhere")
+    host = _rooted_mounts(make_host_project, tmp_path)
+    for name in ("tree", "kept"):
+        (tmp_path / name).rename(tmp_path / f"{name}.old")
+        (tmp_path / name).symlink_to(real / name)
+    app = make_app(srcdir=host, freshenv=True)
+    app.build()
+
+    checked = app.env.project._doc_roots
+    assert set(checked) == {"t/a/deep", "l/one", "l/two", "k/guide/intro"}
+    for docname, doc_root in checked.items():
+        answer = document_roots(app, docname)
+        assert answer is not None
+        resolved = [root.resolve() for root in answer.roots]
+        assert set(doc_root.roots) <= set(resolved), docname
+        assert all(
+            any(_is_within(root, r) for root in doc_root.roots) for r in resolved
+        ), docname
+        assert answer.allowed_files == doc_root.allowed
+        assert answer.allowed_folders == doc_root.allowed_folders
+        assert Path(app.env.doc2path(docname)).is_relative_to(answer.roots[0].parent)
+    assert document_roots(app, "k/guide/intro").roots[0] == tmp_path / "kept"
+    assert (real / "elsewhere").resolve() in checked["k/guide/intro"].roots
+
+
+def test_a_project_without_mounts_has_no_document_roots(make_app, make_host_project):
+    app = make_app(srcdir=make_host_project(), freshenv=True)
+    app.build()
+    assert document_roots(app, "index") is None

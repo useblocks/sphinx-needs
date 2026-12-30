@@ -72,6 +72,12 @@ Unreleased
   one docname, or ``None``. A gated-off or skipped mount provided nothing. An integration
   that attributes pages to bundles no longer has to read the project's private
   ``_mount_entry_docnames``, which may change in any release. See :ref:`python-api`.
+- ✨ ``sphinx_mounts.api.document_roots(app_or_env, docname)`` gives the directories a
+  mounted page is confined to, with the files and folders its mount's ``path_check_allow``
+  adds, or ``None`` for a page of the host. It is provisional. sphinx-ub-directives reads it,
+  to decide which files the output of a template on a mounted page may name.
+  See :ref:`python-api`.
+  (`#2760 <https://github.com/useblocks/sphinx-needs/pull/2760>`__)
 - 👌 Every path in a mount warning or error is printed relative to the directory holding
   ``conf.py``, climbing out of it with ``..`` where needed -- ``mounts[0] (dir=../bundles/api)``
   -- rather than absolute (`sphinx-needs#1854 <https://github.com/useblocks/sphinx-needs/issues/1854>`__):

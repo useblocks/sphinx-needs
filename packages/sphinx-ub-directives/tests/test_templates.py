@@ -4,14 +4,20 @@ sphinx-needs (§4.6)."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from docutils.parsers.rst import directives
+from docutils.parsers.rst.states import RSTState
+from sphinx.environment import BuildEnvironment
 from sphinx.testing.util import SphinxTestApp
+from sphinx.util.docutils import sphinx_domains
 
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs_testkit import build_warnings
+from sphinx_ub_directives import _refusal
 
 from .corpus import CONF_PY
 
@@ -120,6 +126,56 @@ def test_a_third_party_directive_noting_a_dependency_is_reported(
     ]
     assert len(found) == 1, build_warnings(app)
     assert "secret.txt" in found[0]
+
+
+@pytest.mark.parametrize("source", ["index.rst", "index.md"])
+@pytest.mark.parametrize(
+    ("default", "findings"),
+    [
+        ("card", []),
+        ("deeper/card", []),
+        ("gone", ["needs.template_missing"]),
+        ("undefined", ["needs.template_undefined"]),
+    ],
+)
+def test_the_default_template_of_a_need_in_output_is_no_file_the_output_read(
+    make_app: Callable[..., SphinxTestApp],
+    tmp_path: Path,
+    default: str,
+    findings: list[str],
+    source: str,
+) -> None:
+    """sphinx-needs notes the template it renders for a need as a dependency of the page.
+    For a need in output that is the project's own default, named in its configuration,
+    and not a file that a directive neither tool knows has read: what sphinx-needs says
+    of it is all there is, and the need is kept."""
+    need = {
+        "index.rst": ".. req:: Made\n   :id: R_OUT\n\n   Its body.\n",
+        "index.md": "```{req} Made\n:id: R_OUT\n\nIts body.\n```\n",
+    }[source]
+    use = {
+        "index.rst": "Case\n====\n\n.. emit::\n",
+        "index.md": "# Case\n\n```{emit}\n```\n",
+    }
+    markup = "rst" if source == "index.rst" else "md"
+    files = {
+        "ubproject.toml": (
+            f"[needs]\n\n[parse.directive_templates.emit]\nbody = {json.dumps(need)}\n"
+            f'markup = "{markup}"\n'
+        ),
+        "needs_templates/card.need": "After {{ id }}\n",
+        "needs_templates/deeper/card.need": "After {{ id }}\n",
+        "needs_templates/undefined.need": "After {{ nothing }}\n",
+        source: use[source],
+    }
+    conf = CONF_PY + f'needs_fields = {{"post_template": {{"default": "{default}"}}}}\n'
+    app = _build(make_app, tmp_path, files, conf=conf)
+    warnings = build_warnings(app)
+    assert len(warnings) == len(findings), warnings
+    assert all(code in w for code, w in zip(findings, warnings, strict=True)), warnings
+    assert SphinxNeedsData(app.env).get_needs_view()["R_OUT"]["content"] == "Its body."
+    noted = {Path(p).name for p in app.env.dependencies["index"]}
+    assert f"{Path(default).name}.need" in noted
 
 
 def test_var_without_sphinx_needs_is_read_by_ub_project(
@@ -548,3 +604,116 @@ def test_length_of_an_undefined_value_in_an_include_is_a_render_error(
         render("{% include 'inc.j2' %}", "t", {}, root)
     assert failure.value.code == "template_render_error"
     assert root.reads == [tmp_path / "inc.j2"]
+
+
+INCLUDED_TWICE = {
+    "ubproject.toml": """\
+[parse]
+ub_template_enabled = true
+
+[parse.directive_templates.emit]
+body = "Declared.\\n\\n- .. emit::\\n"
+""",
+    "part.txt": ".. ub-template::\n\n   Inline {{ 1 + 1 }}.\n\n.. emit::\n",
+    "outer.txt": ".. include:: part.txt\n",
+}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        ".. include:: part.txt\n\n.. include:: part.txt\n",
+        ".. include:: outer.txt\n\nBetween.\n\n.. include:: part.txt\n",
+        "- .. include:: part.txt\n\n- .. include:: part.txt\n",
+    ],
+    ids=["twice", "through-another", "in-list-items"],
+)
+def test_a_file_included_twice_renders_its_templates_twice(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, body: str
+) -> None:
+    """The second copy's uses stand on the lines the first copy's output carried, and are
+    uses all the same; what the output itself holds (here a template directive in a list
+    item, whose text is read ahead) is still refused, once per copy."""
+    app = _build(
+        make_app, tmp_path, {**INCLUDED_TWICE, "index.rst": f"Case\n====\n\n{body}"}
+    )
+    text = app.env.get_doctree("index").astext()
+    assert text.count("Inline 2.") == 2, text
+    assert text.count("Declared.") == 2, text
+    nested = [w for w in build_warnings(app) if "template_nested_expansion" in w]
+    assert len(nested) == 2, nested
+
+
+DOMAIN_OUTPUT = """\
+[needs]
+
+[parse.directive_templates.emit]
+body = '''
+.. need:req:: Qualified
+   :id: REQ_QUAL
+
+   .. note::
+
+      .. py:function:: f()
+
+.. need:spec:: Reads a template
+   :id: SPEC_QUAL
+   :template: custom
+
+.. glossary::
+
+   word
+      Its text.
+'''
+"""
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"index.rst": "Case\n====\n\n.. emit::\n"},
+        {"index.md": "# Case\n\n```{emit}\n```\n"},
+    ],
+    ids=["rst", "md"],
+)
+def test_a_directive_of_a_domain_in_output_is_a_directive_of_the_output(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, files: dict[str, str]
+) -> None:
+    """Sphinx looks a domain's directive up itself (``need:req``, ``py:function``,
+    ``glossary``). It runs once, not in the structural parse as well (§7.9: a need made
+    there takes the id of the real one), and is held to §7.10 as any other."""
+    app = _build(make_app, tmp_path, {"ubproject.toml": DOMAIN_OUTPUT, **files})
+    warnings = build_warnings(app)
+    assert len(warnings) == 1, warnings
+    assert "template_output_reads_file" in warnings[0]
+    assert "'need:spec'" in warnings[0]
+    text = app.env.get_doctree("index").astext()
+    assert "Its text." in text
+    assert "REQ_QUAL" in Path(app.outdir, "index.html").read_text(encoding="utf-8")
+
+
+SEATS = {
+    "docutils' lookup": (directives, "directive"),
+    "Sphinx's lookup": (sphinx_domains, "directive"),
+    "nested parse": (RSTState, "nested_parse"),
+    "dependency note": (BuildEnvironment, "note_dependency"),
+}
+
+
+@pytest.mark.parametrize("seat", SEATS)
+def test_a_wrapper_another_extension_took_away_is_installed_again(
+    monkeypatch: pytest.MonkeyPatch, seat: str
+) -> None:
+    """Each seat is looked at by itself: one that was replaced since (an extension may put
+    docutils' own function back) is wrapped again, and the others are not wrapped twice."""
+    _refusal.install()
+    for owner, name in SEATS.values():
+        monkeypatch.setattr(owner, name, getattr(owner, name))
+    before = {key: getattr(*place) for key, place in SEATS.items()}
+    owner, name = SEATS[seat]
+    monkeypatch.setattr(owner, name, lambda *args, **kwargs: None)
+    _refusal.install()
+    after = {key: getattr(*place) for key, place in SEATS.items()}
+    assert hasattr(after.pop(seat), _refusal.WRAPPED)
+    del before[seat]
+    assert after == before

@@ -20,6 +20,11 @@ vendored by ubCode:
 [`tests/fixtures/directive_presets_conformance.toml`](../tests/fixtures/directive_presets_conformance.toml)
 and
 [`tests/fixtures/template_directives_conformance.toml`](../tests/fixtures/template_directives_conformance.toml).
+Beside them, two small tables are the executable half of two rules of §7.10:
+[`tests/fixtures/output_targets.toml`](../tests/fixtures/output_targets.toml), the paths a
+template's output may name, and
+[`tests/fixtures/authored_targets.toml`](../tests/fixtures/authored_targets.toml), when a
+path stands whole in a text.
 "corpus: `name`" below means the case of that name, run by
 `tests/test_presets_conformance.py` or `tests/test_templates_conformance.py`; "test:"
 means a unit test of this package.
@@ -699,7 +704,9 @@ that pin this rule, nor any option twice.) Enforced by: corpus
    its own on intermediate values, and NO live output cap: a minijinja-py `finalizer`
    changes how every value it sees prints (measured on 3.0.5 and 3.1.0: `1.0` prints `1`,
    and `[1.0, 2.5]` prints `[1, 2.5]`), which would break §7.1. ubCode's limits, and their
-   codes (`template_compute_limit` and the rest), are its own, and never pinned.
+   codes (`template_compute_limit` and the rest), are its own, and never pinned. An
+   implementation may also bound what all templates of one page write together; it then
+   reports each use it leaves empty.
    Enforced by: corpus `output-over-1-mib-is-refused`, `output-of-1-mib-is-rendered`.
 6. **The per-page breaker.** In one page, once a template has hit a limit with three
    different inputs, its later uses there with yet other inputs are not rendered
@@ -720,10 +727,14 @@ that pin this rule, nor any option twice.) Enforced by: corpus
    need's body). A use whose output contains one is `template_heading`, reported at the
    use, and the use renders nothing. A rubric is not a section, and stays allowed; so is
    title-like text in a literal body (a `code-block`). Each tool detects it structurally,
-   before anything is inserted. The output is otherwise spliced as body content at the
-   directive's position (docutils' `insert_input`, MyST's nested render), so a generated
-   need's `sections` is the host section that contains the directive, on both sides, by
-   construction. A directive of another extension inside the output (sphinx-jinja2's
+   before anything is inserted. The output is otherwise parsed on its own, as body content
+   that stands where the directive stands, so a generated need's `sections` is the host
+   section that contains the directive, on both sides, by construction. *On its own*: what
+   the output leaves open ends with it. A list at its end and the page's own list after the
+   use are two lists (a `#.` of the page starts at 1 again), and output that ends in `::`
+   takes none of the page's text as its literal block. *Where the directive stands*: a
+   directive in the output that asks what it stands in is answered as if it were written on
+   the page. A directive of another extension inside the output (sphinx-jinja2's
    `.. jinja::`, say) that writes headings when it runs is outside this contract, like any
    third-party directive (§7.10). Headings in template output are deferred to a later version with a
    section-model design of their own (three rounds of rules about where output headings
@@ -742,9 +753,18 @@ that pin this rule, nor any option twice.) Enforced by: corpus
    `transition-in-a-block-quote-in-the-output-is-allowed`, `rubric-in-output-is-allowed-rst`, `…-md`,
    `target-and-paragraph-in-output-are-allowed`,
    `title-like-text-in-a-code-block-of-the-output-is-allowed`,
-   `output-without-a-heading-stays-in-the-host-section`.
+   `output-without-a-heading-stays-in-the-host-section`,
+   `output-a-list-ends-with-the-output`; test `test_output_joins.py`.
 
-   *The Sphinx half (informative):* the inert first parse (§7.9) runs on EVERY output. In
+   *The Sphinx half (informative):* on a reStructuredText page the output is parsed while
+   the directive runs, by a nested parse into the page's OWN node with the titles setting of
+   the page there, and what it added is taken off again and returned. Into a node of its own
+   it would not do: docutils' `topic`, `sidebar` and `contents` and sphinx-design's grids
+   and tabs look at the node they are parsed into, and a transition asks whether titles may
+   stand there. docutils 0.22 hands the node such a parse ends in to every parser above; since
+   output holds no section, each is put back to the node it was at. (In a use inside `only`, docutils from 0.22 on takes that for no place of a
+   title, so a transition there is refused; docutils 0.21 keeps it.) On a Markdown page it
+   is MyST's nested render. The inert first parse (§7.9) runs on EVERY output. In
    reStructuredText, an inert directive parses its body as markup unless the directive is
    one with a literal body (`code-block`, `math`, `raw`, diagrams, …) or a name no loaded
    extension registers, every nested body is parsed as if titles were allowed there, and a
@@ -766,10 +786,10 @@ that pin this rule, nor any option twice.) Enforced by: corpus
    `cross-markup-myst-footnote-is-refused`, `cross-markup-citation-is-refused`,
    `front-matter-in-md-output-is-refused-in-an-md-page`,
    `front-matter-in-md-output-is-refused-in-an-rst-page`.
-10. **Depth 1, and only declared inputs.** Output may not hold a directive that expands a
-    template (`template_nested_expansion`) or one that reads content outside the
-    template's declared inputs (`template_output_reads_file`). Such a directive renders
-    nothing and is reported; **the rest of the output renders**. The reads-a-file list is
+10. **Depth 1, only declared inputs, and only files of the page's root.**
+    Output may not hold a directive that expands a template (`template_nested_expansion`)
+    or one that reads content outside the template's declared inputs
+    (`template_output_reads_file`). Such a directive renders nothing and is reported; **the rest of the output renders**. The reads-a-file list is
     normative — these and only these:
 
     | directive | refused when |
@@ -800,22 +820,127 @@ that pin this rule, nor any option twice.) Enforced by: corpus
     `rx-need-jinja-content-option-in-capitals-md`, `rx-need-post-template-option-in-capitals-md`.
 
     The property behind the list: a directive that reads content the template did not
-    declare. An inline diagram, an `image` and a `figure` read nothing into the page (an
-    image is linked, as on any page). A third-party directive neither tool knows is the
+    declare. An inline diagram is taken to read none, though its own language may name a file
+    (`image=` in Graphviz draws a picture into the diagram, `\input` in raw LaTeX reads a
+    text): neither tool looks into it, and that is not refused. An `image` and a `figure` put
+    no file's text into the page, but the build COPIES the file they name into the site, so what they name is
+    held to the rule below, as a download is. A third-party directive neither tool knows is the
     project's responsibility: ubCode never runs one, and the Sphinx half additionally
     warns when such a directive notes a dependency while it runs from output
-    (`ub_directives.template_reads_dependency`, Sphinx only, never in the corpus).
+    (`ub_directives.template_reads_dependency`, Sphinx only, never in the corpus). A need
+    template that sphinx-needs renders for a need of the output is no such file: output cannot
+    name one, so it is the project's default, and what it writes is held to this rule.
     Enforced by (the backstop): test `test_templates.py::test_a_third_party_directive_noting_a_dependency_is_reported`.
 
     *The Sphinx half (informative):* refusal happens during the real parse of the output,
-    at the directive LOOKUP: every line a template inserts carries the directive's own
-    `(source, line)` (and nested bodies inherit it), so a lookup is on output exactly when
-    the document's current position is one a template inserted; output of the other
-    markup, and a Markdown page's output, are parsed synchronously under a context
-    variable instead. Output of the other markup is first parsed with every directive
+    at the directive LOOKUP (docutils', and Sphinx's own for the directives of a domain,
+    `need:req` among them; test
+    `test_templates.py::test_a_directive_of_a_domain_in_output_is_a_directive_of_the_output`):
+    output is parsed synchronously, in every combination of the page's and the template's
+    markup, under a context variable, so a lookup is in output exactly when the variable is
+    set, whatever source and line the text carries (a cell of a `csv-table` and the body of
+    a need with a template carry their own). Output of the other markup is first parsed with every directive
     inert, to look for a heading without side effects (§7.9).
     Enforced by: corpus `output-reads-file-*` (one per row), `output-nested-*`,
     `output-allows-*` (the allowed twins).
+    **Only files of the page's root.** An image, a figure, a download and a video name a
+    file that the build publishes, and in template output the name may come from data. Such
+    a target may name only a file of the page's root; one that leaves it is
+    `template_output_reads_file`, reported at the use and naming the target as the page's
+    node holds it: one finding for each reference, and one for a substitution that the output
+    defines, at its definition, however often it is used. A refused image is left out, with
+    its figure (caption and all), and with the link around it when the link holds nothing
+    else; a refused video is left out; a refused download keeps its text,
+    as text. The rest of the output renders.
+
+    **The rule.** *The target, as the page's node holds it, with `/` and `\` both
+    separators, folded as text, lies in the page's root. If it holds a `..`, then in
+    addition the file the system reaches by it is the one the folded path names, or really
+    lies inside the root.*
+
+    - *As the node holds it*: after the markup's own reading, and decoded no further. `%2e`
+      is part of a name in reStructuredText and in a Markdown image, and a `.` in a Markdown
+      link, whose reading decodes it; a glob, a `#` and a `?` are judged as they stand.
+    - *Folded as text*: `.` and empty segments say nothing, and a `..` takes the segment
+      before it away, whether or not that folder exists. The bases are folded in the same
+      way (`sphinx-build ../docs`). Whole segments are compared, WITH the case of their
+      letters on every platform: where the file system ignores case, a path that leaves the
+      root and returns in another spelling is refused.
+    - A target that starts with two separators (`//x`, `\\host\share`), or with a drive
+      letter (`C:/x`, `C:x`, `/C:/x`), is outside, on every platform. ONE leading `\` is one
+      leading `/`. A target that holds a NUL is outside: no file has such a name.
+    - A relative target counts from the folder of the PAGE, also in text the page includes;
+      one with a leading `/` from the source directory, also on a mounted page.
+    - *The file the system reaches by it*: outside Windows a `\` is part of a name to the
+      system, so a target that holds one names two files, one with `\` as a separator and one
+      with `\` as a letter. Both have to be inside: `x\y/../../a.png` folds to `a.png` in the
+      page's folder, and reaches the folder above it.
+    - One place may have two spellings, through a link and not (`/tmp/w` and
+      `/private/tmp/w`), and a mount may use the one and the source directory the other. The
+      target is folded over the bases (the page's folder, the source directory, the root) as
+      they are written, and over the same bases with their links resolved; inside by either
+      is inside. The target's own segments are never resolved for it.
+    - *Really lies inside*: a link the project placed in the root is part of it, wherever it
+      points, so a staged tree (a tree of links into a cache) keeps its pictures, `../img/x`
+      included. `link/../x` is another matter: a system that follows the link first (POSIX)
+      reaches a file beside the link's TARGET, which the folded text does not name. Windows
+      folds the `..` before it looks at the disk, so the same target reaches `x` there. On
+      Windows, where no file's name holds a colon, a drive letter at the start of any
+      segment is outside too.
+
+    **The page's root** is the source directory; for a page a mount provides (sphinx-mounts,
+    `[[source.mounts]]`), it is the mount's root set instead (the mapping contract's §9:
+    `dir`; or `files_root` and the folder of each listed file), as declared, together with the
+    files and the folders the mount's `path_check_allow` names, whatever its `path_check` is.
+    The source directory is not part of it: `/_static/logo.png` from a mounted page is
+    refused unless `path_check_allow` names it. The Sphinx half asks
+    `sphinx_mounts.api.document_roots`; a sphinx-mounts without it leaves a page outside the
+    source directory with the folder the page is in as its root.
+
+    **What the page's author wrote is the author's choice.** A target that stands WHOLE in
+    the text the author wrote in the directive for the template to print or to be -- the
+    body of a declared template directive, the text of an inline `ub-template` -- is not
+    refused, wherever in that use's output it stands. It is the target AS THE PAGE'S NODE
+    HOLDS IT that is looked for in the text as it is written: where the markup rewrites a
+    path (`%20` in a Markdown link, a backslash escape in reStructuredText) the two differ,
+    and the path is judged. Two ways to write one that stands: without the escape (in
+    Markdown `[x](<../secret file.txt>)`), or beside the reference, in a comment,
+    say -- any place in the text counts where it stands whole. Whole: before it is the text's start,
+    white space or one of `` ` " ' ( < [ { : ``, and after it the text's end, white space or
+    one of `` ` " ' ) > ] } # `` (white space is Unicode's `White_Space`, which U+001C to
+    U+001F are not); so `../a.png.bak` in the text allows no `../a.png`. An
+    argument, an option and `:ctx:` are data, and a template file or a declaration's `body`
+    is the template's own text: a path in one of them is judged.
+
+    **Not judged:** a target that names no file: one that holds `://`, and an image's `data:`
+    (a DOWNLOAD's `data:` is a path); an image's `:target:`, a link nothing copies; and a
+    substitution that the page, not the output, defines (a MyST substitution of the page or
+    the project is text its author wrote, as above).
+
+    Enforced by: `tests/fixtures/output_targets.toml`, the table of paths behind the first
+    sentence of the rule, and `tests/fixtures/authored_targets.toml`, the table behind
+    *whole*, which ubCode vendors too; corpus `output-names-file-*` and
+    `output-may-name-*`; the second sentence, with real links,
+    `tests/test_output_targets.py`; the published files, `tests/test_output_files.py`.
+
+    *The Sphinx half (informative):* the NODES of the output are judged, which covers every
+    markup and directive that makes one, as soon as they are parsed: after every nested
+    parse inside the output, and once it is parsed. A check once the page is read would come
+    too late: sphinx-needs copies a need's node while it creates the need, and `needextract`
+    publishes the files of the copy. What the page holds before the first transform runs is
+    then judged, or the page's own; so is what a transform of a priority
+    below 0 makes, or of 0 in an extension loaded earlier. A
+    picture that a later transform makes is judged at priority 9 (at 10 Sphinx takes the line
+    of every image away) and at `doctree-read`, before Sphinx's collectors, by its place: IF
+    it carries the place of a use it is taken for output, also when it is the page's own
+    image, in the table row of the use, that the transform built again; one that carries no
+    place is not seen, nor is an image that a transform of priority 9 makes in an extension
+    loaded later. sphinxcontrib-video registers its
+    files while its directive runs, so a `video`, and a preset of it, is judged from its
+    arguments and `:poster:` before that; any other extension that copies a file without
+    such a node is the project's responsibility, like the directives above, and so is a
+    directive that creates a need (sphinx-needs' `create_need`) with content of another
+    markup, which a parser of its own reads.
 11. **Dependencies.** Every template, context and `:file:` a use reads — including a
     missing or refused one — is a dependency of the page, so creating or editing it
     re-reads the page. Enforced by: test `test_templates.py::test_every_input_is_a_dependency`.
@@ -853,7 +978,7 @@ half reports each as the warning type `ub_directives` with the code as its subty
 | `template_output_limit` | `template.output_limit` | §7.5 |
 | `template_disabled` | `template.template_disabled` | §7.6 |
 | `template_nested_expansion` | `template.nested_expansion` | §7.10 |
-| `template_output_reads_file` | `template.output_reads_file` | §7.10 |
+| `template_output_reads_file` | `template.output_reads_file` | §7.10: a directive that reads a file; a file outside the page's root |
 | `template_heading` | `template.heading` | §7.8 |
 | `template_markup_construct` | `template.markup_construct` | §7.9 |
 | `directive_template_unknown_key` | `config.directive_template_unknown_key` | §5.1 |
@@ -867,8 +992,9 @@ myst-parser).
 
 ## 9. The corpora
 
-1. Both corpora are canonical here; ubCode vendors each byte-for-byte with a provenance
-   block prepended, pinned by a digest and a case-count fence
+1. Both corpora, and the tables `output_targets.toml` and `authored_targets.toml` (§7.10),
+   are canonical here; ubCode vendors each byte-for-byte with a provenance block prepended, pinned by a digest
+   and a case-count fence
    (`rust/ubc_parser_ctrl/tests/conformance/mod.rs`). A change to a corpus is a change to
    this contract and owes ubCode a re-vendor.
 2. Their bytes are protected: `.gitattributes` pins LF, and the taplo and yamlfmt hooks
