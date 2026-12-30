@@ -86,7 +86,8 @@ _PRE_RELEASE = re.compile(r"[1-9][0-9]*(?:a|b|rc)[1-9][0-9]*")
 
 # the codes of an ExchangeError: no record can be read from the source
 INVALID_JSON = "invalid_json"
-"""The file cannot be read, is not UTF-8, or is not valid JSON."""
+"""The file cannot be read, is not UTF-8, is not valid JSON, or is beyond what the
+interpreter's ``json`` reads."""
 NOT_AN_OBJECT = "not_an_object"
 """The top level is not a JSON object."""
 FORMAT_VERSION_INVALID = "format_version_invalid"
@@ -890,7 +891,9 @@ def _check_format_version(stated: Any) -> None:
 def parse(text: str | bytes) -> Document:
     """Parse a needs exchange file's text (``bytes`` are decoded as UTF-8).
 
-    :raises ExchangeError: If it is not UTF-8, not JSON, or not a JSON object.
+    :raises ExchangeError: If it is not UTF-8, not JSON, or not a JSON object, or if it
+        is beyond what the interpreter's ``json`` reads: nested too deep, or an integer
+        of too many digits (contract section 2.4).
     """
     if isinstance(text, bytes):
         try:
@@ -901,6 +904,17 @@ def parse(text: str | bytes) -> Document:
         data = json.loads(text)
     except json.JSONDecodeError as err:
         raise ExchangeError(INVALID_JSON, f"not valid JSON: {err}") from err
+    except RecursionError as err:
+        raise ExchangeError(
+            INVALID_JSON, "nested too deep to read by this interpreter's JSON parser"
+        ) from err
+    except ValueError as err:
+        # after its subclass ``JSONDecodeError``: an integer of more digits than the
+        # interpreter converts, or, from the pure Python ``json`` before 3.14 (an
+        # interpreter built without the C one), an escape such as ``\u-123``
+        raise ExchangeError(
+            INVALID_JSON, "a number too long to read, or an invalid character escape"
+        ) from err
     if not isinstance(data, dict):
         raise ExchangeError(NOT_AN_OBJECT, "the top level is not a JSON object")
     return Document(data)
