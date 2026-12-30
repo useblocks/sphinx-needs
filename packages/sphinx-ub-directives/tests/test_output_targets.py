@@ -23,13 +23,18 @@ from .corpus import FIXTURES, load
 TABLE = "output_targets.toml"
 
 #: The number of ``[[case]]`` rows of the table (ubCode's copy has to follow a change).
-EXPECTED_CASE_COUNT = 71
+EXPECTED_CASE_COUNT = 73
+
+#: The second table: when a path stands whole in the text an author wrote.
+AUTHORED = "authored_targets.toml"
+EXPECTED_AUTHORED_COUNT = 63
 
 KEYS = frozenset(
     {"name", "why", "target", "kind", "source", "folder", "roots", "leaves"}
 )
 
 CASES = load(TABLE)
+AUTHORED_CASES = load(AUTHORED)
 
 
 def _rows() -> list[Any]:
@@ -45,10 +50,12 @@ def _bases(case: dict[str, Any]) -> tuple[str, str, list[str]]:
     return source, case.get("folder", "/w/docs/guide"), case.get("roots", [source])
 
 
-def test_the_table_still_has_every_case() -> None:
+def test_the_tables_still_have_every_case() -> None:
     assert len(CASES) == EXPECTED_CASE_COUNT
-    names = Counter(case["name"] for case in CASES)
-    assert [name for name, count in names.items() if count > 1] == []
+    assert len(AUTHORED_CASES) == EXPECTED_AUTHORED_COUNT
+    for cases in (CASES, AUTHORED_CASES):
+        names = Counter(case["name"] for case in cases)
+        assert [name for name, count in names.items() if count > 1] == []
 
 
 def test_every_case_is_complete() -> None:
@@ -57,11 +64,15 @@ def test_every_case_is_complete() -> None:
         assert {"name", "why", "target", "leaves"} <= set(case), case
         assert case.get("kind", "image") in {"image", "download"}, case
         assert isinstance(case["leaves"], bool), case
+    for case in AUTHORED_CASES:
+        assert set(case) - {"target"} == {"name", "why", "text", "whole"}, case
+        assert isinstance(case["whole"], bool), case
 
 
-def test_the_table_records_where_it_is_canonical() -> None:
-    header = (FIXTURES / TABLE).read_text(encoding="utf-8")
-    assert f"packages/sphinx-ub-directives/tests/fixtures/{TABLE}" in header
+@pytest.mark.parametrize("table", [TABLE, AUTHORED])
+def test_the_table_records_where_it_is_canonical(table: str) -> None:
+    header = (FIXTURES / table).read_text(encoding="utf-8")
+    assert f"packages/sphinx-ub-directives/tests/fixtures/{table}" in header
     assert "THIS copy is CANONICAL" in header
 
 
@@ -181,6 +192,70 @@ def test_up_from_a_link_to_another_file_inside(tree: Path) -> None:
     assert _leaves(tree, "guide/in/../logo.png") is False
 
 
+@pytest.mark.parametrize(
+    ("target", "outside"),
+    [
+        # one name to POSIX (nothing of it exists), two folders to Windows: `x\\y/../..` is
+        # `docs/..` to the one and `docs` to the other
+        ("x\\y/../../elsewhere/secret.txt", os.name != "nt"),
+        ("guide\\..\\x/../../elsewhere/secret.txt", True),
+        ("x\\y/../guide/beside.png", False),
+        ("guide\\..\\img\\own.png", False),
+        ("pics\\link\\..\\secret.txt", os.name != "nt"),
+        ("pics/link\\../secret.txt", os.name != "nt"),
+    ],
+)
+def test_a_backslash_with_a_dot_dot_stays_inside_by_both_readings(
+    tree: Path, target: str, outside: bool
+) -> None:
+    """The text half takes a ``\\`` for a separator; on POSIX the file system does not, so the
+    file it reaches by the target AS WRITTEN has to be inside too."""
+    reached = os.path.realpath(f"{tree / 'docs'}/{target}")
+    if not Path(reached).is_relative_to(tree / "docs"):
+        assert outside
+    assert _leaves(tree, target) is outside
+
+
+@pytest.mark.parametrize("linked", ["folder", "source", "root", "all"])
+def test_two_spellings_of_one_place_are_one_place(tree: Path, linked: str) -> None:
+    """A workspace reached through a link (``/tmp`` on macOS): one base is spelled through
+    the link and another is not. A target inside by the bases as written OR by the bases
+    resolved is inside; one outside by both is outside."""
+    _link(tree.parent / f"{tree.name}-link", tree)
+    through = tree.parent / f"{tree.name}-link" / "docs"
+    docs = tree / "docs"
+
+    def leaves(target: str) -> bool:
+        return _files.leaves(
+            target,
+            (through if linked in ("folder", "all") else docs) / "guide",
+            through if linked in ("source", "all") else docs,
+            [through if linked in ("root", "all") else docs],
+            image=True,
+        )
+
+    assert not leaves("beside.png")
+    assert not leaves("../img/own.png")
+    assert not leaves("/img/own.png")
+    assert not leaves("../staged/a.png")
+    assert leaves("../../elsewhere/secret.txt")
+    assert leaves("/../elsewhere/secret.txt")
+    assert leaves("../pics/link/../secret.txt") is (os.name != "nt")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows folds the `..` first")
+def test_really_inside_asks_where_the_root_really_is(tree: Path) -> None:
+    """The root is itself a link, and the page stands in a folder linked out of it: up from
+    a link that leads back in reaches a file really inside, by the root's real place."""
+    _link(tree / "docs" / "pages", tree / "cache" / "pages")
+    (tree / "cache" / "pages").mkdir()
+    _link(tree / "cache" / "pages" / "back", tree / "docs" / "img")
+    root = tree / "root"
+    _link(root, tree / "docs")
+    target = "back/../logo.png"
+    assert not _files.leaves(target, root / "pages", root, [root], image=True)
+
+
 @pytest.mark.parametrize("target", ["img/c:x.png", "/img/c:x.png", "img/../c:/x.png"])
 def test_a_drive_letter_further_on_is_a_path_on_windows(
     tree: Path, target: str, monkeypatch: pytest.MonkeyPatch
@@ -206,47 +281,8 @@ def test_a_name_no_system_can_look_up_leaves(tree: Path, target: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "text",
-    [
-        "../a.png",
-        ".. image:: ../a.png",
-        ".. image:: ../a.png\n   :alt: x",
-        ":download:`../a.png`",
-        ":download:`x <../a.png>`",
-        "![x](../a.png)",
-        '![x](../a.png "title")',
-        "![x](<../a.png>)",
-        "[x](path:../a.png)",
-        "[x](../a.png#part)",
-        "{% set p = '../a.png' %}",
-        '{% for p in ["../a.png"] %}',
-        '<img src="../a.png">',
-        "../a.png.bak and ../a.png",
-    ],
+    "case", [pytest.param(case, id=case["name"]) for case in AUTHORED_CASES]
 )
-def test_a_target_that_stands_whole_in_a_text(text: str) -> None:
-    assert _files.stands_whole("../a.png", text)
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "",
-        "../a.png.bak",
-        "../../a.png",
-        "x/../a.png",
-        "/../a.png",
-        "../a.png/b",
-        "x../a.png",
-        "../a.png?x",
-        "-../a.png",
-        "{{ pic }}",
-        "a.png",
-    ],
-)
-def test_a_part_of_a_longer_path_is_not_the_whole(text: str) -> None:
-    assert not _files.stands_whole("../a.png", text)
-
-
-def test_an_empty_target_stands_nowhere() -> None:
-    assert not _files.stands_whole("", "x  y")
+def test_a_target_that_stands_whole_in_a_text(case: dict[str, Any]) -> None:
+    found = _files.stands_whole(case.get("target", "../a.png"), case["text"])
+    assert found is case["whole"], case["why"]

@@ -44,6 +44,10 @@ options = { text = {} }
 body = "{{ options.text | replace('~', '\\n') }}"
 options = { text = {} }
 markup = "md"
+
+[parse.directive_templates.named]
+body = ".. image:: {{ argument }}"
+argument = {}
 """
 
 #: Lets a project's own folder hold an extension.
@@ -262,6 +266,77 @@ def test_no_construct_publishes_a_file_from_outside(
     assert "After." in Path(app.outdir, "index.html").read_text(encoding="utf-8")
 
 
+#: What a directive refused only WITH AN OPTION lets through when it is allowed (contract
+#: §7.10): it parses, or inserts, text whose lines are not the use's.
+WITHIN = {
+    "csv-image": '.. csv-table:: T~~   ".. image:: ../secret-one.png"',
+    "csv-card": '.. csv-table:: T~~   ".. card:: C~      :img-top: ../secret-one.png~~      t"',
+    "csv-include": '.. csv-table:: T~~   ".. include:: ../secret-four.txt"',
+    "csv-literalinclude": '.. csv-table:: T~~   ".. literalinclude:: ../secret-four.txt"',
+    "csv-in-a-note": '.. note::~~   .. csv-table:: T~~      ".. include:: ../secret-four.txt"',
+    "csv-then-include": '.. csv-table:: T~~   ".. note:: x"~~.. include:: ../secret-four.txt',
+    "csv-then-a-use": '.. csv-table:: T~~   ".. note:: x"~~.. ub-template::~~   DEEP {{ 1 }}',
+    "report-then-include": ".. needreport::~   :types:~~.. include:: ../secret-four.txt",
+    "report-then-card": ".. needreport::~   :types:~~.. card:: C~   :img-top: ../secret-one.png",
+    "report-then-a-use": ".. needreport::~   :types:~~.. ub-template::~~   DEEP {{ 1 }}",
+    "raw-then-include": ".. raw:: html~~   <b>x</b>~~.. include:: ../secret-four.txt",
+    "need-with-csv": '.. req:: T~   :id: REQ_LEAK~~   .. csv-table:: T~~      ".. image:: ../secret-one.png"',
+}
+#: The same after or in a need, where the project's needs have a template by default.
+TEMPLATED = {
+    "then-include": ".. req:: T~   :id: REQ_LEAK~~   text~~.. include:: ../secret-four.txt",
+    "then-card": ".. req:: T~   :id: REQ_LEAK~~   text~~.. card:: C~   :img-top: ../secret-one.png",
+    "card-in-it": ".. req:: T~   :id: REQ_LEAK~~   .. card:: C~      :img-top: ../secret-one.png",
+}
+
+
+def _within() -> list[Any]:
+    rows = [pytest.param(text, "", id=name) for name, text in WITHIN.items()]
+    conf = (
+        "needs_template_folder = 'needs_templates/'\n"
+        "needs_fields = {'template': {'default': 'tpl'}}\n"
+    )
+    return rows + [
+        pytest.param(text, conf, id=f"templated-need-{name}")
+        for name, text in TEMPLATED.items()
+    ]
+
+
+@pytest.mark.parametrize("name", ["index.rst", "index.md"])
+@pytest.mark.parametrize(("text", "conf"), _within())
+def test_what_an_allowed_directive_parses_is_output(
+    make_app: MakeApp, tmp_path: Path, name: str, text: str, conf: str
+) -> None:
+    """Judged by the files AND by the page's text: an ``include`` prints a file into it."""
+    page = (
+        _page(f".. leak::\n   :text: {text}\n\nAfter.\n")
+        if name == "index.rst"
+        else f"# Case\n\n```{{leak}}\n:text: '{text}'\n```\n\nAfter.\n"
+    )
+    app = _build(
+        make_app,
+        tmp_path,
+        {
+            name: page,
+            "zz.rst": _page(".. needextract::\n   :types: req\n", "Extract"),
+            "needs_templates/tpl.need": "Body\n\n{{ content }}\n\n.. note:: of the project\n",
+        },
+        conf=conf,
+    )
+    assert not {n for n in published(app) if n.startswith("secret")}
+    registered = [*app.env.images, *app.env.dlfiles]
+    assert not [n for n in registered if "secret" in n], registered
+    for built in Path(app.outdir).glob("*.html"):
+        html = built.read_text(encoding="utf-8")
+        assert "harmless" not in html
+        assert "DEEP" not in html
+    index = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+    assert "After." in index
+    refused = [w for w in build_warnings(app) if "[ub_directives.template_" in w]
+    assert len(refused) == 1, build_warnings(app)
+    assert f"{name}:{4 if name == 'index.rst' else 3}: " in refused[0]
+
+
 def test_an_image_goes_and_a_download_keeps_its_text(
     make_app: MakeApp, tmp_path: Path
 ) -> None:
@@ -324,6 +399,25 @@ def test_the_pages_own_files_are_the_pages(make_app: MakeApp, tmp_path: Path) ->
     }
 
 
+@pytest.mark.parametrize("cell", ["image", "download", "substitution"])
+def test_the_pages_own_file_in_the_table_row_of_a_use(
+    make_app: MakeApp, tmp_path: Path, cell: str
+) -> None:
+    """The cells of a grid table's row have one line: what the page writes beside a use is
+    the page's, and what the use's output holds is judged all the same."""
+    own = {
+        "image": ".. image:: ../secret-two.png",
+        "download": ":download:`../secret-two.png`",
+        "substitution": "|pic|",
+    }[cell]
+    row = f"| {'.. leak::':38} | {own:38} |\n| {'   :text: .. image:: ../secret-one.png':38} | {'':38} |\n"
+    rule = f"+{'-' * 40}+{'-' * 40}+\n"
+    page = _page(f"{rule}{row}{rule}\n.. |pic| image:: ../secret-two.png\n")
+    app = _build(make_app, tmp_path, {"index.rst": page})
+    assert len(findings(app)) == 1
+    assert published(app) == {"secret-two.png"}
+
+
 LATE = """\
 from docutils import nodes
 from docutils.parsers.rst import Directive
@@ -378,6 +472,28 @@ def test_a_picture_a_transform_makes_of_output_is_judged(
     assert len(findings(app)) == 2
 
 
+def test_a_picture_a_transform_makes_where_the_page_has_its_own(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """In the row of a use a transform's picture has the use's line, and is judged: only what
+    the page held once it was parsed is known to be the page's."""
+    rule = f"+{'-' * 40}+{'-' * 40}+\n"
+    cells = [".. leak::", "   :text: .. late:: ../secret-one.png"]
+    own = [".. image:: ../secret-two.png", ""]
+    row = "".join(f"| {a:38} | {b:38} |\n" for a, b in zip(cells, own, strict=True))
+    try:
+        app = _build(
+            make_app,
+            tmp_path,
+            {"late_picture.py": LATE, "index.rst": _page(f"{rule}{row}{rule}")},
+            conf=LOCAL.format(name="late_picture"),
+        )
+    finally:
+        sys.modules.pop("late_picture", None)
+    assert published(app) == {"secret-two.png"}
+    assert len(findings(app)) == 1
+
+
 # --- the text the page's author wrote -------------------------------------------------
 
 
@@ -420,6 +536,7 @@ def test_a_target_in_the_authored_text_is_the_authors(
             "   .. image:: {{ p }}\n",
             id="ctx",
         ),
+        pytest.param(".. named:: ../secret-one.png\n", id="argument"),
         pytest.param(".. ub-template::\n   :file: pic.rst.j2\n", id="template-file"),
         pytest.param(
             ".. emit::\n\n   A picture: ../secret-one.png\n\n"
@@ -440,6 +557,45 @@ def test_a_target_the_author_did_not_write_whole_is_refused(
     assert len(findings(app)) == 1
 
 
+@pytest.mark.parametrize(
+    ("name", "directive", "body", "allowed"),
+    [
+        ("index.md", "ub-template", "[x](../secret%20six.txt)", False),
+        ("index.md", "ub-template", "[x](<../secret six.txt>)", True),
+        (
+            "index.md",
+            "ub-template",
+            "[x](../secret%20six.txt) {# ../secret six.txt #}",
+            True,
+        ),
+        ("index.rst", "ub-template", ".. image:: ../secret\\ six.txt", False),
+        (
+            "index.rst",
+            "ub-template",
+            "{# ../secret six.txt #}.. image:: ../secret\\ six.txt",
+            True,
+        ),
+        ("index.rst", "emit", ":download:`x <../secret six.txt>`", True),
+    ],
+)
+def test_the_author_writes_the_target_as_the_page_reads_it(
+    make_app: MakeApp,
+    tmp_path: Path,
+    name: str,
+    directive: str,
+    body: str,
+    allowed: bool,
+) -> None:
+    """The text is searched for the target as the node holds it (§7.10): a path the markup
+    rewrites does not stand there, unless it is written plainly as well."""
+    _write(tmp_path, {"secret six.txt": "harmless six\n"})
+    md = f"# M\n\n```{{{directive}}}\n{body}\n```\n"
+    page = md if name == "index.md" else _page(f".. {directive}::\n\n   {body}\n")
+    app = _build(make_app, tmp_path, {name: page})
+    assert bool(published(app)) == allowed, build_warnings(app)
+    assert len(findings(app)) == (not allowed)
+
+
 def test_a_myst_substitution_of_the_page_is_the_pages(
     make_app: MakeApp, tmp_path: Path
 ) -> None:
@@ -455,6 +611,41 @@ def test_a_myst_substitution_of_the_page_is_the_pages(
         conf="myst_enable_extensions = ['substitution']\n",
     )
     assert published(app) == {"secret-one.png"}
+    assert len(findings(app)) == 1
+
+
+def test_a_substitution_of_the_project_is_the_projects(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """``myst_substitutions``, in Markdown output of a reStructuredText page."""
+    page = _page(".. leak-md::\n   :text: {{ pic }}\n")
+    app = _build(
+        make_app,
+        tmp_path,
+        {"index.rst": page},
+        conf="myst_enable_extensions = ['substitution']\n"
+        "myst_substitutions = {'pic': '![x](../secret-one.png)'}\n",
+    )
+    assert published(app) == {"secret-one.png"}
+    assert findings(app) == []
+
+
+def test_a_finding_names_the_target_as_written(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    page = _page(".. leak::\n   :text: .. image:: img/.././../secret-one.png\n")
+    app = _build(make_app, tmp_path, {"index.rst": page})
+    assert len(findings(app)) == 1
+    assert "'img/.././../secret-one.png'" in findings(app)[0]
+
+
+def test_a_link_that_holds_more_than_the_image_stays(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    page = "# Case\n\n```{leak-md}\n:text: '[words ![x](../secret-one.png)](https://example.com)'\n```\n"
+    app = _build(make_app, tmp_path, {"index.md": page})
+    html = Path(app.outdir, "index.html").read_text(encoding="utf-8")
+    assert re.search(r'<a [^>]*href="https://example.com"[^>]*>words', html)
     assert len(findings(app)) == 1
 
 
@@ -488,6 +679,22 @@ def test_a_staged_tree_keeps_its_pictures(make_app: MakeApp, tmp_path: Path) -> 
     assert len(findings(app)) == 1
 
 
+@pytest.mark.skipif(os.name == "nt", reason="file symlinks need elevated rights there")
+def test_a_page_that_is_a_link_counts_from_where_it_is_listed(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    page = _page(".. leak::\n   :text: .. image:: ../own.png\n")
+    _write(tmp_path, {"cache/deep/er/page.rst": page})
+    (tmp_path / "docs" / "sub").mkdir(parents=True)
+    (tmp_path / "docs" / "sub" / "page.rst").symlink_to(
+        tmp_path / "cache" / "deep" / "er" / "page.rst"
+    )
+    index = _page(".. toctree::\n\n   sub/page\n")
+    app = _build(make_app, tmp_path, {"index.rst": index})
+    assert published(app) == {"own.png"}
+    assert findings(app) == []
+
+
 MOUNT = """
 [[source.mounts]]
 dir = "../bundle"
@@ -502,7 +709,7 @@ MOUNTED = (
 )
 
 
-def _mounted(make_app: MakeApp, tmp_path: Path) -> SphinxTestApp:
+def _mounted(make_app: MakeApp, tmp_path: Path, mount: str = MOUNT) -> SphinxTestApp:
     _write(
         tmp_path,
         {
@@ -516,8 +723,11 @@ def _mounted(make_app: MakeApp, tmp_path: Path) -> SphinxTestApp:
         make_app,
         tmp_path,
         {
-            "ubproject.toml": CONFIG + MOUNT,
-            "index.rst": _page(".. toctree::\n\n   m/sub/page\n"),
+            "ubproject.toml": CONFIG + mount,
+            "index.rst": _page(".. toctree::\n\n   m/sub/page\n   sub/host\n"),
+            "sub/host.rst": _page(
+                ".. leak::\n   :text: .. image:: ../img/deep.png\n", "Host"
+            ),
             "_static/logo.png": "logo\n",
             "_static/other.png": "other\n",
         },
@@ -531,10 +741,26 @@ def test_a_mounted_page_has_the_roots_of_its_mount(
     """The mount's folder and what ``path_check_allow`` adds; the host's other files are
     outside, and the message names the key."""
     app = _mounted(make_app, tmp_path)
-    assert published(app) == {"beside.png", "up.png", "logo.png", "gen.png"}
+    # ``deep.png`` is a HOST page's, whose root is the source directory all the same
+    names = {"beside.png", "up.png", "logo.png", "gen.png", "deep.png"}
+    assert published(app) == names
     found = findings(app)
     assert len(found) == 3, found
     assert all("path_check_allow" in message for message in found)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need elevated rights there")
+def test_a_mount_declared_through_a_link_to_the_workspace(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """The mount's ``dir`` is spelled through a link and the allowed folder is not (Sphinx
+    resolves the source directory): one place in two spellings."""
+    other = tmp_path.parent / f"{tmp_path.name}-link"
+    other.symlink_to(tmp_path, target_is_directory=True)
+    mount = MOUNT.replace("../bundle", (other / "bundle").as_posix())
+    app = _mounted(make_app, tmp_path, mount)
+    assert "gen.png" in published(app)
+    assert len(findings(app)) == 3
 
 
 @pytest.mark.parametrize("gone", ["function", "module"])
@@ -549,7 +775,7 @@ def test_an_older_sphinx_mounts_gives_the_pages_folder(
     else:
         monkeypatch.setitem(sys.modules, "sphinx_mounts.api", None)
     app = _mounted(make_app, tmp_path)
-    assert published(app) == {"beside.png"}
+    assert published(app) == {"beside.png", "deep.png"}
     assert len(findings(app)) == 6
 
 
@@ -634,6 +860,9 @@ def _video(make_app: MakeApp, tmp_path: Path, use: str) -> SphinxTestApp:
         (".. video:: own.png /img/deep.png", {"own.png", "img/deep.png"}, 0),
         (".. video:: ../secret-one.png", set(), 1),
         (".. video:: own.png ../secret-one.png", set(), 1),
+        (".. video:: ../secret-one.png ../secret-two.png", set(), 2),
+        (".. Video:: ../secret-one.png", set(), 1),
+        (".. video:: own.png~   :poster: data:image/../../../x", {"own.png"}, 0),
         (".. video:: own.png~   :poster: ../secret-one.png", set(), 1),
         (".. video:: own.png~   :poster: https://example.com/../x", {"own.png"}, 0),
         # a preset is judged as its base, written with the preset's values (§7.10)

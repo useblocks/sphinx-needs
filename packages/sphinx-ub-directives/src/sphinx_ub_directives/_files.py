@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
@@ -68,21 +68,34 @@ def leaves(
     """Whether ``target`` names a file outside the page's root (the whole rule): as text
     (:func:`leaves_as_text`), or, with a ``..``, because the file the SYSTEM reaches is
     neither the one the folded text names nor really inside. A link the project placed in
-    its root is part of it; ``link/../x`` is beside the link's target."""
+    its root is part of it; ``link/../x`` is beside the link's target.
+
+    One place may be spelled in two ways, through a link and not (a workspace below
+    ``/tmp``): the text is folded over the bases as written, and then over the same bases
+    resolved. Inside by either is inside; the target itself is never resolved for it."""
     if not names_file(target, image=image):
         return False
-    if leaves_as_text(target, folder, source, roots):
-        return True
-    target = target.replace("\\", "/")
-    if "\0" in target or (WINDOWS and _DRIVE_FURTHER_ON.search(target)):
+    slashed = target.replace("\\", "/")
+    if "\0" in target or (WINDOWS and _DRIVE_FURTHER_ON.search(slashed)):
         return True  # no file's name holds a NUL, nor a colon on Windows
-    if ".." not in target.split("/"):
-        return False
-    path = _joined(target, folder, source)
-    reached = os.path.realpath(path)
-    if reached == os.path.realpath(os.path.normpath(path)):
-        return False
-    return not _within(reached, map(os.path.realpath, roots))
+    climbs = ".." in slashed.split("/")
+    real_roots = [os.path.realpath(root) for root in roots]
+    # outside Windows a ``\`` is part of a name to the system, which reaches the target as it
+    # is written, whatever the text half took it for: both readings have to stay inside
+    reached = (
+        {os.path.realpath(_joined(t, folder, source)) for t in (slashed, target)}
+        if climbs
+        else set()
+    )
+    written = (folder, source, roots)
+    resolved = (os.path.realpath(folder), os.path.realpath(source), real_roots)
+    for base, top, within in (written, resolved):
+        if leaves_as_text(target, base, top, within):
+            continue
+        named = os.path.realpath(os.path.normpath(_joined(slashed, base, top)))
+        if all(file == named or _within(file, real_roots) for file in reached):
+            return False
+    return True
 
 
 def _joined(
@@ -100,19 +113,23 @@ def _within(path: str, roots: Iterable[str | os.PathLike[str]]) -> bool:
 def stands_whole(target: str, text: str) -> bool:
     """Whether ``target`` stands in ``text``, and not as a part of a longer path: before it
     the text's start, white space or one of `` ` " ' ( < [ { : ``, after it the text's end,
-    white space or one of `` ` " ' ) > ] } # ``."""
-    return bool(target) and bool(
-        re.search(
-            rf"(?<![^\s`\"'(<\[{{:]){re.escape(target)}(?![^\s`\"')>\]}}#])", text
-        )
-    )
+    white space or one of `` ` " ' ) > ] } # ``. (White space is Unicode's; Python counts
+    U+001C to U+001F as well.) The text is searched as it is written."""
+    before = r"(?<![^\s`\"'(<\[{:])(?<![\x1c-\x1f])"
+    after = r"(?![^\s`\"')>\]}#])(?![\x1c-\x1f])"
+    return bool(target) and bool(re.search(before + re.escape(target) + after, text))
 
 
 # --- the output of a use ---------------------------------------------------------------
 
-#: ``env.temp_data`` key: ``{(source, line): Output}``, every use of the page whose output
-#: is parsed, by the place all of its output carries.
+#: ``env.temp_data`` key: ``{(source, line): Output}``, every use of the page, by its place.
+#: For ONE road: a picture that a transform makes, once the page is parsed, of a node that a
+#: directive of the output returned (:func:`judge_later`). Output itself is judged while it is
+#: parsed, where every node is known to be output, whatever place it carries.
 OUTPUTS: Final = "ub_directives_outputs"
+#: ``env.temp_data`` key: the nodes that named a file once the page was parsed, by identity
+#: (the nodes are kept, so that no later one takes an identity over).
+PARSED: Final = "ub_directives_parsed"
 
 
 @dataclass(frozen=True)
@@ -131,7 +148,7 @@ class Output:
 
 
 def note_output(env: Any, output: Output) -> None:
-    """Remember ``output``, whose nodes will carry its place."""
+    """Remember ``output`` by its place."""
     key = (output.place.source, output.place.line)
     env.temp_data.setdefault(OUTPUTS, {})[key] = output
 
@@ -212,82 +229,68 @@ def _target(node: nodes.Element) -> str:
     return str(node.get("uri" if isinstance(node, nodes.image) else "reftarget", ""))
 
 
-def _output_of(
-    node: nodes.Element, outputs: Mapping[tuple[str, int], Output]
-) -> Output | None:
-    """The output ``node`` is part of, by the place it carries or by that of the text it
-    stands in (a role in an ``{eval-rst}`` is given a line of its own that is not one of the
-    page). No further up: a list item's place is that of the first thing in it, which may be
-    a use, and the page may write the rest."""
-    at: Any = node
-    while at is not None:
-        output = outputs.get((str(at.source), at.line))
-        if output is not None:
-            return output
-        at = at.parent
-        if not isinstance(at, nodes.Inline | nodes.TextElement | nodes.field):
-            return None
-    return None
+def _refused(node: nodes.Element, output: Output, env: Any) -> bool:
+    return refuses(output, _target(node), env, image=isinstance(node, nodes.image))
 
 
-def judge(
-    found: Sequence[nodes.Node], env: Any, output: Output | None = None
-) -> list[nodes.Node]:
-    """``found`` without the files a template's output may not publish. An image goes, with
-    its figure and its link; a download keeps its text.
-
-    :param found: The nodes to judge, changed in place below the first level.
-    :param output: The output all of ``found`` is; without it, a node is judged when it
-        carries the place of an output.
-    """
-    outputs = env.temp_data.get(OUTPUTS)
+def judge(found: Sequence[nodes.Node], env: Any, output: Output) -> list[nodes.Node]:
+    """``found``, all of it nodes of ``output``, without the files that may not be published.
+    An image goes, with its figure, and with a link that holds nothing else; a download
+    keeps its text. Changed in place below the first level."""
     kept = list(found)
-    if not isinstance(outputs, dict):
-        return kept
-    own: set[tuple[bool, str]] | None = None
     for top in found:
         for node in list(top.findall(_names)):
             assert isinstance(node, nodes.Element)
-            by = output or _output_of(node, outputs)
-            if by is None:
-                continue
-            image = isinstance(node, nodes.image)
-            target = _target(node)
-            root = _outside(by, target, env, image=image)
-            if root is None:
-                continue
-            if own is None:
-                own = _of_the_pages_substitutions(node.document, outputs)
-            if (image, target) in own:
-                continue
-            _report(by, target, root)
-            gone: nodes.Element = node
-            left: list[nodes.Node] = [] if image else list(node.children)
-            while image and gone is not top:
-                parent = gone.parent
-                if not isinstance(parent, nodes.figure) and not (
-                    isinstance(parent, nodes.reference) and len(parent) == 1
-                ):
-                    break
-                gone = parent
-            if gone is top:
-                index = next(i for i, n in enumerate(kept) if n is top)
-                kept[index : index + 1] = left
-            else:
-                gone.parent.replace(gone, left)
+            if _refused(node, output, env):
+                _drop(node, top, kept)
     return kept
 
 
-def _of_the_pages_substitutions(
-    document: nodes.document | None, outputs: Mapping[tuple[str, int], Output]
-) -> set[tuple[bool, str]]:
-    """The files named in substitutions the PAGE defines: used in output, a copy of one
-    stands in the output's text."""
-    definitions = [] if document is None else document.substitution_defs.values()
-    return {
-        (isinstance(node, nodes.image), _target(node))
-        for definition in definitions
-        if (str(definition.source), definition.line) not in outputs
+def _drop(node: nodes.Element, top: nodes.Node, kept: list[nodes.Node]) -> None:
+    """Take a refused ``node`` out of ``top``, one of ``kept``, or that out of ``kept``."""
+    gone = node
+    left: list[nodes.Node] = []
+    if not isinstance(node, nodes.image):
+        left = list(node.children)
+    else:
+        while gone is not top and (
+            isinstance(gone.parent, nodes.figure)
+            or (isinstance(gone.parent, nodes.reference) and len(gone.parent) == 1)
+        ):
+            gone = gone.parent
+    if gone is top:
+        index = next(i for i, n in enumerate(kept) if n is top)
+        kept[index : index + 1] = left
+    else:
+        gone.parent.replace(gone, left)
+
+
+def note_parsed(document: nodes.document, env: Any) -> None:
+    """Remember what names a file now that the page is parsed: output is judged, and the
+    rest is the page's own, on a use's line too (a table's row has one line)."""
+    if env.temp_data.get(OUTPUTS):
+        parsed = env.temp_data.setdefault(PARSED, {})
+        parsed.update((id(node), node) for node in document.findall(_names))
+
+
+def judge_later(document: nodes.document, env: Any) -> None:
+    """Judge what a transform made since (:func:`note_parsed`), by the place it carries: a
+    node on the line of a use is taken for output. A copy of a substitution is not: its
+    definition was the page's, or was judged."""
+    outputs = env.temp_data.get(OUTPUTS) or {}
+    if not outputs:
+        return
+    parsed = env.temp_data.get(PARSED) or {}
+    defined = {
+        (type(node), _target(node))
+        for definition in document.substitution_defs.values()
         for node in definition.findall(_names)
         if isinstance(node, nodes.Element)
     }
+    for node in list(document.findall(_names)):
+        assert isinstance(node, nodes.Element)
+        output = outputs.get((str(node.source), node.line or 0))
+        if output is None or id(node) in parsed:
+            continue
+        if (type(node), _target(node)) not in defined and _refused(node, output, env):
+            _drop(node, document, [])

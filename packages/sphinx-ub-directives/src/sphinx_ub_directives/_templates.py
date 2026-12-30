@@ -19,7 +19,7 @@ from docutils.parsers.rst import Parser as RstParser
 from docutils.statemachine import StringList, string2lines
 from docutils.utils import Reporter, new_document
 from sphinx.application import Sphinx
-from sphinx.util.docutils import LoggingReporter
+from sphinx.util.docutils import LoggingReporter, switch_source_input
 from sphinx.util.logging import suppress_logging
 
 from . import _engine, _refusal
@@ -239,27 +239,34 @@ def splice(
         )
     debug_nodes: list[nodes.Node] = [nodes.literal_block(text, text)] if debug else []
     if host == "rst":
-        source, line = location.source, location.line
-        lines = text.splitlines()
-        if debug:
-            lines += [
-                "",
-                "::",
-                "",
-                *(f"   {x}" if x else "" for x in text.splitlines()),
-                "",
-            ]
-        env.temp_data.setdefault(_refusal.LINES, {})[(source, line)] = output
-        observe(text)
-        directive.state_machine.insert_input(
-            StringList(lines, items=[(source, line - 1)] * len(lines)), source
-        )
-        return []
+        return [*_parse_here(directive, text, output), *debug_nodes]
     observe(text)
     renderer: Any = getattr(directive.state, "_renderer")  # noqa: B009
     with _refusal.parsing(output), _pinned(renderer, output):
         renderer.nested_render_text(text, 0)
     return debug_nodes
+
+
+def _parse_here(directive: Directive, text: str, output: Output) -> list[nodes.Node]:
+    """``text`` parsed as reStructuredText of the page, where ``directive`` stands.
+
+    Into the page's OWN node, and with titles where it takes them: a ``sidebar``, a
+    ``contents``, a transition or a ``grid-item`` asks what it stands in. What was added is
+    taken off again and is what the directive returns. Every line has the directive's place
+    (§1.2), and the offset is 0: docutils looks a line up in the block."""
+    observe(text)
+    source, line = output.place.source, output.place.line
+    lines = text.splitlines()
+    block = StringList(lines, items=[(source, line - 1)] * len(lines))
+    machine: Any = directive.state_machine
+    parent = machine.node
+    assert isinstance(parent, nodes.Element)
+    before = len(parent.children)
+    with _refusal.parsing(output), switch_source_input(directive.state, block):
+        directive.state.nested_parse(block, 0, parent, machine.match_titles)
+    added = parent.children[before:]
+    del parent.children[before:]
+    return added
 
 
 @contextlib.contextmanager
@@ -302,8 +309,8 @@ def _pinned(renderer: Any, output: Output) -> Generator[None]:
 
 class _PinnedRstParser(RstParser):
     """docutils' reStructuredText parser with every input line mapped to one place, the
-    directive's line (§1.2) -- what ``insert_input`` does for the reStructuredText host --
-    so a need or a problem in the output is reported there.
+    directive's line (§1.2), as :func:`_parse_here` does for a page of the same markup, so a
+    need or a problem in the output is reported there.
 
     :meth:`parse` is docutils' own (0.21 and 0.22 alike), handed a ``StringList`` whose
     items all name that place instead of the plain lines."""
@@ -495,7 +502,8 @@ def _splice_other(
         for name, value in getattr(fragment, attribute).items():
             getattr(document, attribute).setdefault(name, value)
     debug_nodes: list[nodes.Node] = [nodes.literal_block(text, text)] if debug else []
-    return [*fragment.children, *debug_nodes]
+    found = judge(fragment.children, document.settings.env, output)
+    return [*found, *debug_nodes]
 
 
 def _parse_other(

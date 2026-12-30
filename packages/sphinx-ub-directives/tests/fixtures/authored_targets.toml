@@ -1,0 +1,396 @@
+# When a path STANDS WHOLE in the text a page's author wrote: the table behind the exemption
+# of `design/directives-contract.md` §7.10, for every implementation of it.
+#
+# Repository of record: useblocks/sphinx-needs (public)
+# Canonical path:       packages/sphinx-ub-directives/tests/fixtures/authored_targets.toml
+#
+# THIS copy is CANONICAL, as `output_targets.toml` beside it is, under the same rules.
+#
+# A case: `name`, `why`, `text` (what the author wrote), `target` (optional, default
+# "../a.png": what a node of the output names), and `whole`: whether the target stands in
+# the text with one of these on each side.
+#   before it: the text's start, white space, or one of  ` " ' ( < [ { :
+#   after it:  the text's end,   white space, or one of  ` " ' ) > ] } #
+# White space is Unicode's White_Space: U+0009 to U+000D, U+0020, U+0085, U+00A0 and the
+# rest of that property, and NOT U+001C to U+001F.
+
+[[case]]
+name = "alone"
+why = "the start and the end of the text"
+text = "../a.png"
+whole = true
+
+[[case]]
+name = "argument"
+why = "after a space, before the end"
+text = ".. image:: ../a.png"
+whole = true
+
+[[case]]
+name = "argument-then-options"
+why = "before a line's end"
+text = ".. image:: ../a.png\n   :alt: x"
+whole = true
+
+[[case]]
+name = "tab"
+why = "a tab is white space"
+text = ".. image::\t../a.png\tx"
+whole = true
+
+[[case]]
+name = "no-break-space"
+why = "so is U+00A0"
+text = "x\u00a0../a.png\u00a0x"
+whole = true
+
+[[case]]
+name = "next-line"
+why = "so is U+0085"
+text = "x\u0085../a.png\u0085x"
+whole = true
+
+[[case]]
+name = "file-separator"
+why = "U+001C is not"
+text = "x\u001c../a.png"
+whole = false
+
+[[case]]
+name = "unit-separator"
+why = "nor is U+001F, after it"
+text = "../a.png\u001fx"
+whole = false
+
+[[case]]
+name = "role"
+why = ":download:`…`"
+text = ":download:`../a.png`"
+whole = true
+
+[[case]]
+name = "role-with-text"
+why = "`text <…>`"
+text = ":download:`x <../a.png>`"
+whole = true
+
+[[case]]
+name = "markdown-image"
+why = "![](…)"
+text = "![x](../a.png)"
+whole = true
+
+[[case]]
+name = "markdown-title"
+why = "before a title"
+text = "![x](../a.png \"t\")"
+whole = true
+
+[[case]]
+name = "markdown-angle"
+why = "![](<…>)"
+text = "![x](<../a.png>)"
+whole = true
+
+[[case]]
+name = "markdown-path"
+why = "path:… (the node holds what follows it)"
+text = "[x](path:../a.png)"
+whole = true
+
+[[case]]
+name = "markdown-fragment"
+why = "…#part (the node holds what stands before it)"
+text = "[x](../a.png#part)"
+whole = true
+
+[[case]]
+name = "single-quotes"
+why = "a literal of the template"
+text = "{% set p = '../a.png' %}"
+whole = true
+
+[[case]]
+name = "double-quotes-in-a-list"
+why = "another"
+text = "{% for p in [\"../a.png\"] %}"
+whole = true
+
+[[case]]
+name = "square-brackets"
+why = "in square brackets"
+text = "[../a.png]"
+whole = true
+
+[[case]]
+name = "braces"
+why = "in braces"
+text = "{../a.png}"
+whole = true
+
+[[case]]
+name = "html"
+why = "an attribute"
+text = "<img src=\"../a.png\">"
+whole = true
+
+[[case]]
+name = "second-place"
+why = "one whole place is enough"
+text = "../a.png.bak and ../a.png"
+whole = true
+
+[[case]]
+name = "with-a-space"
+why = "a target with a space in it"
+text = "[x](<../a b.png>)"
+target = "../a b.png"
+whole = true
+
+[[case]]
+name = "dots-are-dots"
+why = "a target is compared as text, never as a pattern"
+text = "../aXpng"
+whole = false
+
+[[case]]
+name = "absent"
+why = "it does not stand there"
+text = "{{ pic }}"
+whole = false
+
+[[case]]
+name = "empty-text"
+why = "nor in nothing"
+text = ""
+whole = false
+
+[[case]]
+name = "empty-target"
+why = "an empty target stands nowhere"
+text = "x  y"
+target = ""
+whole = false
+
+[[case]]
+name = "another-case"
+why = "letters are compared with their case"
+text = "../A.png"
+whole = false
+
+[[case]]
+name = "escaped"
+why = "the text is searched as it is written: an escape or a %20 is not read"
+text = "[x](../a%20b.png)"
+target = "../a b.png"
+whole = false
+
+[[case]]
+name = "longer-name"
+why = "a longer name is another file's"
+text = "../a.png.bak"
+whole = false
+
+[[case]]
+name = "longer-path-before"
+why = "so is a longer path"
+text = "../../a.png"
+whole = false
+
+[[case]]
+name = "folder-before"
+why = "with a folder before it"
+text = "x/../a.png"
+whole = false
+
+[[case]]
+name = "slash-before"
+why = "with a / before it"
+text = "/../a.png"
+whole = false
+
+[[case]]
+name = "folder-after"
+why = "with a name after it"
+text = "../a.png/b"
+whole = false
+
+[[case]]
+name = "backslash-after"
+why = "after a \\"
+text = "../a.png\\b"
+whole = false
+
+[[case]]
+name = "letter-before"
+why = "a letter before it"
+text = "x../a.png"
+whole = false
+
+[[case]]
+name = "equals-sign-before"
+why = "= is not on the list"
+text = "=../a.png"
+whole = false
+
+[[case]]
+name = "equals-sign-after"
+why = "= is not on the list"
+text = "../a.png="
+whole = false
+
+[[case]]
+name = "comma-before"
+why = ", is not on the list"
+text = ",../a.png"
+whole = false
+
+[[case]]
+name = "comma-after"
+why = ", is not on the list"
+text = "../a.png,"
+whole = false
+
+[[case]]
+name = "bar-before"
+why = "| is not on the list"
+text = "|../a.png"
+whole = false
+
+[[case]]
+name = "bar-after"
+why = "| is not on the list"
+text = "../a.png|"
+whole = false
+
+[[case]]
+name = "semicolon-before"
+why = "; is not on the list"
+text = ";../a.png"
+whole = false
+
+[[case]]
+name = "semicolon-after"
+why = "; is not on the list"
+text = "../a.png;"
+whole = false
+
+[[case]]
+name = "asterisk-before"
+why = "* is not on the list"
+text = "*../a.png"
+whole = false
+
+[[case]]
+name = "asterisk-after"
+why = "* is not on the list"
+text = "../a.png*"
+whole = false
+
+[[case]]
+name = "question-mark-before"
+why = "? is not on the list"
+text = "?../a.png"
+whole = false
+
+[[case]]
+name = "question-mark-after"
+why = "? is not on the list"
+text = "../a.png?"
+whole = false
+
+[[case]]
+name = "exclamation-mark-before"
+why = "! is not on the list"
+text = "!../a.png"
+whole = false
+
+[[case]]
+name = "exclamation-mark-after"
+why = "! is not on the list"
+text = "../a.png!"
+whole = false
+
+[[case]]
+name = "hyphen-before"
+why = "- is not on the list"
+text = "-../a.png"
+whole = false
+
+[[case]]
+name = "hyphen-after"
+why = "- is not on the list"
+text = "../a.png-"
+whole = false
+
+[[case]]
+name = "tilde-before"
+why = "~ is not on the list"
+text = "~../a.png"
+whole = false
+
+[[case]]
+name = "tilde-after"
+why = "~ is not on the list"
+text = "../a.png~"
+whole = false
+
+[[case]]
+name = "closing-parenthesis-before"
+why = ") closes: it does not stand before"
+text = ")../a.png"
+whole = false
+
+[[case]]
+name = "closing-bracket-before"
+why = "] closes: it does not stand before"
+text = "]../a.png"
+whole = false
+
+[[case]]
+name = "greater-than-before"
+why = "> closes: it does not stand before"
+text = ">../a.png"
+whole = false
+
+[[case]]
+name = "closing-brace-before"
+why = "} closes: it does not stand before"
+text = "}../a.png"
+whole = false
+
+[[case]]
+name = "number-sign-before"
+why = "# closes: it does not stand before"
+text = "#../a.png"
+whole = false
+
+[[case]]
+name = "opening-parenthesis-after"
+why = "( opens: it does not stand after"
+text = "../a.png("
+whole = false
+
+[[case]]
+name = "opening-bracket-after"
+why = "[ opens: it does not stand after"
+text = "../a.png["
+whole = false
+
+[[case]]
+name = "less-than-after"
+why = "< opens: it does not stand after"
+text = "../a.png<"
+whole = false
+
+[[case]]
+name = "opening-brace-after"
+why = "{ opens: it does not stand after"
+text = "../a.png{"
+whole = false
+
+[[case]]
+name = "colon-after"
+why = ": opens: it does not stand after"
+text = "../a.png:"
+whole = false

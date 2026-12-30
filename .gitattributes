@@ -100,6 +100,7 @@ packages/ub-needs-exchange/tests/fixtures/need_id_conformance.toml text eol=lf
 packages/sphinx-ub-directives/tests/fixtures/directive_presets_conformance.toml text eol=lf
 packages/sphinx-ub-directives/tests/fixtures/template_directives_conformance.toml text eol=lf
 # and the table of paths behind §7.10's rule, which ubCode is to vendor in the same way
+packages/sphinx-ub-directives/tests/fixtures/authored_targets.toml text eol=lf
 packages/sphinx-ub-directives/tests/fixtures/output_targets.toml text eol=lf
 
 # The committed PlantUML jar. `text=auto` at the top would otherwise ask git to classify a

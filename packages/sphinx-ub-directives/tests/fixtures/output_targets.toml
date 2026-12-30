@@ -28,8 +28,13 @@
 # with real links.
 #
 # Paths are written with `/`. A runner on Windows may give them its own drive and separators,
-# or none: the answers are the same. The letters of a path are compared WITH their case on
-# every platform.
+# or none: this half's answers are the same. One answer of the WHOLE rule differs there: a
+# drive letter further on in a target (`drive-below-a-folder`) is outside on Windows, where no
+# file's name holds a colon. The letters of a path are compared WITH their case on every
+# platform.
+#
+# A target with a NUL in it is outside, on every platform, by the whole rule: no file's name
+# holds one. It is not in the table, since not every reader of TOML hands one on.
 
 [[case]]
 name = "beside-the-page"
@@ -107,6 +112,12 @@ leaves = false
 name = "percent-slash-is-a-name"
 why = "an encoded separator is part of a name"
 target = "..%2F..%2Fsecret.txt"
+leaves = false
+
+[[case]]
+name = "empty"
+why = "an empty target is the page's own folder, and no file"
+target = ""
 leaves = false
 
 [[case]]
@@ -300,6 +311,12 @@ leaves = true
 name = "drive-letter-after-a-slash"
 why = "some readers take the / off first"
 target = "/C:/secret.txt"
+leaves = true
+
+[[case]]
+name = "drive-letter-after-a-backslash"
+why = "with either separator"
+target = '\C:\secret.txt'
 leaves = true
 
 [[case]]

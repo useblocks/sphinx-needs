@@ -31,6 +31,7 @@ repos:
             packages/ub-needs-exchange/tests/fixtures/need_id_conformance\.toml|
             packages/sphinx-ub-directives/tests/fixtures/directive_presets_conformance\.toml|
             packages/sphinx-ub-directives/tests/fixtures/template_directives_conformance\.toml|
+            packages/sphinx-ub-directives/tests/fixtures/authored_targets\.toml|
             packages/sphinx-ub-directives/tests/fixtures/output_targets\.toml
           )$
 
@@ -68,6 +69,7 @@ repos:
             packages/ub-needs-exchange/tests/fixtures/need_id_conformance\.toml$|
             packages/sphinx-ub-directives/tests/fixtures/directive_presets_conformance\.toml$|
             packages/sphinx-ub-directives/tests/fixtures/template_directives_conformance\.toml$|
+            packages/sphinx-ub-directives/tests/fixtures/authored_targets\.toml$|
             packages/sphinx-ub-directives/tests/fixtures/output_targets\.toml$
           )
 

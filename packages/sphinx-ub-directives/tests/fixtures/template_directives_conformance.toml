@@ -2754,6 +2754,32 @@ code = "template_context_unavailable"
 directive = "envy"
 
 [[case]]
+name = "output-a-list-ends-with-the-output"
+why = "a list at the end of an output and the page's own list after the use are two lists: `#.` of the page starts at 1 again"
+config = '''
+[parse]
+ub_template_enabled = true
+'''
+source = '''
+.. ub-template::
+
+   1. {{ "one" }}
+
+#. two
+'''
+equivalent = '''
+1. one
+
+1. two
+'''
+[case.expect]
+expansions = [
+'''
+1. one''',
+]
+findings = []
+
+[[case]]
 name = "output-over-1-mib-is-refused"
 why = "an output over 1 MiB is template_output_limit, and the use renders nothing"
 config = '''
