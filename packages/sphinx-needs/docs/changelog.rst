@@ -117,7 +117,7 @@ Bug fixes
   Found``) or by the kind of the error (``ConnectionError (ConnectionRefusedError)``), no longer by the error's or the
   server's own text, which could name a piece of the password or a token; and a ``needimport`` of a URL with brackets
   that are no IPv6 address is a warning, where it ended the build. See
-  :ref:`what is published of a URL <needimport_address>` for what is still shown. (:pr:`NNNN`) **(changed output)**
+  :ref:`what is published of a URL <needimport_address>` for what is still shown. (:pr:`2759`) **(changed output)**
 
 - 🐛 **A needs.json written for a project whose version is a number can be read again**: with ``version = 1.0`` (a
   number, not text) in ``conf.py``, Sphinx warns about the type and keeps the number, and the ``needs`` builder wrote it
