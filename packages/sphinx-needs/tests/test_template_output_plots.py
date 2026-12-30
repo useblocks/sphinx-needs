@@ -202,6 +202,16 @@ def test_a_plot_of_a_script_on_a_mounted_page(
     assert published == {"s.png", "s.py"}
 
 
+def test_a_plot_of_a_script_outside_the_folder_of_conf_py(tmp_path: Path) -> None:
+    """NOT covered, on any page: drawn into ``scripts``, beside ``plot_directive``."""
+    _write(tmp_path, {"scripts/s.py": SCRIPT})
+    published, warnings = _build(tmp_path, _need(".. plot:: ../scripts/s.py\n", "body"))
+    assert (tmp_path / "out" / "scripts" / "s.png").is_file()
+    assert published == {"s.png", "s.py"}
+    assert warnings
+    assert all(f"[{CODE}]" in w for w in warnings)
+
+
 def test_a_plot_written_on_a_mounted_page_is_drawn_elsewhere(tmp_path: Path) -> None:
     """NOT covered, and pinned so that a change of matplotlib is noticed: it appends the
     page's folder as seen from ``conf.py``, whose ``..`` folds ``plot_directive`` away. The

@@ -853,12 +853,16 @@ reported at that directive; one of :ref:`needs_external_needs` has no location, 
 template that name may come from data. Output naming one outside the source directory (``../shared/logo.png``) is
 reported, one ``needs.template_output_reads_file`` warning per file and need, and the file is still published.
 **Sphinx-Needs 10.0 will not publish it.** On a page `sphinx-mounts <https://sphinx-mounts.useblocks.com/>`__ provides,
-the folders of its mount take the place of the source directory. A path that stands whole in the need's own body, as
-it is written there, is the author's choice and is not reported; one that stands only in a field of the need is. On a
-MyST page the substitutions of the page and the project count as the body does, and in a file included with
-``:relative-images:`` an image's path counts as its author wrote it. A
-file or folder linked into the source directory is inside it, but ``link/../x`` is beside the link's target. To keep
-the file, do one of these:
+the folders of its mount take the place of the source directory. A file or folder linked into the source directory is
+inside it, but ``link/../x`` is beside the link's target.
+
+A path that stands whole in the need's own body, as it is written there, is the author's choice and is not reported;
+one that stands only in a field of the need is, and so is one in a text the body includes. A path is compared as the
+page holds it, so one written with an escape is not found: in Markdown write ``[x](<../a b.txt>)``, not
+``../a%20b.txt``. On a MyST page the substitutions of the page and the project count as the body does, and in a file
+included with ``:relative-images:`` an image's path counts as its author wrote it.
+
+To keep the file, do one of these:
 
 * move it into the source directory;
 * link it there, and name it without a ``..``;
@@ -867,11 +871,13 @@ the file, do one of these:
 
 A link of Markdown to a file (``[text](../notes.txt)``) is a download. An image's ``:target:`` is a link, which
 copies nothing. A need written in another need is judged by its own templates and its own body, and named in the
-warning; what the other need's template wrote, the inner need's body included, is that template's output, and is judged
-by the other need's body. The output is judged as it is parsed: an
-image that a transform makes later, or a file that a directive copies by itself, is not seen. A picture that
-matplotlib's ``plot`` directive draws is not reported on a page inside the folder of ``conf.py``; one that another
-extension draws outside the source directory is.
+warning; what the other need's template wrote, the inner need's body included, is that template's output, and is
+judged by the other need's body. The output is judged as it is parsed: an image that a transform makes later, or a
+file that a directive copies by itself, is not seen.
+
+A picture that matplotlib's ``plot`` directive draws is not reported when the page and the plot's script are inside the
+folder of ``conf.py`` (usually the source directory). Elsewhere it is, on a mounted page for example: give ``plot`` a
+script file inside that folder. One that another extension draws outside the source directory is reported.
 
 **Incremental builds.** Each template file a need reads, or tries to read, is a dependency of its document:
 editing, creating or deleting it re-reads the document. Until a missing template exists, its document is re-read
