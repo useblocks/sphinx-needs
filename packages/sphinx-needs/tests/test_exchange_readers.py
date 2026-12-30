@@ -393,12 +393,12 @@ REMOTE = "http://ext.example/docs/needs.json"
     [
         pytest.param(
             {"body": requests.ConnectionError("no route to host")},
-            "no route to host",
+            "ConnectionError",
             id="no_route",
         ),
         pytest.param(
             {"status": 404, "body": "<html>no such page</html>"},
-            f"404 Client Error: Not Found for url: {REMOTE}",
+            "404 Not Found",
             id="http_404",
         ),
     ],
@@ -470,16 +470,13 @@ def test_a_file_url_is_read(test_app: SphinxTestApp, reader: str):
     indirect=True,
 )
 def test_a_file_url_to_a_missing_file_is_one_warning(test_app: SphinxTestApp):
-    """The reason is the operating system's own words, so only its frame is asserted."""
     app = test_app
     app.build()
     (warning,) = build_warnings(app)
-    assert warning.startswith(
-        f"<srcdir>/index.rst:{IMPORT_LINE}: WARNING: Could not load needs import file "
-        "file:///nonexistent/needs.json: getting it failed: 404 Client Error: "
-    )
-    assert warning.endswith(
-        "for url: file:///nonexistent/needs.json [needs.needimport]"
+    assert warning == at_import(
+        "Could not load needs import file file:///nonexistent/needs.json: "
+        "getting it failed: 404 Not Found",
+        "needimport",
     )
     assert from_file(app) == {}
 

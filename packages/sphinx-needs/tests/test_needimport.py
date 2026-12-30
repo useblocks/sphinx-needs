@@ -471,7 +471,7 @@ def test_needimport_needs_json_download(test_app, snapshot):
     indirect=True,
 )
 def test_needimport_needs_json_download_negative(test_app):
-    """A download that fails is one warning; the reason is the network's own words."""
+    """A download that fails is one warning; the reason names the error."""
     test_app.build()
     assert test_app.statuscode == 0
     (warning,) = build_warnings(test_app)

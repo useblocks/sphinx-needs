@@ -4058,6 +4058,10 @@ keys:
   unless its fragment is that id (``…#{{need['id']}}``).
   |br| The ``target_url`` supports Jinja context ``{{need[]}}``, ``need option`` used as key, e.g ``{{need['id']}}`` or ``{{need['type']}}``.
 :json_url: An url, which can be used to download the ``needs.json`` (or similar) file.
+  |br| A user and a password in it are hidden in the build log and in warnings, where its query is kept; a
+  ``needs.json`` this project writes holds neither them nor the query: see
+  :ref:`what is published of a URL <needimport_address>`. A user and a password in the ``base_url`` are not hidden: it
+  is the link the pages carry.
 :json_path: The path to a ``needs.json`` file located inside your documentation project. Can not be used together with
   ``json_url``. |br| The value must be a relative path, which is relative to the project configuration folder
   (where the **conf.py** is stored). (Since version ``0.7.1``)
