@@ -127,6 +127,9 @@ class DocRoot(NamedTuple):
         below one, as recorded (lexical) and compared resolved
         (:func:`allowed_folders`), or the resolved target of one of its own file
         symlinks (:meth:`BundleTargets.in_allowed_folder`).
+    :param declared: The directories ``roots`` is the resolved form of, as the mount
+        declares them (:func:`_declared_roots`): spelled as the pages' own paths are, for
+        a reader that compares paths as text. The check never reads them.
     """
 
     roots: tuple[Path, ...]
@@ -135,6 +138,21 @@ class DocRoot(NamedTuple):
     allowed: tuple[Path, ...] = ()
     followed: tuple[str, ...] | None = None
     allowed_folders: tuple[Path, ...] = ()
+    declared: tuple[Path, ...] = ()
+
+
+def _declared_roots(
+    files_root: Path | None, listed: Iterable[Path]
+) -> tuple[Path, ...]:
+    """A file-list mount's root set before anything is resolved: ``files_root``, when it
+    is given, then the parent of every listed file, duplicates collapsed.
+
+    Resolved, they are :func:`_listed_roots` or :func:`_files_root_roots`, plus parents
+    that already lie under ``files_root`` and add nothing. (A directory mount's is its
+    ``dir`` itself.)
+    """
+    parents = dict.fromkeys(f.parent for f in listed)
+    return tuple(parents if files_root is None else {files_root: None, **parents})
 
 
 def _dir_root(mount_dir: Path) -> tuple[Path, ...]:
@@ -805,6 +823,7 @@ def _attach_mount_dir(
         index,
         gated=gated,
         followed=tuple(path for path, _target in walk.followed),
+        declared=(mount_dir,),
     )
 
 
@@ -1536,7 +1555,15 @@ def _attach_mount_files(
         if mount.files_root is None
         else _files_root_roots(mount.files_root, listed)
     )
-    return _attach_entries(project, mount, entries, roots, index, gated=gated)
+    return _attach_entries(
+        project,
+        mount,
+        entries,
+        roots,
+        index,
+        gated=gated,
+        declared=_declared_roots(mount.files_root, listed),
+    )
 
 
 def _listed_tail(mount: MountConfig, abs_path: Path, suffix: str) -> str:
@@ -1563,6 +1590,7 @@ def _attach_entries(
     index: int,
     *,
     gated: bool,
+    declared: tuple[Path, ...],
     followed: tuple[str, ...] | None = None,
 ) -> list[str]:
     """Register a mount's ``(docname, abs_path)`` entries.
@@ -1680,6 +1708,7 @@ def _attach_entries(
         mount.path_check_allow,
         followed,
         mount.path_check_allow_folders,
+        declared,
     )
     for docname, abs_path in entries:
         project.docnames.add(docname)

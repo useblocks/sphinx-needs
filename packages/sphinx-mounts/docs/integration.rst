@@ -559,7 +559,8 @@ Python API
 
 An extension or a build integration sometimes has to know which mount provided a
 document — to tag each page with the bundle it came from, or to tell mounted pages
-from the host's own. Two functions answer that, so an integration does not have to
+from the host's own. Two functions answer that, and a third says which directories a
+mounted page is confined to, so an integration does not have to
 read this extension's private state, which can change in any release:
 
 .. code-block:: python
@@ -605,7 +606,32 @@ list in the same order and indexes into it.
    :param source: the application, or its build environment.
    :param docname: any docname.
 
-Both answer for the build in progress, on a fresh and an incremental build alike:
+.. py:function:: sphinx_mounts.api.document_roots(source, docname)
+
+   The directories the mount that provided ``docname`` is confined to: the root set
+   ``path_check`` compares each reference with (:ref:`path-check-allow`), whatever the
+   mount's ``path_check`` is. For an extension that has to say whether a file a page names
+   belongs to the page's bundle.
+
+   Gives ``None`` for a page of the host source directory, a docname the build does not
+   have, and a page of a gated-off mount; else a frozen value with three tuples of
+   absolute paths:
+
+   ``roots``
+      ``dir``; or ``files_root``, when it is set, and the directory of each listed file.
+   ``allowed_files``, ``allowed_folders``
+      The files and the folders the mount's ``path_check_allow`` names.
+
+   The paths are as declared: ``..`` collapsed and symlinks kept, spelled as the page's own
+   path (``env.doc2path(docname)``) is. Resolve both sides to compare real locations, as
+   ``path_check`` does; a bundle's own files that are symlinks out of it are not listed.
+
+   **Provisional:** a later release may add a field, and will not change or remove one.
+
+   :param source: the application, or its build environment.
+   :param docname: any docname.
+
+All three answer for the build in progress, on a fresh and an incremental build alike:
 mounts are discovered when Sphinx looks for source files at the start of each
 build's read phase, so the answer is current from the ``env-get-outdated`` event
 onwards — ``env-before-read-docs``, ``doctree-read``, ``env-updated``,

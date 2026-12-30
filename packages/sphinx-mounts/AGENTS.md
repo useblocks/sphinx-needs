@@ -51,7 +51,7 @@ compat-requirements.txt # released deps the suite needs, for release.yaml's comp
 
 src/sphinx_mounts/
 ├── __init__.py         # package init with the Sphinx setup() entry point
-├── api.py              # the public Python API: which mount provided which docname
+├── api.py              # the public Python API: which mount provided which docname, and its roots
 ├── extension.py        # Sphinx event handlers, including the TOML loader
 ├── config.py           # MountConfig dataclass, hand-rolled validation
 ├── dialect.py          # the variant-condition dialect

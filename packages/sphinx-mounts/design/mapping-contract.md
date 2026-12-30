@@ -768,6 +768,13 @@ below applies to every root as to any other.
 There is no failure case to report: a set of one or more parents always exists,
 so no diagnostic accompanies root computation.
 
+The root set has a second reader. `sphinx_mounts.api.document_roots` gives it out as
+**declared** (`dir`; or `files_root` and each listed file's parent), with the
+`path_check_allow` entries, and sphinx-ub-directives holds a template's output on a
+mounted page to it (its `design/directives-contract.md` §7.10), comparing paths as text
+first. Resolved, the declared set is the table above; the identity set below is not in it.
+Enforced by: `tests/test_api.py::test_document_roots_are_the_ones_the_path_check_reads`.
+
 Every file the document is recorded as depending on must, once resolved, either
 lie in that root set **or be the resolved target of one of the bundle's own
 files** — the mount's *identity set*.
