@@ -437,19 +437,35 @@ As `ub-project`'s contract says of discovery, each of these stays with each cons
 ubCode is to be held to this contract through the corpus. A behaviour ubCode diverges from
 deliberately is a row of its `design/divergence-register.md`, and a reading-corpus case
 it diverges on carries `divergent = { ubcode = "design/divergence-register.md#…" }`. **No
-document-layer case does**: none of the register's needs.json rows is a document-layer
-behaviour. The rows about the file, by subject (as of ubCode `51eb4f4784`):
+case carries one today.** The register is the record of what differs deliberately. The
+list below says only where each subject of its rows about the file belongs in this
+contract, with examples and not every row (read at ubCode `701fd102a7`):
 
-- remote sources and their revalidation (transport; out of scope, §1.4);
-- what the export carries — no `<link>_back` keys, link conditions collapsed, no
-  `created`, no dead-link flags (the writer, a later slice);
-- what an import makes of a record — `:id_prefix:` at resolution, an imported need's
-  `parent_needs`, content parsed in its `doctype`, the winner of a duplicate id, `sections`
-  on an imported need (the ingest layer, §11).
+- **reading the text** (§2) — a number or a nesting beyond what one of the two readers
+  holds. A positive integer beyond 64 bits as the `format_version` is refused by both,
+  under different codes, and is out of contract (§2.4). Two cases §2.4 does not cover: a
+  number beyond the range of a float (`1e400`) as a need's value, which this reader reads
+  as an infinity where ubCode refuses the file; and a document nested 128 levels deep or
+  more, which ubCode refuses and this reader reads, far below the depth §2.4 names. No
+  corpus case holds any of the three;
+- **remote sources** — their revalidation, and whether a finding shows the user name and
+  the password of a source's URL (how a file is obtained and what a message says: out of
+  scope, §1.4 and §11);
+- **what the export carries** — such as the `created` stamp, the dead-link flags, a link
+  target written twice with different conditions, a `number` written `1.0` beside a schema
+  default of `1`, and a link type's back links on a need's parts when the export leaves
+  that key out (the writer, a later slice);
+- **what an import makes of a record** — such as `:id_prefix:` at resolution, the type a
+  value is converted to, a condition on an imported need's `parent_needs`, content parsed
+  in its `doctype`, and the winner of a duplicate id (the ingest layer, §11);
+- **the drafts** of the next format — each has a document of its own (for `"2a2"`,
+  [`v2a2-draft.md`](v2a2-draft.md)), and none of their rows is about this contract.
 
-Where a reader of ubCode's differs from a document-layer rule today and no row registers
-it, the corpus case is the specification, and ubCode's runner fails it until ubCode
-follows.
+Where a reader of ubCode's differs from a document-layer rule and no row registers it, the
+corpus case is the specification, and ubCode's runner for that reader names the case in a
+list of its own until ubCode follows. One reader does today: `ubc diff` refuses a version
+whose `needs_schema` is absent, is not an object or has no `properties` object, which
+this contract reads (§5, §7.1).
 
 ## 13. For consumers
 
