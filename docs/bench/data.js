@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798648890059,
+  "lastUpdate": 1798649149008,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -35322,6 +35322,48 @@ window.BENCHMARK_DATA = {
             "value": 213.174817,
             "unit": "MB",
             "extra": "Commit: 412463595add06101f97fbbb3e6f6de11a66ac5e\nBranch: master\nTime: 2026-12-30T17:39:34+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e6a1e006e45184d6acb963d8675929ed74558647",
+          "message": "🔧 sphinx-needs: the docs' link check leaves out json-schema.org (#2764)\n\n## What\n\n`sphinx-needs`' docs: the link check no longer checks links to\n`https://json-schema.org/`. Every other link is still checked.\n\n## Why\n\nThe site answers 403 to GitHub's runners, so `Docs-Linkcheck` is red on\nevery pull request that runs it, whatever the change is. Two links are\nconcerned, both in `schema/index`. The same requests, with the header\nthe check sends, are answered with 200 from another machine, so the\nlinks are good and no header helps.\n\nA job that is always red also hides a link that is really broken.\n\n## Tests\n\nNone added. Of the 191 links in the docs' sources the new pattern\nmatches those two and no other; this pull request's own `Docs-Linkcheck`\nrun is the proof.\n\n## Checklist\n\n- [ ] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [ ] I ran the package's tests (`uv run poe test-<package>`) and they\npass. (Not run: only a setting of the docs' link check changes.)\n- [x] Documentation is updated where behaviour or options change. (No\nbehaviour changes.)\n- [ ] The package's `docs/changelog.rst` has an entry under\n*Unreleased*. (None: nothing a user sees changes.)\n- [ ] `uv run poe lint` and `uv run poe typecheck` pass. (The commit\nhooks pass on the changed file; CI runs both.)",
+          "timestamp": "2026-12-30T17:44:27+01:00",
+          "tree_id": "b503ea598ca7d82cb031499970daa48746e5b619",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/e6a1e006e45184d6acb963d8675929ed74558647"
+        },
+        "date": 1798649147607,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.05097635799999978,
+            "unit": "s",
+            "extra": "Commit: e6a1e006e45184d6acb963d8675929ed74558647\nBranch: master\nTime: 2026-12-30T17:44:27+01:00\nCPU: Intel(R) Xeon(R) 6973P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 10.723478839000002,
+            "unit": "s",
+            "extra": "Commit: e6a1e006e45184d6acb963d8675929ed74558647\nBranch: master\nTime: 2026-12-30T17:44:27+01:00\nCPU: Intel(R) Xeon(R) 6973P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 213.031449,
+            "unit": "MB",
+            "extra": "Commit: e6a1e006e45184d6acb963d8675929ed74558647\nBranch: master\nTime: 2026-12-30T17:44:27+01:00\nCPU: Intel(R) Xeon(R) 6973P-C"
           }
         ]
       }
