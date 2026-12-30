@@ -877,19 +877,26 @@ def clean_log(data: str) -> str:
     Each address (``<scheme>://...``, up to the next white space) is given by
     :func:`~sphinx_needs._address.mask_addresses`: where a ``:`` stands after the ``://``
     and an ``@`` after it, everything up to the last ``@`` is hidden; else what stands
-    before an ``@`` in front of the host. In the text around the addresses, a login written
-    without a scheme (``www.user:password@host``) is hidden too.
+    before an ``@`` in front of the host. An address with ``****:****@`` after its
+    ``://`` is masked already and left as it is. In the text around the addresses, a login written
+    without a scheme (``www.user:password@host``) is hidden too, and so is one in front of
+    the scheme of an address (``user:password@http://host``).
 
     More than the login may be hidden. An address with a ``:`` after its ``://`` (a port, a
     time in its query, an IPv6 host) and an ``@`` later is hidden up to its last ``@``, and
-    so is the path of an address that has a login and an ``@`` in its path; and a login
-    without a scheme is any ``name:word@host``, so ``C:/repo@1`` is one.
+    so are the host and the path of a URL that has a login and an ``@`` after its host; and
+    a login without a scheme is any ``name:word@host``, so ``C:/repo@1`` is one, and
+    ``pkg:1@`` in front of an address.
 
     :param data: The text.
     :return: The text, each login replaced by ``****:****``.
     """
+    # the "x" stands for what the split took off the part, the address that follows: the
+    # login in front of its scheme ends the part, and is one only before a host
     return "".join(
-        mask_addresses(part) if index % 2 else _LOGIN.sub(r"\1****:****@\4", part)
+        mask_addresses(part)
+        if index % 2
+        else _LOGIN.sub(r"\1****:****@\4", part + "x")[:-1]
         for index, part in enumerate(_ADDRESS.split(data))
     )
 
