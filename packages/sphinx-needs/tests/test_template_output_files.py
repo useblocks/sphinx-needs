@@ -711,6 +711,14 @@ markup = "md"
 """
 
 
+def _assert_refused_there(app: SphinxTestApp) -> None:
+    """One warning, sphinx-ub-directives' own (Sphinx 7 shows no type of it)."""
+    (found,) = build_warnings(app)
+    assert "WARNING: [leak" in found
+    assert "the rendered text names the file '../secret-one.png'" in found
+    assert findings(app) == []
+
+
 @pytest.mark.parametrize("markup", ["rst", "md"])
 def test_a_need_a_template_directive_writes_is_judged_there(
     make_app: MakeApp, tmp_path: Path, markup: str
@@ -735,8 +743,7 @@ def test_a_need_a_template_directive_writes_is_judged_there(
         'myst_enable_extensions = ["colon_fence"]\n'
         'needs_fields["post_template"] = {"default": "tpl"}\n',
     )
-    codes = [re.findall(r"\[(\w+\.\w+)\]", w) for w in build_warnings(app)]
-    assert codes == [["ub_directives.template_output_reads_file"]], build_warnings(app)
+    _assert_refused_there(app)
     assert published(app) == set()
 
 
@@ -753,8 +760,7 @@ def test_a_template_directive_in_the_output(make_app: MakeApp, tmp_path: Path) -
         },
         conf='extensions += ["sphinx_ub_directives"]\n',
     )
-    codes = [re.findall(r"\[(\w+\.\w+)\]", w) for w in build_warnings(app)]
-    assert codes == [["ub_directives.template_output_reads_file"]], build_warnings(app)
+    _assert_refused_there(app)
     assert published(app) == set()
 
 
