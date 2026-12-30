@@ -932,7 +932,8 @@ that pin this rule, nor any option twice.) Enforced by: corpus
     of every image away) and at `doctree-read`, before Sphinx's collectors, by its place: IF
     it carries the place of a use it is taken for output, also when it is the page's own
     image, in the table row of the use, that the transform built again; one that carries no
-    place is not seen. sphinxcontrib-video registers its
+    place is not seen, nor is an image that a transform of priority 9 makes in an extension
+    loaded later. sphinxcontrib-video registers its
     files while its directive runs, so a `video`, and a preset of it, is judged from its
     arguments and `:poster:` before that; any other extension that copies a file without
     such a node is the project's responsibility, like the directives above, and so is a

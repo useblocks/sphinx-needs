@@ -77,6 +77,7 @@ Unreleased
   adds, or ``None`` for a page of the host. It is provisional. sphinx-ub-directives reads it,
   to decide which files the output of a template on a mounted page may name.
   See :ref:`python-api`.
+  (`#2760 <https://github.com/useblocks/sphinx-needs/pull/2760>`__)
 - 👌 Every path in a mount warning or error is printed relative to the directory holding
   ``conf.py``, climbing out of it with ``..`` where needed -- ``mounts[0] (dir=../bundles/api)``
   -- rather than absolute (`sphinx-needs#1854 <https://github.com/useblocks/sphinx-needs/issues/1854>`__):
