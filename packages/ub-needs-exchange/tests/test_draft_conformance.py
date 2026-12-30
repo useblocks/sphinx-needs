@@ -7,7 +7,8 @@ experimental, and its corpus is this package's own until the shape settles. Two 
 are asserted, as for the shared corpus:
 
 * every case's outcome -- a refusal with its code, or the version, the records, their
-  hops, the order of their parts and the findings;
+  hops, the order of their parts, whether their content is marked as rendered, and the
+  findings;
 * the number of cases, so that a trimmed corpus is a red test rather than quietly reduced
   coverage.
 
@@ -36,7 +37,7 @@ CORPUS_PATH = (
 #:
 #: Raising it is the normal consequence of adding a case; lowering it needs a reason in
 #: the commit message.
-EXPECTED_CASE_COUNT = 92
+EXPECTED_CASE_COUNT = 102
 
 #: The keys a case may carry, and those its ``[case.options]`` and ``[case.expect]``
 #: may: the header defines each. A key outside them is a case this runner would
@@ -54,6 +55,7 @@ EXPECT_KEYS = {
     "unset",
     "nulls",
     "part_order",
+    "content_rendered",
 }
 
 #: The drafts a case is read with when its ``options`` name none.
@@ -175,6 +177,10 @@ def _outcome(case: dict[str, Any], text: str | Path) -> None:
         assert key in by_key, f"no record {key!r} was read"
         # a dict's order is the order the projection gave it; TOML's value is not
         assert list(by_key[key].fields["parts"]) == ids
+    for key, rendered in expect.get("content_rendered", {}).items():
+        assert key in by_key, f"no record {key!r} was read"
+        # the boolean itself: a truthy value is not the mark
+        assert by_key[key].content_rendered is rendered
     for key, names in expect.get("nulls", {}).items():
         assert key in by_key, f"no record {key!r} was read"
         fields = by_key[key].fields

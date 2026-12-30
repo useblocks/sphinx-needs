@@ -65,6 +65,9 @@
 #     part_order   - optional; by record key, the ids of the record's projected `parts`
 #                    in their order (`records` compares a table's VALUE, and a TOML
 #                    table's key order is not part of its value)
+#     content_rendered - optional; by record key, whether the record is marked as one whose
+#                    content the writing project made by rendering
+#                    (`Record.content_rendered`): a boolean, and never a field
 #
 # Error codes (the file is refused):
 #   format_version_unsupported - `format_version` names a draft the reader was not asked to
@@ -651,6 +654,109 @@ json = '''{"format_version": "2a2", "project": {"name": "up", "version": "1.0"},
 diagnostics = [{ code = "content_not_object", path = "needs.0.content" }]
 keys = ["A"]
 unset = { A = ["content", "doctype", "parts"] }
+
+[[case]]
+name = "a-content-marked-rendered-is-read-as-rendered"
+why = "rendered true is the record's mark (`Record.content_rendered`), beside its fields and never one of them: the writing project made the text by rendering, so it need not be the body written at the source step"
+layer = "document"
+json = '''{"format_version": "2a2", "project": {"name": "up", "version": "1.0"}, "needs": [{"id": "A", "type": "req", "content": {"text": "x", "doctype": ".rst", "rendered": true}}]}'''
+[case.expect]
+diagnostics = []
+records = { A = { content = "x", doctype = ".rst" } }
+content_rendered = { A = true }
+unset = { A = ["rendered", "content_rendered"] }
+
+[[case]]
+name = "a-content-without-the-mark-is-not-rendered"
+why = "rendered absent reads as false: the file says nothing (a file that went through an older reader has lost the key)"
+layer = "document"
+json = '''{"format_version": "2a2", "project": {"name": "up", "version": "1.0"}, "needs": [{"id": "A", "type": "req", "content": {"text": "x", "doctype": ".rst"}}]}'''
+[case.expect]
+diagnostics = []
+records = { A = { content = "x" } }
+content_rendered = { A = false }
+
+[[case]]
+name = "rendered-false-is-as-absent"
+why = "a writer never writes false; read, it is as absent, with no finding"
+layer = "document"
+json = '''{"format_version": "2a2", "project": {"name": "up", "version": "1.0"}, "needs": [{"id": "A", "type": "req", "content": {"text": "x", "doctype": ".rst", "rendered": false}}]}'''
+[case.expect]
+diagnostics = []
+records = { A = { content = "x" } }
+content_rendered = { A = false }
+
+[[case]]
+name = "rendered-as-a-number-is-as-absent"
+why = "only the JSON value true is the mark: 1 and 1.0, which some languages take for true, are as absent, with no finding"
+layer = "document"
+json = '''{"format_version": "2a2", "project": {"name": "up", "version": "1.0"}, "needs": [{"id": "A", "type": "req", "content": {"text": "x", "doctype": ".rst", "rendered": 1}}, {"id": "B", "type": "req", "content": {"text": "x", "doctype": ".rst", "rendered": 1.0}}]}'''
+[case.expect]
+diagnostics = []
+keys = ["A", "B"]
+content_rendered = { A = false, B = false }
+
+[[case]]
+name = "rendered-as-a-string-is-as-absent"
+why = "only the JSON value true is the mark: a string, `yes` or `true` alike, is as absent, with no finding"
+layer = "document"
+json = '''{"format_version": "2a2", "project": {"name": "up", "version": "1.0"}, "needs": [{"id": "A", "type": "req", "content": {"text": "x", "doctype": ".rst", "rendered": "yes"}}, {"id": "B", "type": "req", "content": {"text": "x", "doctype": ".rst", "rendered": "true"}}]}'''
+[case.expect]
+diagnostics = []
+keys = ["A", "B"]
+content_rendered = { A = false, B = false }
+
+[[case]]
+name = "rendered-null-is-as-absent"
+why = "null is as absent, with no finding"
+layer = "document"
+json = '''{"format_version": "2a2", "project": {"name": "up", "version": "1.0"}, "needs": [{"id": "A", "type": "req", "content": {"text": "x", "doctype": ".rst", "rendered": null}}]}'''
+[case.expect]
+diagnostics = []
+keys = ["A"]
+content_rendered = { A = false }
+
+[[case]]
+name = "rendered-as-an-object-or-an-array-is-as-absent"
+why = "an object, which a later draft might write there, and an array are as absent, with no finding"
+layer = "document"
+json = '''{"format_version": "2a2", "project": {"name": "up", "version": "1.0"}, "needs": [{"id": "A", "type": "req", "content": {"text": "x", "doctype": ".rst", "rendered": {"by": "x"}}}, {"id": "B", "type": "req", "content": {"text": "x", "doctype": ".rst", "rendered": [true]}}]}'''
+[case.expect]
+diagnostics = []
+keys = ["A", "B"]
+content_rendered = { A = false, B = false }
+
+[[case]]
+name = "rendered-is-read-without-a-text"
+why = "each key of content is read on its own: the mark of a content without a text is read, and the record has no content key"
+layer = "document"
+json = '''{"format_version": "2a2", "project": {"name": "up", "version": "1.0"}, "needs": [{"id": "A", "type": "req", "content": {"doctype": ".rst", "rendered": true}}]}'''
+[case.expect]
+diagnostics = []
+records = { A = { doctype = ".rst" } }
+content_rendered = { A = true }
+unset = { A = ["content"] }
+
+[[case]]
+name = "without-a-content-object-nothing-is-rendered"
+why = "a record with no content, and one whose content is not an object, are not marked"
+layer = "document"
+json = '''{"format_version": "2a2", "project": {"name": "up", "version": "1.0"}, "needs": [{"id": "A", "type": "req"}, {"id": "B", "type": "req", "content": "x"}, {"id": "C", "type": "req", "content": true}]}'''
+[case.expect]
+diagnostics = [{ code = "content_not_object", path = "needs.1.content" }, { code = "content_not_object", path = "needs.2.content" }]
+keys = ["A", "B", "C"]
+content_rendered = { A = false, B = false, C = false }
+
+[[case]]
+name = "rendered-is-a-key-of-content-alone"
+why = "a field named rendered is a field, and a rendered key of the record itself is ignored: neither marks the content"
+layer = "document"
+json = '''{"format_version": "2a2", "project": {"name": "up", "version": "1.0"}, "needs": [{"id": "A", "type": "req", "fields": {"rendered": true}, "content": {"text": "x"}}, {"id": "B", "type": "req", "rendered": true, "content": {"text": "x"}}]}'''
+[case.expect]
+diagnostics = []
+records = { A = { rendered = true } }
+content_rendered = { A = false, B = false }
+unset = { B = ["rendered"] }
 
 # --- the parts ----------------------------------------------------------------------
 

@@ -413,9 +413,10 @@ Data
    **Stable**: ``NeedItemSource``'s name, ``NeedItemSource.from_directive`` and ``NeedItemSource.on_page``, and
    reading a source through ``NeedItemSourceProtocol`` (``dict_repr``). **Provisional**: ``NeedItemSource``'s general
    constructor and its keywords (``hops``, ``lineno``, ``lineno_content``, ``parser_lineno``, ``is_import``,
-   ``upstream``), the stored legacy facts a later release turns into projections, for sphinx-needs' own producers and
-   advanced use; and the hops, below. ``upstream`` holds the hops a need read from a needs.json of the draft format
-   ``"2a2"`` was recorded with in the project that wrote it (:ref:`needs_builder_format_draft`); no legacy key and no
+   ``upstream``, ``upstream_content_rendered``), the stored legacy facts a later release turns into projections, for
+   sphinx-needs' own producers and advanced use; and the hops, below. ``upstream`` holds the hops a need read from a needs.json of the draft format
+   ``"2a2"`` was recorded with in the project that wrote it (:ref:`needs_builder_format_draft`), and
+   ``upstream_content_rendered`` whether its record says that its content was made by rendering; no legacy key and no
    ``c.source`` facet reads them. Provisional means additions only through 9.x: a minor release may add an optional field, a hop
    kind or a keyword, and a rename, a removal, or a change to an existing one's meaning or type waits for 10.0,
    because published sibling extensions construct them (:ref:`api_public`).

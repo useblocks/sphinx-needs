@@ -6,6 +6,15 @@ Changelog
 Unreleased
 ----------
 
+- ✨ **A draft record says that its content was made by rendering** (experimental). The text of
+  a need that a template made is not the text at the lines its source names, and a ``"2a2"``
+  file did not say which needs those are. ``content.rendered`` is ``true`` there
+  (``design/v2a2-draft.md`` §3.2, point 4), read as the new ``Record.content_rendered``, ``False``
+  by default: the JSON value ``true`` alone counts, any other value is as absent, with no
+  finding. The draft keeps its name, since a reader without this rule ignores the key; but such
+  a reader does not write it again, so its absence says nothing. A record of format 1 is never
+  marked, and nothing is derived from its ``template`` or ``jinja_content``. The draft's corpus
+  gains ten cases and the expectation ``content_rendered``.
 - 🐛 **A needs.json the interpreter cannot read is refused as every unreadable file is.**
   ``parse`` and ``load`` promise one ``ExchangeError`` for a problem with the file, but a
   document nested deeper than the interpreter's JSON parser reads raised a bare

@@ -455,8 +455,11 @@ transit:
   record whose producer imported the need, as its importer does not apply a record's template
   names: null is "not rendered by a template of the producer", never "no template ever". They
   are format 1's: a draft record leaves all six out (`v2a2-draft.md`, the projection), its
-  content being the rendered text there too, so a reader loses no instruction by it. The
-  document layer reads them as any key (corpus case
+  content being the rendered text there too, so a reader loses no instruction by it; the
+  fact that a `template` or `jinja_content` made the content is kept there as
+  `content.rendered`, which names no template. No reader derives that mark from a format-1
+  record's `template` or `jinja_content`. The
+  document layer reads the six as any key (corpus case
   `producer-presentation-keys-are-read-as-data`). A consumer never applies
   them again: it never renders `content` as a template, never applies a record's template
   names from its own template folder, and never drops a record because it has no such

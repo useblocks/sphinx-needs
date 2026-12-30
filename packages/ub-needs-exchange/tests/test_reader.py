@@ -10,6 +10,7 @@ are not UTF-8, files that cannot be read, a ``null`` default (TOML has no null),
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import sys
 from collections.abc import Callable, Iterator
@@ -908,6 +909,36 @@ def test_a_format_1_record_has_no_source():
     )
     assert only.source == ()
     assert nx.Record("A", {}).source == ()
+
+
+def test_a_format_1_record_is_not_marked_as_rendered():
+    """Nothing is derived from a format-1 record: neither a ``rendered`` key, nor the
+    ``template`` and ``jinja_content`` that say so there."""
+    (only,) = (
+        nx.parse(
+            json.dumps(
+                envelope(
+                    {"A": record("A", rendered=True, template="t", jinja_content=True)}
+                )
+            )
+        )
+        .select_version(None, drafts=("2a2",))
+        .records()
+    )
+    assert only.fields["rendered"] is True
+    assert only.content_rendered is False
+
+
+def test_the_mark_of_a_rendered_content_is_the_last_field_of_a_record():
+    """Appended last, with a default: a record built by position keeps its meaning."""
+    assert [f.name for f in dataclasses.fields(nx.Record)] == [
+        "key",
+        "fields",
+        "diagnostics",
+        "source",
+        "content_rendered",
+    ]
+    assert nx.Record("A", {}, (), ()).content_rendered is False
 
 
 def test_a_draft_has_no_schema_defaults():
