@@ -202,7 +202,7 @@ With ``../../private/a.png``, a path that leaves the source directory, it is lef
 (``ub_directives.template_output_reads_file``, once for each reference);
 a figure goes with its caption, a download keeps its text, and the rest of the output renders.
 In MyST Markdown a link to a file (``[text](../notes.txt)``) is a download too.
-A path that starts with ``//``, ``\`` or a drive letter is refused on every platform, and so is
+A path that starts with two separators (``//`` or ``\\``) or a drive letter is refused on every platform, and so is
 ``link/../a.png`` where ``link`` is a symbolic link out of the source directory.
 
 To show such a file all the same, do one of these:
@@ -213,6 +213,11 @@ To show such a file all the same, do one of these:
 - Write the path yourself. A path that stands whole in the body of the directive on the page
   (of a declared template directive, or of an inline ``ub-template``) is your choice, and is not checked.
   A path in an argument, an option, ``:ctx:`` or a template file is checked.
+  Write it as the build reads it, without an escape:
+  in Markdown ``[text](<../secret file.txt>)``, not ``../secret%20file.txt``;
+  where the markup needs the escape, name the plain path in the body a second time, say in a comment (``{# ../a b.png #}`` in an inline ``ub-template``).
+  Any mention in the body counts, in a comment, a comparison or a sentence too:
+  it allows that same path when it comes from data.
 - On a page that `sphinx-mounts <https://sphinx-mounts.readthedocs.io>`__ provides,
   list the file or its folder in the mount's ``path_check_allow``.
 

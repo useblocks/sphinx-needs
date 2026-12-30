@@ -32,8 +32,9 @@ tests/
 ├── test_templates_conformance.py    # the template corpus, its count and shape fences
 ├── test_output_targets.py           # the rule for a file output names: its table of paths, and real links
 ├── test_output_files.py             # the same rule by the files a build publishes
+├── test_output_joins.py             # output on an RST page against the page with it written out (§7.8)
 ├── test_presets.py · test_templates.py · test_config.py · test_minijinja_version.py
-└── fixtures/*_conformance.toml, output_targets.toml   # CANONICAL; ubCode vendors them
+└── fixtures/*_conformance.toml, output_targets.toml, authored_targets.toml   # CANONICAL; ubCode vendors them
 tools/check_minijinja_version.py     # the lock resolves the minijinja the template corpus records
 design/directives-contract.md        # the normative contract
 docs/                                # the package's own site (.readthedocs.yaml beside this file)
@@ -52,8 +53,8 @@ python packages/sphinx-ub-directives/tools/check_minijinja_version.py   # the ve
 ## Rules
 
 - **The corpora are canonical here.** `tests/fixtures/directive_presets_conformance.toml`,
-  `tests/fixtures/template_directives_conformance.toml` and the table of paths
-  `tests/fixtures/output_targets.toml` are the contract ubCode
+  `tests/fixtures/template_directives_conformance.toml` and the tables
+  `tests/fixtures/output_targets.toml` and `authored_targets.toml` are the contract ubCode
   vendors byte-for-byte. Change one only together with the behaviour, the contract and its
   runner's `EXPECTED_CASE_COUNT`, and say in the pull request that ubCode owes a
   re-vendor. `.gitattributes` and the taplo/yamlfmt excludes protect their bytes; never
@@ -62,6 +63,9 @@ python packages/sphinx-ub-directives/tools/check_minijinja_version.py   # the ve
   `var` are read from its configuration only when `sphinx_needs` is in `app.extensions`.
 - **sphinx-mounts is optional.** Only `_files._page_root` imports it, by name and only when
   the project loads it, and a version without `api.document_roots` is not an error.
+- **Output is parsed synchronously, into the page's own node.** Every splice parses under
+  `_refusal.parsing(output)`; that context, never a line number, says what is output. Do not
+  go back to `insert_input`, and do not parse into a loose node (`test_output_joins.py`).
 - **Output is judged as soon as it is parsed.** An image or a download that joins a page by
   a new road needs `_files.judge` on that road BEFORE a need's body can be copied from it;
   the check at `doctree-read` is too late for `needextract` (`test_output_files.py`).

@@ -25,6 +25,14 @@ Unreleased
   and a description was reported as a duplicate. A ``need:req`` with ``:template:`` in the
   output is now refused as ``req`` with it is
 
+- ‼️ On a reStructuredText page the output of a template is parsed on its own, as it is on a
+  Markdown page and in ubCode, and no longer as if its lines stood on the page. A list at
+  the end of the output and the page's own list after it are two lists (``#.`` starts at 1
+  again); output that ends in ``::`` does not take quoted lines of the page as its
+  literal block, and warns; and with docutils 0.22 or later a transition in a use inside
+  ``only`` is an error, where it was kept with a warning. Text that must join the page's
+  belongs in the template, or in the directive's body
+
 - 🐛 A file that a reStructuredText page includes twice renders its template directives both
   times. The second copy's were reported as ``ub_directives.template_nested_expansion`` and
   rendered nothing
