@@ -6,7 +6,8 @@ repos:
       - id: taplo-format
         # the TOML conformance corpora are (or, for the `ubproject.toml` reading one, the
         # derived-field one, the field-declaration one, the needs.json reading one, the
-        # filter one, the parts one, the stylesheet one, the need-id one, sphinx-ub-directives' two and the
+        # filter one, the need-template one, the parts one, the stylesheet one, the need-id one,
+        # sphinx-ub-directives' two and the
         # mount-mapping one, are to be) shared byte-for-byte with ubCode, so a
         # formatter local to this repository must not rewrite them. taplo's current
         # defaults happen to leave the variant-condition one alone; the `ubproject.toml` reading
@@ -21,6 +22,7 @@ repos:
             packages/sphinx-needs/tests/fixtures/derive_conformance\.toml|
             packages/sphinx-needs/tests/fixtures/field_declaration_conformance\.toml|
             packages/sphinx-needs/tests/fixtures/filter_conformance\.toml|
+            packages/sphinx-needs/tests/fixtures/need_templates_conformance\.toml|
             packages/sphinx-needs/tests/fixtures/parts_conformance\.toml|
             packages/sphinx-needs/tests/fixtures/stylesheet_conformance\.toml|
             packages/sphinx-needs/tests/fixtures/link_look_conformance\.toml|
@@ -57,6 +59,7 @@ repos:
             packages/sphinx-needs/tests/fixtures/derive_conformance\.toml$|
             packages/sphinx-needs/tests/fixtures/field_declaration_conformance\.toml$|
             packages/sphinx-needs/tests/fixtures/filter_conformance\.toml$|
+            packages/sphinx-needs/tests/fixtures/need_templates_conformance\.toml$|
             packages/sphinx-needs/tests/fixtures/parts_conformance\.toml$|
             packages/sphinx-needs/tests/fixtures/stylesheet_conformance\.toml$|
             packages/sphinx-needs/tests/fixtures/link_look_conformance\.toml$|

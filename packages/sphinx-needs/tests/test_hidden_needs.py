@@ -550,7 +550,7 @@ def test_collapsed_fills_a_hidden_need_s_arch(test_app: SphinxTestApp):
 #: a hidden need whose body holds what Sphinx moves into or out of a need's body before
 #: it is drawn: a part, a label, the page's footnote first referenced there, a citation
 #: defined there and cited outside; for latex also a visible need nested in it and a
-#: toctree, whose documents latex inlines. No template: a hidden need's are not rendered.
+#: toctree, whose documents latex inlines. No template: a hidden need's are not drawn.
 EQUATION_INDEX = """\
 Equation
 ========
@@ -931,8 +931,15 @@ def _template_project(conf_extra: str) -> dict[str, Any]:
     }
 
 
-@pytest.mark.parametrize("test_app", [_template_project(COLLAPSED)], indirect=True)
+@pytest.mark.parametrize(
+    "test_app",
+    [_template_project(""), _template_project(COLLAPSED)],
+    ids=["unset", "collapsed"],
+    indirect=True,
+)
 def test_collapsed_leaves_templates_and_delete_as_they_are(test_app: SphinxTestApp):
+    """Whatever the value, a hidden need's pre and post templates are rendered into its
+    data and their output is not drawn, and a deleted need does not exist."""
     test_app.build()
     assert build_warnings(test_app) == []
     index = _page(test_app, "index.html")
@@ -940,6 +947,8 @@ def test_collapsed_leaves_templates_and_delete_as_they_are(test_app: SphinxTestA
     assert "POST-TEMPLATE-OF REQ_VIS" in index
     assert "TEMPLATE-OF REQ_HID" not in index
     needs = SphinxNeedsData(test_app.env).get_needs_view()
+    assert needs["REQ_HID"]["pre_content"] == "PRE-TEMPLATE-OF REQ_HID"
+    assert needs["REQ_HID"]["post_content"] == "POST-TEMPLATE-OF REQ_HID"
     assert "REQ_DEL" not in needs
     assert "REQ_DELKID" not in needs
 
