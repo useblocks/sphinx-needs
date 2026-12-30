@@ -79,16 +79,31 @@ query (``?sig=...``). The file is fetched from the URL as given, by ``needimport
 :ref:`needs_external_needs` alike. Of a URL that is not a ``file://`` one:
 
 - a ``needs.json`` of the draft format (:ref:`needs_builder_format_draft`), and the page where a ``needimport`` that
-  could not read its file says so, hold it without the user, the password, the query and the fragment. A
-  ``needs.json`` of format 1 does not hold it;
+  could not read its file says so, hold it without the user, the password, the query and the fragment. Where an ``@``
+  stands after the host, the page names the URL ``url`` alone, since what stands before that ``@`` may be a password.
+  A ``needs.json`` of format 1 does not hold it. But where the directive is written in the content of a need, every
+  ``needs.json`` holds it there as it is written, since it holds the content;
 - the build log and the warnings show the user and the password as ``****:****`` and **keep the query**, which tells
-  ``?ref=dev`` from ``?ref=main``: a token in the query can be read there. An address with a port and an ``@`` in its
-  path is hidden up to that ``@``, since it cannot be told from a password that holds a ``/``;
-- a token that is part of the **path** is published and shown as given.
+  ``?ref=dev`` from ``?ref=main``: a token in the query can be read there. They can hide more than the login: a URL with
+  a ``:`` after its ``://`` (a port, a time in its query, an IPv6 host) and an ``@`` later is hidden up to its last
+  ``@``, and so is the path of a URL that has a login and an ``@`` in its path;
+- a token that is part of the **path** is published and shown as given. In the log and the warnings, so is a token
+  alone in front of the host that holds an unencoded ``/``, ``?``, ``#`` or ``\`` (``https://a/b@host/needs.json``), or
+  that follows three slashes: it cannot be told from a path that holds an ``@``. Percent-encode it.
+
+The reason of a failed download is the HTTP status or the kind of the error, and names no part of the URL. A file that
+was downloaded and is refused for what it holds is reported in words that may quote the file. A ``file://`` URL is
+written, and shown on a page, whole.
 
 A URL written in a page is also in the page's source, which an HTML build copies into its output unless Sphinx's
 ``html_copy_source`` is off. Write such a URL in ``conf.py`` and name it in the page by its key
-(:ref:`needs_import_keys`). In a user or a password, percent-encode the characters ``/``, ``?``, ``#``, ``\``, ``[``, ``]``
+(:ref:`needs_import_keys`). Three places hold or show a URL whole, and are Sphinx's own. The pickled environment holds the
+configuration, and so every URL in it: the ``json`` and ``pickle`` builders copy it into their output, and
+``sphinx-build`` without ``-d`` keeps it in ``.doctrees`` inside the output directory, so do not publish that file. Sphinx
+prints a directive it cannot run, a ``needimport`` with an unknown option say, with its URL. And ``sphinx-build -vv``
+prints the configuration.
+
+In a user or a password, percent-encode the characters ``/``, ``?``, ``#``, ``\``, ``[``, ``]``
 and ``@`` (``p%40ss`` for ``p@ss``): with one of them written plainly the file may not be found.
 
 The key of each need in the file is its id: a need whose ``id`` differs from its key is

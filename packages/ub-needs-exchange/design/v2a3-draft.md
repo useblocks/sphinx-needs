@@ -194,10 +194,14 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     or one it copies — is `w(u)` of the url `u` it holds, as rule 10 says it for a scheme other than `file`; a
     `file:` url, and a text with no `://`, is written as held (it may hold a path of the building machine: rule 9 is
     about the table). The `url` of an `external` hop is the link to the need's page, its fragment the anchor, and is
-    written as held. An `origin` that a hop of the writer's own build states (an extension's: rule 24) is written
-    in the same form. So no user, password, query or fragment of a file's address stands in the file, whoever made
-    the hop; as in rule 10, a token in the PATH does, and a password that starts with digits up to an unencoded `?`
-    or `#` reads as a port (`http://user:12?cret@h/x` is written `http://user:12`).
+    written as held. Rule 24 writes no `origin` on a hop of the writer's own build; where an extension states one
+    there, it is written in the same form. So no user, password, query or fragment of an address a file was fetched
+    from stands in the file, whoever made the hop. As in rule 10, a token in the PATH does; and of an address that no
+    file is fetched from as it is meant, a piece of the login can: a password that is empty or all digits up to an
+    unencoded `/`, `?` or `#` reads as a port (`http://user:12/cret@h/x` is written whole), and so does no `:` at all
+    before a `/` (`http://CORP/user:pw@h/x`). A project whose NAME holds `://` is read as an address too: `"2a2"` writes
+    such a name reduced where it is an `origin`; in `"2a3"` a hop of the writer's own build that states it is written
+    reduced while the table's key is the name, so a project that re-exports the file gives that hop a key of no entry.
 
     Enforced by:
     `packages/sphinx-needs/tests/test_source_address.py::test_a_draft_file_holds_the_reduced_address`,

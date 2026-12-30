@@ -5,7 +5,8 @@ a user and a password (its userinfo) or a signed link's token (its query). Three
 each pinned through a build:
 
 - **a published file holds the reduced address** -- no user, password, query or fragment:
-  a draft needs.json, whoever made the need, and the page a refused ``needimport`` draws;
+  a draft needs.json, whoever made the need, and the page a refused ``needimport`` draws,
+  which names it ``url`` where an "@" after the host leaves open what a password is;
 - **a message holds the masked address** -- the user and the password hidden, the query and
   the fragment kept, so that ``?ref=dev`` and ``?ref=main`` can be told apart in a log;
 - **the reason a file could not be fetched is made of facts**, never of the error's own
