@@ -859,8 +859,8 @@ inside it, but ``link/../x`` is beside the link's target.
 A path that stands whole in the need's own body, as it is written there, is the author's choice and is not reported;
 one that stands only in a field of the need is, and so is one in a text the body includes. A path is compared as the
 page holds it, so one written with an escape is not found: in Markdown write ``[x](<../a b.txt>)``, not
-``../a%20b.txt``. On a MyST page the substitutions of the page and the project count as the body does, and in a file
-included with ``:relative-images:`` an image's path counts as its author wrote it.
+``../a%20b.txt``. On a MyST page the substitutions of the page and the project count as the body does; and for a need in
+a Markdown file that a page includes with ``:relative-images:``, an image's path counts as its author wrote it.
 
 To keep the file, do one of these:
 
@@ -871,13 +871,14 @@ To keep the file, do one of these:
 
 A link of Markdown to a file (``[text](../notes.txt)``) is a download. An image's ``:target:`` is a link, which
 copies nothing. A need written in another need is judged by its own templates and its own body, and named in the
-warning; what the other need's template wrote, the inner need's body included, is that template's output, and is
-judged by the other need's body. The output is judged as it is parsed: an image that a transform makes later, or a
-file that a directive copies by itself, is not seen.
+warning. If the other need's template wrote the inner need, the inner body is that template's output, and is judged by
+the body of the other need. The output is judged as it is parsed: an image that a transform makes later, or a file that
+a directive copies by itself, is not seen.
 
-A picture that matplotlib's ``plot`` directive draws is not reported when the page and the plot's script are inside the
-folder of ``conf.py`` (usually the source directory). Elsewhere it is, on a mounted page for example: give ``plot`` a
-script file inside that folder. One that another extension draws outside the source directory is reported.
+A picture that matplotlib's ``plot`` directive draws is not reported when the file its code is in (the script it names,
+else the page) is inside the folder of ``conf.py`` (usually the source directory). Otherwise it is, as for code written
+on a mounted page or in a Markdown file from outside that a page includes: put the code in a script file inside that
+folder. One that another extension draws outside the source directory is reported.
 
 **Incremental builds.** Each template file a need reads, or tries to read, is a dependency of its document:
 editing, creating or deleting it re-reads the document. Until a missing template exists, its document is re-read

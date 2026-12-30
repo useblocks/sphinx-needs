@@ -231,8 +231,9 @@ with an older one, a mounted page's templates may name files in the page's own f
 
 A picture that matplotlib's ``plot`` directive draws in the output is shown,
 though its folder is outside the source directory,
-when the page and the plot's script are inside the folder of ``conf.py`` (usually the source directory).
-Elsewhere (on a mounted page, say) give ``plot`` a script file inside that folder, or write the ``plot`` on the page itself.
+when the file its code is in (the script it names, else the page) is inside the folder of ``conf.py`` (usually the source directory).
+Otherwise (code written on a mounted page, or in a Markdown file from outside that a page includes)
+give ``plot`` a script file inside that folder, or write the ``plot`` on the page itself.
 Another extension that draws outside the source directory is refused
 (``typer`` of sphinxcontrib-typer with ``:convert-png:``): use its directive on the page itself.
 

@@ -904,8 +904,9 @@ that pin this rule, nor any option twice.) Enforced by: corpus
     that the output names itself is allowed as well, since the folder holds only what the
     project's own `plot` directives wrote (the pictures and their scripts); a `..` out of it
     is not, and a link in it is judged as in any root (`link/../x` is outside).
-    - *Not covered,* and refused: `plot` on a page (or of a script) outside the folder of
-      `conf.py`, such as a mounted page whose `plot` holds its code, where matplotlib folds
+    - *Not covered,* and refused: `plot` whose code is in a file outside the folder of
+      `conf.py`: a script there, a mounted page, a Markdown file from outside that a page
+      includes; or a build with `-c`. There matplotlib folds
       `plot_directive` away and draws into another folder; and, on Windows, a build folder on
       another drive, where it writes an absolute path. The ways out: a script file inside the
       folder of `conf.py`, or the `plot` on the page itself.

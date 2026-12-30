@@ -16,9 +16,8 @@ Unreleased
   name it through the link. On a page of sphinx-mounts the mount's folders, and what its
   ``path_check_allow`` names, take the place of the source directory; with a sphinx-mounts
   that has no ``sphinx_mounts.api.document_roots``, the page's own folder does. A picture
-  that matplotlib's ``plot`` directive draws in the output is still shown when the page and
-  the plot's script are inside the folder of ``conf.py``. Clean the
-  build once: a page that is not read again keeps what it published.
+  that matplotlib's ``plot`` directive draws in the output from a script, or on a page, inside
+  the folder of ``conf.py`` is still shown. Clean the build once: a page that is not read again keeps what it published.
   See :ref:`templates_files`
   (`#2760 <https://github.com/useblocks/sphinx-needs/pull/2760>`__,
   `#XXXX <https://github.com/useblocks/sphinx-needs/pull/XXXX>`__)

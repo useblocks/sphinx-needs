@@ -420,6 +420,45 @@ def test_a_myst_substitution_is_text_its_author_wrote(
     assert "'../secret-three.txt'" in found
 
 
+def test_a_myst_substitution_that_is_no_string(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """A number is no path, and a path in a list is one its author wrote."""
+    page = "# Case\n\n" + _md("REQ_1", "{{ n }} {{ logos[0] }}", template="body")
+    app = _build(
+        make_app,
+        tmp_path,
+        {"index.md": page},
+        conf='myst_enable_extensions = ["substitution"]\n'
+        "myst_substitutions = {'n': 5, 'logos': ['![x](../secret-one.png)']}\n",
+    )
+    assert published(app) == {"secret-one.png"}, build_warnings(app)
+    assert build_warnings(app) == []
+
+
+def test_a_myst_substitution_in_markdown_included_with_relative_images(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """MyST rewrites the path in a substitution too, by the folder of the included file."""
+    _write(
+        tmp_path,
+        {
+            "README.md": _md("REQ_1", "{{ logo }}", template="body"),
+            "assets/logo.png": "logo\n",
+        },
+    )
+    page = "# Case\n\n```{include} ../README.md\n:relative-images:\n```\n"
+    app = _build(
+        make_app,
+        tmp_path,
+        {"index.md": page},
+        conf='myst_enable_extensions = ["substitution"]\n'
+        "myst_substitutions = {'logo': '![x](assets/logo.png)'}\n",
+    )
+    assert published(app) == {"logo.png"}, build_warnings(app)
+    assert build_warnings(app) == []
+
+
 def test_a_myst_substitution_is_none_of_a_restructuredtext_page(
     make_app: MakeApp, tmp_path: Path
 ) -> None:
@@ -573,6 +612,24 @@ def test_a_need_in_the_output(
     )
     assert "secret-one.png" in published(app)
     assert _by(app) == expected
+
+
+def test_a_need_in_the_output_that_names_two_files(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """The need around it skips each of them, not the last alone."""
+    fields = (FIELD, ":pic2: ../secret-two.png")
+    nest = _spec("SPEC_1", "B", ":template: two", *fields)
+    app = _build(
+        make_app,
+        tmp_path,
+        {
+            "index.rst": _page(_need(template="nest")),
+            "needs_templates/nest.need": nest,
+        },
+    )
+    assert published(app) == {"secret-one.png", "secret-two.png"}
+    assert _by(app) == [("SPEC_1", "two")] * 2
 
 
 #: A need: its id, its options, and its body: lines, and needs.

@@ -17,6 +17,7 @@ import os
 import subprocess
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -73,6 +74,29 @@ def test_a_target_that_stands_whole_in_a_text(case: dict[str, Any]) -> None:
     assert found is case["whole"], case["why"]
 
 
+@pytest.mark.parametrize(
+    ("text", "folder", "target", "found"),
+    [
+        pytest.param("![a](a.png)", None, "../a.png", False, id="no-relative-images"),
+        pytest.param("![a](a.png)", "..", "../a.png", True, id="rewritten"),
+        pytest.param("![a](./x/../a.png)", "..", "../a.png", True, id="folded"),
+        pytest.param("a.png(old)", "..", "../a.png", False, id="its-end"),
+        pytest.param("x)a.png", "..", "../a.png", False, id="its-start"),
+        pytest.param("b.png#a b=c.png", "..", "../b=c.png", True, id="the-second"),
+    ],
+)
+def test_a_path_of_a_text_included_with_relative_images(
+    text: str, folder: str | None, target: str, found: bool
+) -> None:
+    """The author's paths as MyST rewrites those of images for the page: none where the text
+    is not included so, and each of them whole, as :func:`stands_whole` wants a target."""
+    env = {} if folder is None else {"relative-images": folder}
+    images = rule.included_images(text, SimpleNamespace(md_env=env))
+    # the target as the node holds it: MyST joins with the system's separator
+    held = target.replace("/", os.sep)
+    assert rule.stands_whole(held, images) is found
+
+
 OTHER = Path(__file__).parents[2] / (
     "sphinx-ub-directives/src/sphinx_ub_directives/_files.py"
 )
@@ -116,6 +140,19 @@ def test_the_two_copies_are_one(name: str) -> None:
         f"{name} is not the same in {rule.__file__} and in {OTHER}: a change of one is a "
         "change of both"
     )
+
+
+def test_what_the_shared_functions_use_is_shared() -> None:
+    """A helper that both copies call and :data:`SHARED` leaves out could differ unseen."""
+    own = _definitions(Path(rule.__file__))
+    used = {
+        name.id
+        for node in ast.parse(Path(rule.__file__).read_text(encoding="utf-8")).body
+        if isinstance(node, ast.FunctionDef) and node.name in SHARED
+        for name in ast.walk(node)
+        if isinstance(name, ast.Name)
+    }
+    assert used & own.keys() <= set(SHARED)
 
 
 # --- the file the system reaches ------------------------------------------------------

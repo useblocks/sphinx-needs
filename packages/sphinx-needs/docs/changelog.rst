@@ -107,10 +107,9 @@ Improvements
   provides, the folders of its mount take the place of the source directory, so ``/_static/logo.png`` from a template
   is reported there. The file is published as before; **Sphinx-Needs 10.0 will not publish it**. A path that stands
   whole in the need's own body is not reported, nor is any file a page or a need without a template names, nor a
-  picture that matplotlib's ``plot`` directive draws when the page and the plot's script are inside the folder of
-  ``conf.py``. A ``-W``
-  build that has such a template now fails where it passed. Move the file into the source directory, link it there and
-  name it without a ``..``, write its path in the need's body, or, for a mounted page, list it in the mount's
+  picture that matplotlib's ``plot`` directive draws from a script, or on a page, inside the folder of ``conf.py``.
+  A ``-W`` build that has such a template now fails where it passed. Move the file into the source directory, link it
+  there and name it without a ``..``, write its path in the need's body, or, for a mounted page, list it in the mount's
   ``path_check_allow``; or add ``"needs.template_output_reads_file"`` to ``suppress_warnings`` until 10.0. Nothing a
   need stores, and nothing the ``needs.json`` writes, changes. See :ref:`need_templates_portability`. (:pr:`XXXX`)
 
