@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798636584675,
+  "lastUpdate": 1798648890059,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -35280,6 +35280,48 @@ window.BENCHMARK_DATA = {
             "value": 213.221149,
             "unit": "MB",
             "extra": "Commit: e6b5a20157f9521e04a689ca2f206760aa04f3a9\nBranch: master\nTime: 2026-12-30T14:14:27+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "412463595add06101f97fbbb3e6f6de11a66ac5e",
+          "message": "👌 sphinx-needs, sphinx-ub-directives: report a need template's file from outside the source directory; keep the pictures of `plot` (#2763)\n\n## What\n\n`sphinx-needs`: when the text a need's template writes (`:template:`,\n`:pre_template:`, `:post_template:` or `:jinja_content:`) names an\nimage, a figure or a download outside the source directory, the build\nnow says so: one `needs.template_output_reads_file` warning per file and\nneed, at the need. **The file is still published, and the page is\nunchanged.** Sphinx-Needs 10.0 is to refuse it.\n\nA path that stands whole in the need's own body is the author's choice\nand is not reported; on a MyST page the substitutions of the page and\nthe project count as the body does. Each need is judged by its own\ntemplates and its own body, also a need written in another one; what the\nouter need's template wrote, an inner need's body included, is judged by\nthe outer need's body. A page mounted by sphinx-mounts has the folders\nof its mount, and what `path_check_allow` names, in place of the source\ndirectory.\n\n`sphinx-ub-directives` and `sphinx-needs`: a picture that matplotlib's\n`plot` directive draws in a template's output is not such a file. `plot`\ndraws into a folder beside the doctrees, mostly outside the source\ndirectory, so #2760 (merged, unreleased) removed its pictures from the\noutput of template directives. While\n`matplotlib.sphinxext.plot_directive` is loaded, that one folder now\ncounts as inside, for every page.\n\nBoth packages: in Markdown that a page includes with\n`:relative-images:`, myst-parser rewrites the path of an image for the\npage. The author's own path is now rewritten in the same way before the\ntwo are compared; since #2760 such an image was removed from the output\nof a template directive.\n\nWhat can newly fail a build under `-W`:\n\n| a template's output holds | what to do |\n|---|---|\n| `.. image:: ../shared/logo.png` typed in the template file | move the\nfile into the source directory, or link it there and name it without a\n`..` |\n| `.. image:: {{ pic }}` with `:pic: ../x.png` on the need, or in an\nimported record | the same, or write the path in the need's body |\n| `[text](../notes.txt)` or `` {download}`../notes.txt` `` on a MyST\npage | the same |\n| `/_static/logo.png`, on a page of a mount | add it to the mount's\n`path_check_allow` |\n| any of these, to keep until 10.0 | add\n`\"needs.template_output_reads_file\"` to `suppress_warnings` |\n\nNot reported: a file that a page, or a need without a template, names; a\nlink's address (`:target:`, `https://…`); an image that a transform\nmakes after the parse; a file that a directive copies by itself.\n\nKnown limits, in both packages (refused in a template directive's\noutput, reported in a need template's):\n\n- A path written with an escape (`../a%20b.txt`) is not found in the\nbody: write `<../a b.txt>`.\n- `plot` whose code is in a file outside the folder of `conf.py`\n(usually the source directory): a script there, a mounted page, a\nMarkdown file from outside that a page includes; or a build with `-c`.\nmatplotlib draws into another folder there. Give `plot` a script file\ninside that folder, or write the `plot` on the page itself. On Windows,\nalso a build folder on another drive.\n- sphinxcontrib-typer's `typer` with `:convert-png:` (or `:preferred:\nsvg` in a LaTeX build), and any other extension that draws outside the\nsource directory. Use the directive on the page itself.\n\nIn a need template's output alone: a path in a text that the need's body\nincludes is not in the body, and is reported.\n\nThere is no general exception: the nodes do not say whether a directive\ndrew a file or the output named it.\n\n## Why\n\nSphinx copies the file an image or a download names into the site. In a\ntemplate that name may come from a field, so from a `needs.json` or\nanother source of data, and `../../secret.txt` would be published\nwithout a word. `sphinx-ub-directives` refuses this in the output of its\ntemplate directives since #2760. Need templates have published such\nfiles for years, so 9.x only reports them.\n\nThe rule is a copy of the one in `sphinx-ub-directives` (`_files.py`):\nneither package imports the other. Both copies are held to the same two\ntables of cases, which stay in that package's fixtures, and a test\ncompares them as syntax trees.\n\n## Tests\n\n- `test_template_output_files.py`: real builds, judged by the warning\nand by the files in `_images` and `_downloads`: every construct in\nreStructuredText and MyST, through each of the four options, inside and\noutside; the body's exemption, MyST substitutions and\n`:relative-images:` included; a need in another need's body or output,\nup to three deep; `needextract`, `needimport`, `list2need`, `src-trace`,\nhidden needs; mounted pages, also with a sphinx-mounts that is older or\nabsent; needs in the output of a template directive.\n- `test_template_output_targets.py`: the rule against the two shared\ntables, against real links, and its two copies against each other.\n- `test_output_plots.py` (sphinx-ub-directives) and\n`test_template_output_plots.py` (sphinx-needs): the pictures of `plot`,\nin reStructuredText and MyST, for each place of the output folder and\nthe doctrees; the files around its folder, which stay outside; the known\nlimits of `plot`, pinned as they are.\n- `test_output_files.py` (sphinx-ub-directives): two more tests, for\n`:relative-images:`.\n- `test_source_address.py`: one more test, owed since #2474 and #2759: a\n`needimport` from a URL with a login and a token, whose needs name a\ntemplate that is missing, broken, uses an undefined name or is\ndeprecated. The login is in nothing the build says, and neither login\nnor token is in a published file (`needs.json` included) other than the\npage's copied source.\n\n## Checklist\n\n- [ ] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [x] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\n- [x] Documentation is updated where behaviour or options change.\n- [x] The package's `docs/changelog.rst` has an entry under\n*Unreleased*.\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-30T17:39:34+01:00",
+          "tree_id": "5c6e8e0b1dd826a84ecf35885c123b20b16cd293",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/412463595add06101f97fbbb3e6f6de11a66ac5e"
+        },
+        "date": 1798648889276,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07306589099999883,
+            "unit": "s",
+            "extra": "Commit: 412463595add06101f97fbbb3e6f6de11a66ac5e\nBranch: master\nTime: 2026-12-30T17:39:34+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 15.544920556999998,
+            "unit": "s",
+            "extra": "Commit: 412463595add06101f97fbbb3e6f6de11a66ac5e\nBranch: master\nTime: 2026-12-30T17:39:34+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 213.174817,
+            "unit": "MB",
+            "extra": "Commit: 412463595add06101f97fbbb3e6f6de11a66ac5e\nBranch: master\nTime: 2026-12-30T17:39:34+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
