@@ -1221,8 +1221,9 @@ PAGE_NAMES = {
     "https://reg.example/repo@sha256:abc/n.json": "url",
     "https://h.example/n.json?mail=a@b.example": "url",
     "https://h.example/n.json#L3@v2": "url",
-    # a login in front of the scheme
+    # a login in front of the scheme, or a token alone
     "qzuwx:qzpwx@http://h.example/n.json": "url",
+    "qztwx@http://h.example/n.json": "url",
 }
 #: ... and where none does, or the address is a ``file:`` one: as a file holds it.
 PAGE_NAMES_KEPT = {
@@ -1619,6 +1620,7 @@ def test_the_rule_is_per_address() -> None:
         # a login in front of the scheme, or of a later address: up to the last "@" there
         ("user:pw@http://h.example/n.json", "****:****@http://h.example/n.json"),
         ("us/er:p@w@http://h.example/n.json", "****:****@http://h.example/n.json"),
+        ("user:pw@file:///srv/n.json", "****:****@file:///srv/n.json"),
         (
             "u:p@http://v:q@h.example/n.json",
             "****:****@http://****:****@h.example/n.json",

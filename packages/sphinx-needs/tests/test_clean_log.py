@@ -97,6 +97,11 @@ class CleanLogTestCase(unittest.TestCase):
             "www.u:pw@one.example and https://two.example/pkg@1/n",
             "www.****:****@one.example and https://two.example/pkg@1/n",
         ),
+        # an address that holds a masked one is not masked itself
+        (
+            "https://a:b@one.example/x?r=http://****:****@two.example/y",
+            "https://****:****@two.example/y",
+        ),
         ("no address: at 10:30, line 4", "no address: at 10:30, line 4"),
         # a login in front of the scheme of an address
         (
