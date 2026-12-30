@@ -864,7 +864,9 @@ the file, do one of these:
 * on a mounted page, add it to the mount's ``path_check_allow``.
 
 A link of Markdown to a file (``[text](../notes.txt)``) is a download. An image's ``:target:`` is a link, which
-copies nothing. A need written in the output is part of it, its body too. The output is judged as it is parsed: an
+copies nothing. A need written in another need is judged by its own templates and its own body, and named in the
+warning; what the other need's template wrote, the inner need's body included, is that template's output, and is judged
+by the other need's body. The output is judged as it is parsed: an
 image that a transform makes later, or a file that a directive copies by itself, is not seen. A picture that
 matplotlib's ``plot`` directive draws is not reported on a page inside the folder of ``conf.py``; one that another
 extension draws outside the source directory is.

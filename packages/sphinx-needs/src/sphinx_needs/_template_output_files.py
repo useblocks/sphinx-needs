@@ -8,7 +8,10 @@ source directory, or the roots of the mount the page came from -- is reported
 target that stands whole in the need's body, as its author wrote it, is the author's choice.
 
 The nodes are judged right after the parse that made them (:class:`TemplateOutput`, used by
-``_create_need_node``): what a later transform makes is not seen.
+``_create_need_node``): what a later transform makes is not seen. Each need judges what its
+own templates wrote, against its own body; so does the need around it, and that one skips
+what the inner need reported, not what it allowed: the outer template may have written the
+inner need, with a path from data in a body that looks authored there.
 
 The rule is a COPY of sphinx-ub-directives' ``_files`` (``design/directives-contract.md``
 §7.10 there), which neither package imports from the other: a change of one is a change of
@@ -147,9 +150,11 @@ def stands_whole(target: str, text: str) -> bool:
 
 # --- the output of a need's templates --------------------------------------------------
 
-#: Whether the output of a need's template is being parsed: a need written in it is output
-#: of that need, body and templates and all, and is judged with it.
-_IN_OUTPUT: Final[ContextVar[bool]] = ContextVar("needs_in_output", default=False)
+#: While the output of a need's template is parsed: the nodes in it that a need written there
+#: has reported, by identity, which the need around it does not report again.
+_REPORTED: Final[ContextVar[dict[int, nodes.Node] | None]] = ContextVar(
+    "needs_reported_files", default=None
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,22 +237,26 @@ class TemplateOutput:
     def parsing(self, option: TemplateOption, node: nodes.Element) -> Generator[None]:
         """The parse of what ``option`` wrote into ``node``, which holds nothing yet; the
         node is judged when it ends, and left as it is."""
-        if _IN_OUTPUT.get():
-            yield
-            return
-        token = _IN_OUTPUT.set(True)
+        around = _REPORTED.get()
+        reported: dict[int, nodes.Node] = {}
+        token = _REPORTED.set(reported)
         try:
             yield
         finally:
-            _IN_OUTPUT.reset(token)
+            _REPORTED.reset(token)
         for named in node.findall(_names):
             assert isinstance(named, nodes.Element)
+            if id(named) in reported:
+                continue
             image = isinstance(named, nodes.image)
             target = str(named.get("uri" if image else "reftarget", ""))
             if self._outside(target, image=image):
                 options = self._found.setdefault(target, [])
                 if option not in options:
                     options.append(option)
+                reported[id(named)] = named
+        if around is not None:
+            around.update(reported)
 
     def _outside(self, target: str, *, image: bool) -> bool:
         if self._root is None:
@@ -276,8 +285,9 @@ class TemplateOutput:
             )
             log_warning(
                 logger,
-                f"The {wrote} of need {self.need['id']!r} names the file {target!r}, "
-                f"which is outside {self._root.name}: sphinx-needs 10.0 will not publish "
+                f"The {wrote} of need {self.need['id']!r} "
+                f"{'names' if len(options) == 1 else 'name'} the file {target!r}, "
+                f"which is outside {self._root.name}: sphinx-needs 10.0 would not publish "
                 f"it. To keep it, {', '.join(ways_out[:-1])}, or {ways_out[-1]}.",
                 "template_output_reads_file",
                 self.location,

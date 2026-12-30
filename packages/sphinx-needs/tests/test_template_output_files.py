@@ -87,7 +87,9 @@ def published(app: SphinxTestApp) -> set[str]:
 
 
 def findings(app: SphinxTestApp) -> list[str]:
-    return [w for w in build_warnings(app) if f"[{CODE}]" in w or "10.0 will not" in w]
+    return [
+        w for w in build_warnings(app) if f"[{CODE}]" in w or "sphinx-needs 10.0" in w
+    ]
 
 
 def _page(body: str, title: str = "Case") -> str:
@@ -162,7 +164,7 @@ def test_the_message_says_what_happens_and_the_ways_out(
     assert "'img/.././../secret-one.png'" in found, "the target as written"
     for words in (
         "outside the source directory",
-        "sphinx-needs 10.0 will not publish it",
+        "sphinx-needs 10.0 would not publish it",
         "move the file into the source directory",
         "link it there and name it without a '..'",
         "write the target in the need's body",
@@ -206,8 +208,14 @@ def test_one_warning_per_target_and_need(make_app: MakeApp, tmp_path: Path) -> N
         for need in ("REQ_1", "REQ_2")
         for target in ("secret-one", "secret-two")
     ]
-    assert "The pre_template 'two' and the post_template 'img' of need" in found[0]
-    assert "The pre_template 'two' of need" in found[1]
+    assert (
+        found[0]
+        .partition("WARNING: ")[2]
+        .startswith(
+            "The pre_template 'two' and the post_template 'img' of need 'REQ_1' name the file "
+        )
+    )
+    assert "The pre_template 'two' of need 'REQ_1' names the file " in found[1]
 
 
 def test_one_template_that_writes_a_target_twice_is_named_once(
@@ -375,41 +383,86 @@ def test_the_authors_own_targets(
     assert len(findings(app)) == count, build_warnings(app)
 
 
-# --- a need in the output of a need ---------------------------------------------------
+# --- a need in a need -------------------------------------------------------------------
+#
+# Each need judges what ITS templates wrote against ITS body, and names itself. The need
+# around it skips what was reported, and judges what was allowed again, by its own body: it
+# may be its template that wrote the inner need's.
 
 
-def _nested(body: str, *options: str) -> str:
-    lines = [".. spec:: Nested", "   :id: SPEC_1", *(f"   {o}" for o in options), ""]
+def _spec(need_id: str, body: str, *options: str) -> str:
+    """A need of a template's text."""
+    lines = [
+        ".. spec:: Nested",
+        f"   :id: {need_id}",
+        *(f"   {o}" for o in options),
+        "",
+    ]
     return "\n".join([*lines, *(f"   {line}" for line in body.splitlines()), ""])
 
 
+def _by(app: SphinxTestApp) -> list[tuple[str, str]]:
+    """Each finding, as the need and the template it names."""
+    found = findings(app)
+    assert build_warnings(app) == found
+    pattern = re.compile(r"The \w+ '(\w+)' of need '(\w+)' names")
+    return sorted((m[2], m[1]) for w in found if (m := pattern.search(w)))
+
+
+FIELD = ":pic: ../secret-one.png"
+
+
 @pytest.mark.parametrize(
-    ("template", "outer", "count"),
+    ("template", "outer", "expected"),
     [
-        pytest.param(_nested(IMAGE), "Body.", 1, id="its-body-is-output"),
         pytest.param(
-            _nested("{{ content }}"), IMAGE, 0, id="its-body-is-the-outer-body"
+            _spec("SPEC_1", IMAGE),
+            "Body.",
+            [("REQ_1", "nest")],
+            id="its-body-is-output",
         ),
         pytest.param(
-            _nested("B", ":template: img", ":pic: ../secret-one.png"),
+            _spec("SPEC_1", "{{ content }}"), IMAGE, [], id="its-body-is-the-outer-body"
+        ),
+        pytest.param(
+            _spec("SPEC_1", "B", ":template: img", FIELD),
             "Body.",
-            1,
+            [("SPEC_1", "img")],
             id="its-own-template",
         ),
         pytest.param(
-            _nested(IMAGE, ":pre_template: body", ":post_template: body"),
+            _spec("SPEC_1", IMAGE, ":pre_template: body", ":post_template: body"),
             "Body.",
-            1,
+            [("REQ_1", "nest")],
             id="its-own-template-prints-its-body",
         ),
         pytest.param(
-            _nested("B", ":pre_template: img", ":pic: ../secret-one.png")
-            + "\n"
-            + IMAGE
-            + "\n",
+            _spec("SPEC_1", ".. image:: {{ pic }}", ":template: body"),
             "Body.",
-            1,
+            [("REQ_1", "nest")],
+            id="its-body-is-data-its-template-prints",
+        ),
+        pytest.param(
+            _spec(
+                "SPEC_1",
+                _spec("SPEC_2", ".. image:: {{ pic }}", ":template: body"),
+                ":template: body",
+            ),
+            "Body.",
+            [("REQ_1", "nest")],
+            id="the-same-three-deep",
+        ),
+        pytest.param(
+            _spec("SPEC_1", "B", ":pre_template: img", FIELD) + "\n" + IMAGE + "\n",
+            "Body.",
+            [("REQ_1", "nest"), ("SPEC_1", "img")],
             id="both-of-them",
+        ),
+        pytest.param(
+            _spec("SPEC_1", IMAGE, ":template: body") + "\n" + IMAGE + "\n",
+            "Body.",
+            [("REQ_1", "nest")],
+            id="the-outer-writes-what-the-inner-body-holds",
         ),
     ],
 )
@@ -419,45 +472,122 @@ def test_a_need_in_the_output(
     tmp_path: Path,
     template: str,
     outer: str,
-    count: int,
+    expected: list[tuple[str, str]],
     option: str,
 ) -> None:
-    """All of it is output of the need whose template wrote it, which gives the one
-    warning; what that need's author wrote in its body stays the author's."""
-    app = _build(
-        make_app,
-        tmp_path,
-        {
-            "index.rst": _page(_need(body=outer, **{option: "nest"})),
-            "needs_templates/nest.need": template,
-        },
-    )
-    assert "secret-one.png" in published(app)
-    found = findings(app)
-    assert build_warnings(app) == found
-    assert len(found) == count
-    assert all("'REQ_1'" in w and "'nest'" in w for w in found)
-
-
-def test_a_need_in_the_body_is_its_own(make_app: MakeApp, tmp_path: Path) -> None:
-    """The body of a need with a pre-template is no output: a need written in it is judged
-    by its own templates and its own body."""
-    inner = _need("REQ_IN", template="img", pic="../secret-one.png")
-    inner += "\n" + _need(
-        "REQ_OK", template="body", body=".. image:: ../secret-two.png"
-    )
     app = _build(
         make_app,
         tmp_path,
         {
             "index.rst": _page(
-                _need("REQ_OUT", pre_template="img", pic="own.png", body=inner)
-            )
+                _need(body=outer, pic="../secret-one.png", **{option: "nest"})
+            ),
+            "needs_templates/nest.need": template,
         },
     )
-    assert published(app) == {"own.png", "secret-one.png", "secret-two.png"}
-    (found,) = findings(app)
-    assert "'REQ_IN'" in found
+    assert "secret-one.png" in published(app)
+    assert _by(app) == expected
+
+
+#: A need: its id, its options, and its body: lines, and needs.
+Tree = tuple[str, dict[str, str], list["str | Tree"]]
+
+
+def _written(need: Tree, markup: str, depth: int = 5) -> str:
+    """``need`` as a page of ``markup`` holds it."""
+    need_id, options, body = need
+    inner = "\n\n".join(
+        part if isinstance(part, str) else _written(part, markup, depth - 1)
+        for part in body
+    )
+    if markup == "rst":
+        return _need(need_id, body=inner, **options)
+    fence = "`" * depth
+    fields = "\n".join(f":{k}: {v}" for k, v in {"id": need_id, **options}.items())
+    return f"{fence}{{req}} T\n{fields}\n\n{inner}\n{fence}"
+
+
+PRINTS = "{% if pic %}@{% endif %}\n\n{{ content }}\n"
+DEFAULT = 'needs_fields["template"] = {"default": "prints"}\n'
+ONE, TWO = {"pic": "../secret-one.png"}, {"pic": "../secret-two.png"}
+
+
+@pytest.mark.parametrize("markup", ["rst", "md"])
+@pytest.mark.parametrize(
+    ("need", "conf", "expected"),
+    [
+        pytest.param(
+            ("OUTER", {}, [("INNER", ONE, ["Body."])]),
+            DEFAULT,
+            [("INNER", "prints")],
+            id="a-default-template-for-all",
+        ),
+        pytest.param(
+            ("OUTER", {}, [("INNER", ONE | {"template": "prints"}, ["Body."])]),
+            "",
+            [("INNER", "prints")],
+            id="an-outer-need-without-a-template",
+        ),
+        pytest.param(
+            (
+                "OUTER",
+                {"template": "body"},
+                [(i, {"template": "hard"}, ["Body."]) for i in ("INNER1", "INNER2")],
+            ),
+            "",
+            [("INNER1", "hard"), ("INNER2", "hard")],
+            id="a-path-in-the-inner-template",
+        ),
+        pytest.param(
+            (
+                "OUTER",
+                {"pre_template": "body"},
+                [("INNER", ONE | {"template": "prints"}, ["Body."])],
+            ),
+            "",
+            None,
+            id="a-pre-template-that-prints-the-content",
+        ),
+        pytest.param(
+            ("OUTER", ONE, [("MIDDLE", TWO, [("INNER", ONE, ["Body."])])]),
+            DEFAULT,
+            [("INNER", "prints"), ("MIDDLE", "prints")],
+            id="three-deep",
+        ),
+    ],
+)
+def test_a_need_in_the_body(
+    make_app: MakeApp,
+    tmp_path: Path,
+    markup: str,
+    need: Tree,
+    conf: str,
+    expected: list[tuple[str, str]] | None,
+) -> None:
+    """A field of the inner need stands in the body of the need around it, and is a field
+    all the same. (That body also holds the path, so what ITS template prints is allowed:
+    ``OUTER`` of ``three-deep``.)"""
+    image = {"rst": ".. image:: @", "md": "![x](@)"}[markup]
+    app = _build(
+        make_app,
+        tmp_path,
+        {
+            f"index.{markup}": {"rst": _page, "md": "# Case\n\n{}\n".format}[markup](
+                _written(need, markup)
+            ),
+            "needs_templates/prints.need": PRINTS.replace(
+                "@", image.replace("@", "{{ pic }}")
+            ),
+            "needs_templates/hard.need": image.replace("@", "../secret-two.png") + "\n",
+        },
+        conf=conf,
+    )
+    assert published(app)
+    if expected is not None:
+        assert _by(app) == expected
+        return
+    # the content is printed twice, so its need is created twice, which is refused
+    assert ["INNER" in w for w in findings(app)] == [True]
 
 
 # --- the other roads to a need --------------------------------------------------------
