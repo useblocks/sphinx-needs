@@ -63,7 +63,7 @@ Improvements
   was imported and written again by Sphinx-Needs 9.4 has lost the key, and nothing is derived from the ``template`` or
   ``jinja_content`` of a format-1 record, so its absence says nothing. No page and no format-1 file changes. The draft
   keeps the name ``"2a2"``; see :ref:`needs_builder_format_draft`. ``ENV_DATA_VERSION`` is 49: the first build after
-  upgrading reads every document again. (:pr:`XXXX`)
+  upgrading reads every document again. (:pr:`2767`)
 
 - 👌 **A need lost in the content of a hidden imported need is reported**: a :ref:`needimport` with ``:hide:``, or
   a record whose own ``hide`` is true, never read its needs' content, so a need directive there whose ``:id:`` is no
