@@ -237,6 +237,13 @@ class Record:
     """The record's hops, innermost first, each as the file has it (the document's own
     object): a ``"2a2"`` draft's ``source``, less any hop that is not valid. Empty for
     a record of format 1, which has none. Experimental, as the draft is."""
+    content_rendered: bool = False
+    """Whether the writing project made the record's ``content`` by rendering (the output
+    of the need's ``template``, or its own body run as a template, ``jinja_content``), so
+    that it is not the body written at the record's source: a ``"2a2"`` draft's
+    ``content.rendered``, where it is the JSON value ``true``. ``False`` says nothing: the
+    file may not say it (one that went through an older reader has lost it), and a record
+    of format 1 never does. Experimental, as the draft is."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -298,8 +305,9 @@ class Version:
         of twenty thousand needs.)
 
         A ``"2a2"`` draft's records are projected to the shape a format-1 record has,
-        and carry their hops in :attr:`Record.source` (``design/v2a2-draft.md``); it has
-        no schema and no legacy keys, so ``apply_schema_defaults`` changes nothing there.
+        and carry their hops in :attr:`Record.source` and the mark of a rendered content
+        in :attr:`Record.content_rendered` (``design/v2a2-draft.md``); it has no schema and
+        no legacy keys, so ``apply_schema_defaults`` changes nothing there.
 
         :param apply_schema_defaults: Merge the ``needs_schema`` defaults under each
             record. Without them, the legacy keys are still mapped as on the merged
@@ -603,6 +611,7 @@ def _draft_record(index: int, need_id: str, value: Mapping[str, Any]) -> Record:
                     "'links' is not an object; the need's links are not read",
                 )
             )
+    content_rendered = False
     if "content" in value:
         content = value["content"]
         if isinstance(content, Mapping):
@@ -610,6 +619,8 @@ def _draft_record(index: int, need_id: str, value: Mapping[str, Any]) -> Record:
                 projected["content"] = content["text"]
             if "doctype" in content:
                 projected["doctype"] = content["doctype"]
+            # the JSON value ``true`` alone, never a truthy one; no finding for another
+            content_rendered = content.get("rendered") is True
             # any other key of content is ignored: "2a1"'s ``parts`` among them
         else:
             diagnostics.append(
@@ -649,7 +660,7 @@ def _draft_record(index: int, need_id: str, value: Mapping[str, Any]) -> Record:
     if "type" in value:
         projected["type"] = value["type"]
     projected["id"] = need_id
-    return Record(need_id, projected, tuple(diagnostics), hops)
+    return Record(need_id, projected, tuple(diagnostics), hops, content_rendered)
 
 
 def _placement_keys(placement: Mapping[str, Any]) -> dict[str, Any]:
