@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -324,7 +324,7 @@ class Version:
                     Diagnostic(
                         ID_MISMATCH,
                         _path("versions", self.name, "needs", key, "id"),
-                        f"the need keyed {key!r} has the id {value['id']!r}; "
+                        f"the need keyed {key!r} has the id {_shown(value['id'])}; "
                         "the key is its id",
                     )
                 )
@@ -867,13 +867,8 @@ def _check_format_version(stated: Any) -> None:
     if integer and stated == FORMAT_VERSION:
         return
     # the value as JSON spells it -- ``"2a1"``, ``2``, ``2.0``, ``true``, ``null`` -- and a
-    # character outside ASCII as itself, for the person who reads the message; a lone
-    # surrogate, which no encoder can write, as its escape
-    shown = (
-        json.dumps(stated, ensure_ascii=False, default=repr)
-        .encode("utf-8", "backslashreplace")
-        .decode("utf-8")
-    )
+    # character outside ASCII as itself, for the person who reads the message
+    shown = _shown(stated, json.JSONEncoder(ensure_ascii=False, default=repr).encode)
     if (integer and stated > FORMAT_VERSION) or (
         isinstance(stated, str) and _PRE_RELEASE.fullmatch(stated) is not None
     ):
@@ -943,6 +938,18 @@ def map_legacy_keys(fields: dict[str, Any]) -> None:
     whatever its value, keeps its ``description`` (contract section 6.3)."""
     if "description" in fields and "content" not in fields:
         fields["content"] = fields.pop("description")
+
+
+def _shown(value: Any, render: Callable[[Any], str] = repr) -> str:
+    """A value of the file, which may be nested, for a message: as ``render`` spells it,
+    or named where the interpreter reads its nesting but cannot render it (rendering a
+    level can take more of the stack than reading it), as nothing but
+    :class:`ExchangeError` is raised for a problem with the file (contract section 1.3).
+    A lone surrogate, which no encoder can write, is its escape."""
+    try:
+        return render(value).encode("utf-8", "backslashreplace").decode("utf-8")
+    except RecursionError:
+        return "a value nested too deep to show"
 
 
 def _path(*parts: str) -> str:
