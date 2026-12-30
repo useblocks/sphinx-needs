@@ -1,4 +1,4 @@
-"""Depth 1, and only declared inputs (contract §7.10).
+"""Depth 1, only declared inputs, and only files of the page's root (contract §7.10).
 
 Refusal happens during the REAL parse of a template's output, keyed on the inserted
 lines: every line a template inserts carries the directive's own ``(source, line)``, and
@@ -7,8 +7,13 @@ current position is one a template inserted (or while output of the other markup
 parsed, which happens synchronously). A refused directive renders nothing and is
 reported; the rest of the output renders.
 
+A file is judged on the NODES the output becomes (:func:`._files.judge`), as soon as they
+are parsed: after every nested parse, after every parse of a whole text, on what each
+directive of the output returns, and once more before Sphinx collects the page's files. The
+last alone is too late: a need's node is copied while the need is created.
+
 One wrapper of ``docutils.parsers.rst.directives.directive`` is installed per process; it
-is inert outside template output.
+is inert outside template output. So are the wrappers of the two parses.
 """
 
 from __future__ import annotations
@@ -20,16 +25,18 @@ from typing import Any
 
 from docutils import nodes
 from docutils.parsers.rst import Directive, directives
-from docutils.parsers.rst.states import RSTState
+from docutils.parsers.rst.states import RSTState, RSTStateMachine
+from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
 
+from ._files import Output, judge, refuses
 from ._log import at, warn
 
-#: ``env.temp_data`` key: ``{(source, line): use}`` for the lines a template inserted and
+#: ``env.temp_data`` key: ``{(source, line): Output}`` for the lines a template inserted and
 #: the page's parse has not left yet (:func:`_leave_output`).
 LINES = "ub_directives_lines"
-#: The use whose output is being parsed synchronously (cross-markup, MyST).
-ACTIVE: ContextVar[str | None] = ContextVar("ub_directives_active", default=None)
+#: The output being parsed synchronously (cross-markup, MyST).
+ACTIVE: ContextVar[Output | None] = ContextVar("ub_directives_active", default=None)
 #: Set while output is parsed only to see its structure: every directive is inert.
 INERT: ContextVar[bool] = ContextVar("ub_directives_inert", default=False)
 #: Set while this package notes its own dependencies.
@@ -79,11 +86,11 @@ PRESET_ARGUMENT = "ub_directives_preset_argument"
 TEMPLATE_MARKER = "ub_directives_template"
 
 
-def active_use(document: Any) -> str | None:
-    """The template use whose output ``document`` is parsing right now, if any."""
-    use = ACTIVE.get()
-    if use is not None:
-        return use
+def active_output(document: Any) -> Output | None:
+    """The output ``document`` is parsing right now, if any."""
+    output = ACTIVE.get()
+    if output is not None:
+        return output
     env = getattr(getattr(document, "settings", None), "env", None)
     if env is None:
         return None
@@ -94,8 +101,8 @@ def active_use(document: Any) -> str | None:
         getattr(document, "current_source", None),
         getattr(document, "current_line", None),
     )
-    use = lines.get(key)
-    return use if isinstance(use, str) else None
+    found = lines.get(key)
+    return found if isinstance(found, Output) else None
 
 
 def _leave_output(document: Any) -> None:
@@ -108,9 +115,9 @@ def _leave_output(document: Any) -> None:
 
 
 @contextlib.contextmanager
-def parsing(use: str) -> Generator[None]:
-    """Mark output of ``use`` as being parsed synchronously."""
-    token = ACTIVE.set(use)
+def parsing(output: Output) -> Generator[None]:
+    """Mark ``output`` as being parsed synchronously."""
+    token = ACTIVE.set(output)
     try:
         yield
     finally:
@@ -395,22 +402,72 @@ def _refusal(
     return None
 
 
-def _scoped(cls: type[Directive], use: str) -> type[Directive]:
-    """``cls``, run with ``use`` marked active: a directive of the output runs after the
+def _scoped(cls: type[Directive], output: Output, *, video: bool) -> type[Directive]:
+    """``cls``, run with ``output`` marked active: a directive of the output runs after the
     output's lines are read (the state machine has read ahead into docutils' padding by
-    then), so the dependency backstop learns the use from the run, not the position."""
+    then), so the dependency backstop learns the use from the run, not the position. What
+    it returns is judged here, where every node of it is known to be output."""
 
     def run(self: Directive) -> Any:
-        with parsing(use):
-            return cls.run(self)
+        with parsing(output):
+            if video and refuses_video(self):
+                return []
+            returned = cls.run(self)
+        if not isinstance(returned, list):
+            return returned
+        kept = judge(returned, self.state.document.settings.env, output)
+        if returned and not kept and type(self.state).__name__ == "SubstitutionDef":
+            # a definition that says nothing, not a broken one
+            return [nodes.inline("", "")]
+        return kept
 
     scoped = type(cls.__name__, (cls,), {"run": run})
     assert issubclass(scoped, Directive)
     return scoped
 
 
+def refuses_video(directive: Directive) -> bool:
+    """Whether ``directive``, a ``video`` with the values it will run with, is output that
+    names a file the output may not publish. (sphinxcontrib-video registers its files while
+    it runs, so its node comes too late. The poster is a link there, and a picture in
+    ubCode.)"""
+    output = ACTIVE.get()
+    if output is None:
+        return False
+    env = directive.state.document.settings.env
+    files = [refuses(output, name, env, image=False) for name in directive.arguments]
+    poster = directive.options.get("poster")
+    files.append(bool(poster) and refuses(output, str(poster), env, image=True))
+    return any(files)
+
+
+def _judge_children(node: Any, state: Any) -> None:
+    """Judge what was parsed into ``node``: all of it, while output is parsed."""
+    document = getattr(state, "document", None)
+    env = getattr(getattr(document, "settings", None), "env", None)
+    if env is not None:
+        judge_children(node, env, ACTIVE.get())
+
+
+def judge_children(node: nodes.Element, env: Any, output: Output | None = None) -> None:
+    """Judge the children of ``node``, in place."""
+    kept = judge(node.children, env, output)
+    if len(kept) != len(node.children) or any(
+        a is not b for a, b in zip(kept, node.children, strict=True)
+    ):
+        node.children = []
+        node.extend(kept)
+
+
+def judge_page(app: Sphinx, doctree: nodes.document) -> None:
+    """``doctree-read``, before Sphinx's collectors (priority 500): what a transform made of
+    a directive's node since the page was parsed."""
+    judge_children(doctree, app.env)
+
+
 def install() -> None:
-    """Wrap the directive lookup (once per process) and the dependency note."""
+    """Wrap the directive lookup and the two parses (once per process), and the dependency
+    note."""
     original = directives.directive
     if getattr(original, TEMPLATE_MARKER, False):
         return
@@ -425,9 +482,26 @@ def install() -> None:
                 args = (*args[:3], True, *args[4:])
             else:
                 kwargs["match_titles"] = True
-        return nested_parse(self, *args, **kwargs)
+            return nested_parse(self, *args, **kwargs)
+        offset = nested_parse(self, *args, **kwargs)
+        node = args[2] if len(args) >= 3 else kwargs.get("node")
+        _judge_children(node if node is not None else self.state_machine.node, self)
+        return offset
 
     RSTState.nested_parse = titled_nested_parse  # type: ignore[method-assign]
+
+    run: Any = RSTStateMachine.run
+
+    def judged_run(
+        self: Any, input_lines: Any, document: Any, *args: Any, **kw: Any
+    ) -> Any:
+        # a whole text: the page, output of the other markup, or an ``{eval-rst}`` of a
+        # Markdown page, whose nodes may join a need's body
+        run(self, input_lines, document, *args, **kw)
+        if not INERT.get():
+            _judge_children(document, self)
+
+    RSTStateMachine.run = judged_run  # type: ignore[method-assign]
 
     def directive(
         name: str, language_module: Any, document: Any
@@ -438,14 +512,18 @@ def install() -> None:
                 _InertParsing if _known_markup(name, cls, language_module) else _Inert
             ), []
         cls, messages = original(name, language_module, document)
-        use = active_use(document)
-        if use is None:
+        output = active_output(document)
+        if output is None:
             _leave_output(document)
             return cls, messages
         env = getattr(getattr(document, "settings", None), "env", None)
-        refused = _refusal(name, cls, use, language_module, env)
+        refused = _refusal(name, cls, output.use, language_module, env)
         if refused is None:
-            return (_scoped(cls, use) if cls is not None else None), messages
+            if cls is None:
+                return None, messages
+            # a preset of ``video`` asks for itself, with its values merged in
+            video = name.lower() == "video" and not hasattr(cls, PRESET_BASE)
+            return _scoped(cls, output, video=video), messages
         return refused, []
 
     setattr(directive, TEMPLATE_MARKER, True)
@@ -459,11 +537,11 @@ def install() -> None:
         note(self, filename, *args, **kwargs)
         if OWN.get():
             return
-        use = ACTIVE.get()
-        if use is not None:
+        output = ACTIVE.get()
+        if output is not None:
             warn(
                 "template_reads_dependency",
-                use,
+                output.use,
                 f"a directive in the rendered text read {filename}, which the template "
                 "did not declare; this is the project's responsibility (only a Sphinx "
                 "build runs such a directive)",

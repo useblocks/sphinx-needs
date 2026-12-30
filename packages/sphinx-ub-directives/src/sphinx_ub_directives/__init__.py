@@ -30,6 +30,8 @@ def setup(app: Sphinx) -> dict[str, Any]:
     app.connect("env-before-read-docs", _presets.register_with_needs, priority=600)
     app.connect("env-before-read-docs", _templates.register_with_needs, priority=610)
     app.connect("env-before-read-docs", _presets.check_replaced, priority=700)
+    # before Sphinx's environment collectors, which copy the files a page names (500)
+    app.connect("doctree-read", _refusal.judge_page, priority=400)
     app.add_directive(_ub_template.NAME, _ub_template.UbTemplate)
     return {
         "version": __version__,

@@ -25,6 +25,7 @@ from sphinx.util.logging import suppress_logging
 from . import _engine, _refusal
 from ._config import resolved
 from ._engine import Failure, Root
+from ._files import Output, judge, note_output
 from ._log import At, at, warn
 from ._presets import lookup, need_types, reserved, reserved_message
 
@@ -155,8 +156,10 @@ def expand(
     markup: str,
     raw: str | None = None,
     debug: bool = False,
+    authored: str = "",
 ) -> list[nodes.Node]:
-    """Render and splice one use; report what fails (§7)."""
+    """Render and splice one use; report what fails (§7). ``authored`` is the text the
+    page's author wrote in the directive, whose files the output may name (§7.10)."""
     env = directive.state.document.settings.env
     location = at(directive)
     breaker: dict[str, dict[str, Any]] = env.temp_data.setdefault(BREAKER, {})
@@ -186,13 +189,27 @@ def expand(
     if raw is not None:
         observe(text)
         return [nodes.raw("", text, format=raw)]
-    return splice(directive, use=use, text=text, markup=markup, debug=debug)
+    if markup == "md":
+        authored = "\n".join((authored, *_myst_substitutions(directive)))
+    output = Output(use, location, authored)
+    return splice(directive, output=output, text=text, markup=markup, debug=debug)
+
+
+def _myst_substitutions(directive: Directive) -> list[str]:
+    """The texts of the MyST substitutions the page (or ``myst_substitutions``) defines:
+    output may print one, and a file named there is its author's choice, as one in a
+    reStructuredText substitution of the page is."""
+    renderer: Any = getattr(directive.state, "_renderer", None)
+    env = directive.state.document.settings.env
+    config = renderer.md_config if renderer else getattr(env, "myst_config", None)
+    return [str(v) for v in (getattr(config, "substitutions", None) or {}).values()]
 
 
 def splice(
-    directive: Directive, *, use: str, text: str, markup: str, debug: bool
+    directive: Directive, *, output: Output, text: str, markup: str, debug: bool
 ) -> list[nodes.Node]:
     """Join the output to the page (§7.8-§7.10)."""
+    use = output.use
     env = directive.state.document.settings.env
     location = at(directive)
     host = host_markup(directive)
@@ -215,8 +232,11 @@ def splice(
             location=location,
         )
         return []
+    note_output(env, output)
     if markup != host:
-        return _splice_other(directive, use=use, text=text, markup=markup, debug=debug)
+        return _splice_other(
+            directive, output=output, text=text, markup=markup, debug=debug
+        )
     debug_nodes: list[nodes.Node] = [nodes.literal_block(text, text)] if debug else []
     if host == "rst":
         source, line = location.source, location.line
@@ -229,7 +249,7 @@ def splice(
                 *(f"   {x}" if x else "" for x in text.splitlines()),
                 "",
             ]
-        env.temp_data.setdefault(_refusal.LINES, {})[(source, line)] = use
+        env.temp_data.setdefault(_refusal.LINES, {})[(source, line)] = output
         observe(text)
         directive.state_machine.insert_input(
             StringList(lines, items=[(source, line - 1)] * len(lines)), source
@@ -237,21 +257,24 @@ def splice(
         return []
     observe(text)
     renderer: Any = getattr(directive.state, "_renderer")  # noqa: B009
-    with _refusal.parsing(use), _pinned(renderer, location.line):
+    with _refusal.parsing(output), _pinned(renderer, output):
         renderer.nested_render_text(text, 0)
     return debug_nodes
 
 
 @contextlib.contextmanager
-def _pinned(renderer: Any, line: int) -> Generator[None]:
+def _pinned(renderer: Any, output: Output) -> Generator[None]:
     """Place everything myst renders inside at ``line`` (§1.2): the output's tokens, and
     the content of any directive in it, which myst renders again with an offset of its own.
 
     The renderer's parser maps every token to the line, and a nested render adds no offset.
     Both are public attributes of the renderer (``md.parse``, ``nested_render_text``), the
     same in every supported myst-parser; they are set on this instance only and removed
-    after, whatever happens."""
+    after, whatever happens.
+
+    Every nested render is also judged as it ends (§7.10)."""
     md = renderer.md
+    line = output.place.line
     parse, nested = md.parse, renderer.nested_render_text
 
     def pinned_parse(src: str, env: Any = None) -> list[Any]:
@@ -263,7 +286,12 @@ def _pinned(renderer: Any, line: int) -> Generator[None]:
         return tokens
 
     def pinned_nested(text: str, lineno: int = 0, *args: Any, **kwargs: Any) -> None:
+        node = renderer.current_node
+        before = len(node.children)
         nested(text, 0, *args, **kwargs)
+        new = node.children[before:]
+        del node.children[before:]
+        node.extend(judge(new, renderer.document.settings.env, output))
 
     md.parse, renderer.nested_render_text = pinned_parse, pinned_nested
     try:
@@ -439,13 +467,13 @@ def _construct(fragment: nodes.document) -> str | None:
 
 
 def _splice_other(
-    directive: Directive, *, use: str, text: str, markup: str, debug: bool
+    directive: Directive, *, output: Output, text: str, markup: str, debug: bool
 ) -> list[nodes.Node]:
-    location = at(directive)
+    use, location = output.use, output.place
     written = "MyST Markdown" if markup == "md" else "reStructuredText"
     # a first, inert parse looks at the structure, so a refused output makes no need
     with _refusal.inert():
-        structure = _parse_other(directive, text, markup, use, silent=True)
+        structure = _parse_other(directive, text, markup, output, silent=True)
     if structure is None:
         return []
     construct = _construct(structure)
@@ -458,7 +486,7 @@ def _splice_other(
             location=location,
         )
         return []
-    fragment = _parse_other(directive, text, markup, use)
+    fragment = _parse_other(directive, text, markup, output)
     if fragment is None:
         return []
     observe(text)
@@ -471,13 +499,18 @@ def _splice_other(
 
 
 def _parse_other(
-    directive: Directive, text: str, markup: str, use: str, *, silent: bool = False
+    directive: Directive,
+    text: str,
+    markup: str,
+    output: Output,
+    *,
+    silent: bool = False,
 ) -> nodes.document | None:
     """``text`` parsed in ``markup`` into a document of its own, or ``None`` (reported)
     when this project cannot parse that markup. reStructuredText is parsed undecorated:
     no ``rst_prolog`` or ``rst_epilog`` (§7.9)."""
     document = directive.state.document
-    place = at(directive)
+    use, place = output.use, output.place
     fragment = new_document(place.source, document.settings)
     if silent:
         _silent(fragment)
@@ -495,7 +528,7 @@ def _parse_other(
                 use,
                 "the template writes MyST Markdown, and this project does not load "
                 "myst_parser",
-                location=at(directive),
+                location=place,
             )
             return None
         # imported by name: myst-parser is optional, and absent from the type-check floor;
@@ -505,10 +538,12 @@ def _parse_other(
             import_module("myst_parser.mdit_to_docutils.sphinx_").SphinxRenderer,
         )
         md.options["document"] = fragment
-        with quiet, _refusal.parsing(use), _pinned(md.renderer, place.line):
+        with quiet, _refusal.parsing(output), _pinned(md.renderer, output):
             md.render(text)
+        if not silent:
+            _refusal.judge_children(fragment, document.settings.env, output)
         return fragment
-    with quiet, _refusal.parsing(use):
+    with quiet, _refusal.parsing(output):
         _PinnedRstParser(place).parse(text, fragment)
     return fragment
 
@@ -771,6 +806,7 @@ def declared_class(app: Sphinx, name: str, spec: Mapping[str, Any]) -> type[Dire
             context=context,
             root=root,
             markup=markup,
+            authored=context.get("body", ""),
         )
 
     attrs: dict[str, Any] = {
