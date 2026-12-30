@@ -625,6 +625,64 @@ def test_an_import_in_imported_content_names_no_login_and_the_page_no_query(
     assert served.requests == []
 
 
+#: The templates of the importing project, by how each fails (``gone`` is no file).
+TEMPLATES = {
+    "fine": "FINE {{ id }}\n",
+    "broken": "{% if %}\n",
+    "undefined": "{{ typo }} {{ source }}\n",
+}
+#: template: the warnings it gives named by a RECORD (as its pre template), and named by
+#: the directive.
+TEMPLATE_WARNINGS = {
+    "fine": (["deprecated"], []),
+    "broken": (["deprecated", "template_syntax"], ["template_syntax"]),
+    "undefined": (["deprecated", "template_undefined"], ["template_undefined"]),
+    "gone": ([], ["template_missing"]),
+}
+
+
+@pytest.mark.parametrize("by", ["record", "directive"])
+@pytest.mark.parametrize("template", TEMPLATE_WARNINGS)
+def test_a_template_of_an_imported_need_names_no_login(
+    make_app: Any,
+    tmp_path: Path,
+    served: Served,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    template: str,
+    by: str,
+) -> None:
+    """What the templates of an import from such an address report, draw and write: the
+    login and the token stand in the page's copied source, as its author wrote them there,
+    and in no other file; the login in nothing the build says."""
+    data = json.loads(_v1("ONE", content="Body."))
+    if by == "record":
+        (record,) = data["versions"]["1.0"]["needs"].values()
+        record |= {"template": template, "pre_template": template}
+    monkeypatch.setitem(SERVED, "/templates.json", json.dumps(data))
+    src = tmp_path / "src"
+    (src / "needs_templates").mkdir(parents=True)
+    for name, text in TEMPLATES.items():
+        (src / "needs_templates" / f"{name}.need").write_text(text, encoding="utf-8")
+    page = f".. needimport:: {served.url('templates.json')}\n"
+    if by == "directive":
+        page += f"   :pre_template: {template}\n"
+    app = _build(make_app, src, page, needs_build_json=True, html_copy_source=True)
+    found = [re.findall(r"\[needs\.(\w+)\]$", w) for w in build_warnings(app)]
+    assert (
+        sorted(code for codes in found for code in codes)
+        == (TEMPLATE_WARNINGS[template][by == "directive"])
+    )
+    assert _published(app, IMPORT) == [
+        f"_sources/index.rst.txt: {part}" for part in sorted(IMPORT)
+    ]
+    assert Path(app.outdir, "needs.json").is_file()
+    said = _said(app, capsys)
+    assert [part for part in IMPORT[:2] if part in said] == []
+    assert len(served.requests) == 1
+    assert served.requests[0][1], "the login was sent"
+
+
 #: family: (the file, the directive's options, the project's configuration, the message
 #: after ``Needs import file <masked address>``, its warning type).
 FOUND = {
