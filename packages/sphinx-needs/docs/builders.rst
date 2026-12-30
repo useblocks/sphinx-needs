@@ -205,8 +205,8 @@ of the ``ub-needs-exchange`` library. In short:
   the project made it with the need's :ref:`template <need_template>` (one given by a default too) or its
   :ref:`jinja_content <jinja_content>`, the content says so, ``{"text": "…", "doctype": ".rst", "rendered": true}``,
   also where the output equals the body and where the template is missing or fails, which leaves the text empty. No
-  other need has the key: not one with only a ``pre_template`` or ``post_template``, nor one that a template's output
-  or a template directive writes, whose text is its own;
+  other need written in the project has the key: not one with only a ``pre_template`` or ``post_template``, nor one
+  that a template's output or a template directive writes, whose text is its own;
 - ``parts`` lists the need's :ref:`parts <need_part>`, each its ``id`` and its ``text``, in the order the need holds
   them: the parts its content marks, in the order written, then the parts it states (its record's, or those it was
   given), in the order given. It is

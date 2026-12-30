@@ -162,6 +162,7 @@ MARKS = {
     "PRE_POST": False,
     "MAKER": True,
     "MADE": False,
+    "MADE_TPL": True,
     "EXTENDED": True,
     "EXTENDED_PLAIN": False,
     "LIST": False,
@@ -174,7 +175,18 @@ A_FILES = {
     "index.rst": A_INDEX,
     "needs_templates/wrap.need": "Wrapped {{ id }}: {{ content }}\n",
     "needs_templates/same.need": "{{ content }}",
-    "needs_templates/maker.need": ".. req:: Made\n   :id: MADE\n\n   Its own body.\n",
+    "needs_templates/maker.need": """\
+.. req:: Made
+   :id: MADE
+
+   Its own body.
+
+.. req:: Made, with a template of its own
+   :id: MADE_TPL
+   :template: wrap
+
+   Its own body.
+""",
 }
 
 
@@ -680,8 +692,8 @@ def test_the_mark_is_stored_with_the_need(
     a_json: Path,
     parallel: int,
 ) -> None:
-    """A need read by a parallel reader is merged with its mark, a build that reads
-    nothing writes the same marks, and one whose imported file changed in a mark alone
+    """A need read by a parallel reader is merged with its mark, a build that does not
+    read its page writes the same marks, and one whose imported file changed in a mark alone
     reads the page again and writes the new one."""
     if parallel > 1 and not parallel_available:
         pytest.skip("parallel reading is not available")
@@ -698,9 +710,12 @@ def test_the_mark_is_stored_with_the_need(
     _, path = _build(make_app, srcdir, parallel=parallel)
     assert _marks(path) == MARKS
 
+    # another page changes, so that every Sphinx writes the file again (Sphinx 7 writes
+    # none in a build with nothing to do)
     path.unlink()
+    (srcdir / "p0.rst").write_text("p0\n====\n\nother text\n", encoding="utf-8")
     app, path = _build(make_app, srcdir, fresh=False, parallel=parallel)
-    assert app.read_documents == []  # type: ignore[attr-defined]
+    assert app.read_documents == ["p0"]  # type: ignore[attr-defined]
     assert _marks(path) == MARKS
 
     data = json.loads((srcdir / "up.json").read_text(encoding="utf-8"))

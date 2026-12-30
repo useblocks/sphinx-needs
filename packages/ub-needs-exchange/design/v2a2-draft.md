@@ -328,7 +328,8 @@ format 1's records reads it unchanged. `Record.fields` is a new object of:
    the key is not written: a writer never writes `false`. Not marked are a need with only
    a `pre_template` or a `post_template`, which make no content, and a need that a
    template's output or a template directive writes: the whole need is generated there,
-   and its text is its own. A project that renders an imported need's content again with a
+   and its text is its own (it is marked where it has a `template` or `jinja_content`
+   itself). A project that renders an imported need's content again with a
    template of its own marks it, whatever the record said.
    A reader takes the JSON value `true` alone; any other value is as absent, with no
    finding. It is not a key of the projection but the record's own mark
