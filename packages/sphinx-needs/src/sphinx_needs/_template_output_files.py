@@ -160,7 +160,8 @@ class _Root:
     source: Path
     roots: tuple[Path, ...]
     name: str
-    way_out: str = ""
+    #: whether a mount's ``path_check_allow`` can add to it
+    mount: bool = False
 
 
 def _page_root(app: Sphinx, docname: str) -> _Root:
@@ -182,7 +183,7 @@ def _page_root(app: Sphinx, docname: str) -> _Root:
                     source,
                     (*mount.roots, *mount.allowed_files, *mount.allowed_folders),
                     "the folders of the mount this page is from",
-                    ", or list it in the mount's path_check_allow",
+                    mount=True,
                 )
     if _within(os.path.normpath(folder), [source]):
         return _Root(folder, source, (source,), "the source directory")
@@ -241,6 +242,13 @@ class TemplateOutput:
         """One warning for each target outside the page's root."""
         for target, options in self._found.items():
             assert self._root is not None
+            ways_out = [
+                f"move the file into {self._root.name}",
+                "link it there and name it without a '..'",
+                "write the target in the need's body",
+            ]
+            if self._root.mount:
+                ways_out.append("list it in the mount's path_check_allow")
             wrote = " and the ".join(
                 option
                 if option == "jinja_content"
@@ -251,9 +259,7 @@ class TemplateOutput:
                 logger,
                 f"The {wrote} of need {self.need['id']!r} names the file {target!r}, "
                 f"which is outside {self._root.name}: sphinx-needs 10.0 will not publish "
-                f"it. To keep it, move the file into {self._root.name}, link it there and "
-                "name it without a '..', write the target in the need's body"
-                f"{self._root.way_out}.",
+                f"it. To keep it, {', '.join(ways_out[:-1])}, or {ways_out[-1]}.",
                 "template_output_reads_file",
                 self.location,
             )
