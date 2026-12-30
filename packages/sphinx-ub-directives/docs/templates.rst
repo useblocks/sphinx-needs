@@ -216,7 +216,8 @@ To show such a file all the same, do one of these:
   Write it as the build reads it, without an escape:
   in Markdown ``[text](<../secret file.txt>)``, not ``../secret%20file.txt``;
   where the markup needs the escape, name the plain path in the body a second time, say in a comment (``{# ../a b.png #}`` in an inline ``ub-template``).
-  Any mention in the body counts, in a comment, a comparison or a sentence too:
+  Any mention in the body counts, in a comment, a comparison or a sentence too,
+  with white space or a quote after it (not a full stop or a comma):
   it allows that same path when it comes from data.
 - On a page that `sphinx-mounts <https://sphinx-mounts.readthedocs.io>`__ provides,
   list the file or its folder in the mount's ``path_check_allow``.

@@ -79,6 +79,8 @@ def leaves(
     if "\0" in target or (WINDOWS and _DRIVE_FURTHER_ON.search(slashed)):
         return True  # no file's name holds a NUL, nor a colon on Windows
     climbs = ".." in slashed.split("/")
+    if not climbs and not leaves_as_text(target, folder, source, roots):
+        return False  # the ordinary target: the file system is not asked
     real_roots = [os.path.realpath(root) for root in roots]
     # outside Windows a ``\`` is part of a name to the system, which reaches the target as it
     # is written, whatever the text half took it for: both readings have to stay inside

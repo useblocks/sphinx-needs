@@ -261,12 +261,35 @@ def _parse_here(directive: Directive, text: str, output: Output) -> list[nodes.N
     machine: Any = directive.state_machine
     parent = machine.node
     assert isinstance(parent, nodes.Element)
-    before = len(parent.children)
-    with _refusal.parsing(output), switch_source_input(directive.state, block):
+    before = list(parent.children)
+    with (
+        _refusal.parsing(output),
+        switch_source_input(directive.state, block),
+        _same_node(machine),
+    ):
         directive.state.nested_parse(block, 0, parent, machine.match_titles)
-    added = parent.children[before:]
-    del parent.children[before:]
+    own, added = _refusal.split_added(parent, before)
+    parent.children[:] = own
     return added
+
+
+@contextlib.contextmanager
+def _same_node(machine: Any) -> Generator[None]:
+    """Leave ``machine`` and each one above at the node it is at.
+
+    From docutils 0.22 on a nested parse with titles hands the node it ends in to all of
+    them, since a title may have closed the section they were in. Output holds no section,
+    so none has moved on; and where the section is not joined to the page yet (inside an
+    ``only``) the machine of the page would go on in a node that hangs from nothing."""
+    above = []
+    while machine is not None:
+        above.append((machine, machine.node))
+        machine = getattr(machine, "parent_state_machine", None)
+    try:
+        yield
+    finally:
+        for machine, node in above:
+            machine.node = node
 
 
 @contextlib.contextmanager

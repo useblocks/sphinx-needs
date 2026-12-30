@@ -761,7 +761,8 @@ that pin this rule, nor any option twice.) Enforced by: corpus
    the page there, and what it added is taken off again and returned. Into a node of its own
    it would not do: docutils' `topic`, `sidebar` and `contents` and sphinx-design's grids
    and tabs look at the node they are parsed into, and a transition asks whether titles may
-   stand there. (In a use inside `only`, docutils from 0.22 on takes that for no place of a
+   stand there. docutils 0.22 hands the node such a parse ends in to every parser above; since
+   output holds no section, each is put back to the node it was at. (In a use inside `only`, docutils from 0.22 on takes that for no place of a
    title, so a transition there is refused; docutils 0.21 keeps it.) On a Markdown page it
    is MyST's nested render. The inert first parse (§7.9) runs on EVERY output. In
    reStructuredText, an inert directive parses its body as markup unless the directive is
@@ -902,7 +903,7 @@ that pin this rule, nor any option twice.) Enforced by: corpus
     path (`%20` in a Markdown link, a backslash escape in reStructuredText) the two differ,
     and the path is judged. Two ways to write one that stands: without the escape (in
     Markdown `[x](<../secret file.txt>)`), or beside the reference, in a comment,
-    say -- any place in the text counts. Whole: before it is the text's start,
+    say -- any place in the text counts where it stands whole. Whole: before it is the text's start,
     white space or one of `` ` " ' ( < [ { : ``, and after it the text's end, white space or
     one of `` ` " ' ) > ] } # `` (white space is Unicode's `White_Space`, which U+001C to
     U+001F are not); so `../a.png.bak` in the text allows no `../a.png`. An
@@ -925,12 +926,18 @@ that pin this rule, nor any option twice.) Enforced by: corpus
     parse inside the output, and once it is parsed. A check once the page is read would come
     too late: sphinx-needs copies a need's node while it creates the need, and `needextract`
     publishes the files of the copy. What the page holds before the first transform runs is
-    then judged, or the page's own. A picture that a transform makes later is judged at
-    `doctree-read`, before Sphinx's collectors, IF it carries the place of a use; one that
-    carries no place is not seen. sphinxcontrib-video registers its
+    then judged, or the page's own; so is what a transform of a priority
+    below 0 makes, or of 0 in an extension loaded earlier. A
+    picture that a later transform makes is judged at priority 9 (at 10 Sphinx takes the line
+    of every image away) and at `doctree-read`, before Sphinx's collectors, by its place: IF
+    it carries the place of a use it is taken for output, also when it is the page's own
+    image, in the table row of the use, that the transform built again; one that carries no
+    place is not seen. sphinxcontrib-video registers its
     files while its directive runs, so a `video`, and a preset of it, is judged from its
     arguments and `:poster:` before that; any other extension that copies a file without
-    such a node is the project's responsibility, like the directives above.
+    such a node is the project's responsibility, like the directives above, and so is a
+    directive that creates a need (sphinx-needs' `create_need`) with content of another
+    markup, which a parser of its own reads.
 11. **Dependencies.** Every template, context and `:file:` a use reads — including a
     missing or refused one — is a dependency of the page, so creating or editing it
     re-reads the page. Enforced by: test `test_templates.py::test_every_input_is_a_dependency`.

@@ -33,6 +33,7 @@ def setup(app: Sphinx) -> dict[str, Any]:
     # what a transform makes of output, before Sphinx's environment collectors, which copy
     # the files a page names (500)
     app.add_transform(_refusal.Parsed)
+    app.add_transform(_refusal.Made)
     app.connect("doctree-read", _refusal.judge_page, priority=400)
     app.add_directive(_ub_template.NAME, _ub_template.UbTemplate)
     return {

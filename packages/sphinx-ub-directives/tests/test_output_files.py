@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from docutils import nodes
+from docutils.parsers.rst import Directive, directives
 from sphinx.testing.util import SphinxTestApp
 
 from sphinx_needs_testkit import build_warnings
@@ -438,7 +440,7 @@ class Late(Directive):
         return [node]
 
 class Draw(SphinxTransform):
-    default_priority = 400
+    default_priority = PRIORITY
 
     def apply(self, **kwargs):
         for node in list(self.document.findall(late)):
@@ -452,11 +454,46 @@ def setup(app):
 """
 
 
+def _late(priority: int) -> str:
+    return LATE.replace("PRIORITY", str(priority))
+
+
+class Drop(Directive):
+    """Takes the node before it from the page."""
+
+    def run(self) -> list[nodes.Node]:
+        machine: Any = self.state_machine
+        machine.node.children.pop()
+        return []
+
+
+@pytest.mark.parametrize("own", ["Own.\n\n", "One.\n\nOwn.\n\n"])
+def test_output_after_a_directive_that_takes_a_node_of_the_page_is_judged(
+    make_app: MakeApp, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, own: str
+) -> None:
+    """What output added is known by the nodes, not by their number."""
+    monkeypatch.setitem(directives._directives, "drop", Drop)  # type: ignore[attr-defined]
+    use = ".. leak::\n   :text: .. drop::~~.. image:: ../secret-one.png~~Text.\n\n"
+    app = _build(make_app, tmp_path, {"index.rst": _page(f"{own}{use}After.\n")})
+    assert published(app) == set()
+    assert len(findings(app)) == 1
+    text = app.env.get_doctree("index").astext()
+    assert "Own." not in text
+    assert ["One." in text, "Text." in text, "After." in text] == [
+        "One." in own,
+        True,
+        True,
+    ]
+    assert text.count("Text.") == 1
+
+
+@pytest.mark.parametrize("priority", [1, 8, 400])
 def test_a_picture_a_transform_makes_of_output_is_judged(
-    make_app: MakeApp, tmp_path: Path
+    make_app: MakeApp, tmp_path: Path, priority: int
 ) -> None:
     """A directive may return a node that a transform turns into a picture once the page is
-    parsed: the page is judged again before Sphinx collects its files."""
+    parsed: the page is judged again before Sphinx collects its files, and before that ahead
+    of the transform of Sphinx (10) that sets the line of every picture to 0."""
     page = _page(
         ".. leak::\n   :text: .. late:: ../secret-one.png\n\n.. late:: ../secret-two.png\n"
     )
@@ -465,7 +502,7 @@ def test_a_picture_a_transform_makes_of_output_is_judged(
         app = _build(
             make_app,
             tmp_path,
-            {"late_picture.py": LATE, "index.rst": page, "m.md": md},
+            {"late_picture.py": _late(priority), "index.rst": page, "m.md": md},
             conf=LOCAL.format(name="late_picture")
             + "myst_enable_extensions = ['colon_fence']\n",
         )
@@ -490,7 +527,7 @@ def test_a_picture_a_transform_makes_where_the_page_has_its_own(
         app = _build(
             make_app,
             tmp_path,
-            {"late_picture.py": LATE, "index.rst": _page(f"{rule}{row}{rule}")},
+            {"late_picture.py": _late(400), "index.rst": _page(f"{rule}{row}{rule}")},
             conf=LOCAL.format(name="late_picture"),
         )
     finally:

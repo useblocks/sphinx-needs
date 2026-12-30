@@ -25,6 +25,15 @@ Unreleased
   and a description was reported as a duplicate. A ``need:req`` with ``:template:`` in the
   output is now refused as ``req`` with it is
 
+- ‼️ On a reStructuredText page the cells of a ``csv-table`` in the output of a template, and
+  what a need in it gets from the project's default need template, are held to the rules of
+  output. They passed as the page's own text: an ``include`` there printed the file, and a
+  ``ub-template`` in a cell was expanded. Now such a directive renders nothing and is reported
+  (``ub_directives.template_output_reads_file``, ``ub_directives.template_nested_expansion``),
+  and so is an image or a download from outside. Read the file with ``{% include %}`` in
+  the template of the directive, or write its text into the need template; a need that needs
+  such a template can be written on the page instead of in a template's output
+
 - ‼️ On a reStructuredText page the output of a template is parsed on its own, as it is on a
   Markdown page and in ubCode, and no longer as if its lines stood on the page. A list at
   the end of the output and the page's own list after it are two lists (``#.`` starts at 1

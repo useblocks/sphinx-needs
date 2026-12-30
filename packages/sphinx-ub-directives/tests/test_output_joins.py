@@ -8,16 +8,23 @@ there; and the places where output and the page are, on purpose, not one text.
 
 from __future__ import annotations
 
+import contextlib
 import re
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import docutils
 import pytest
 from docutils import nodes
+from docutils.parsers.rst import Directive, directives
+from docutils.parsers.rst.states import RSTState
 from sphinx.testing.util import SphinxTestApp
 
 from sphinx_needs_testkit import build_warnings
+from sphinx_ub_directives import _templates
 
 from .corpus import CONF_PY
 
@@ -26,10 +33,10 @@ MakeApp = Callable[..., SphinxTestApp]
 #: Whether docutils looks at the node before it allows titles in a nested parse.
 TITLES_ASK = docutils.__version_info__ >= (0, 22)
 
-TOML = "[needs]\n\n[parse]\nub_template_enabled = true\n"
+TOML = "[needs]\nvariant_data = { on = true }\n\n[parse]\nub_template_enabled = true\n"
 
 
-def _build(make_app: MakeApp, root: Path, page: str) -> SphinxTestApp:
+def _files(root: Path, page: str) -> None:
     root.mkdir()
     for name, text in {
         "conf.py": CONF_PY,
@@ -37,7 +44,13 @@ def _build(make_app: MakeApp, root: Path, page: str) -> SphinxTestApp:
         "index.rst": f"Case\n====\n\n{page}",
     }.items():
         (root / name).write_text(text, encoding="utf-8", newline="")
-    app = make_app("html", srcdir=root, freshenv=True)
+
+
+def _build(
+    make_app: MakeApp, root: Path, page: str, builder: str = "html"
+) -> SphinxTestApp:
+    _files(root, page)
+    app = make_app(builder, srcdir=root, freshenv=True)
     app.build()
     return app
 
@@ -225,3 +238,157 @@ def test_the_debug_text_follows_the_output(make_app: MakeApp, tmp_path: Path) ->
         nodes.bullet_list,
     ]
     assert section[2].astext() == "- 2"
+
+
+# --- a use where titles may stand ------------------------------------------------------
+
+IN_ONLY = ".. only:: html\n\n   Inner\n   -----\n\n"
+OUTER = "Outer\n-----\n\nz\n"
+LAYOUTS = {
+    "only-last": f"{IN_ONLY}   a\n\n   OUT\n",
+    "only-then-text": f"{IN_ONLY}   OUT\n\nText.\n",
+    "only-then-a-section": f"{IN_ONLY}   OUT\n\n{OUTER}",
+    "only-with-text-after": f"{IN_ONLY}   OUT\n\n   more\n\nzz\n",
+    "only-with-two-sections": f"{IN_ONLY}   OUT\n\n   Inner2\n   ------\n\n   t\n",
+    "only-without-a-section": f".. only:: html\n\n   OUT\n\nText.\n\n{OUTER}",
+    "only-in-an-only": f"{IN_ONLY}   .. only:: html\n\n      Deep\n      ~~~~\n\n"
+    f"      OUT\n\n   x\n\n{OUTER}",
+    "section": f"Inner\n-----\n\nOUT\n\n{OUTER}",
+}
+#: What the use may stand in, there.
+AROUND = {
+    "itself": "OUT\n",
+    "if": ".. if:: True\n\n   OUT\n",
+    "need": ".. req:: T\n   :id: REQ_AROUND\n\n   OUT\n",
+    "if-with-a-section": ".. if:: True\n\n   Under\n   ~~~~~\n\n   OUT\n",
+}
+
+
+def _layouts() -> list[Any]:
+    rows = [
+        pytest.param(_put(page, inner), id=f"{name}-{around}")
+        for name, page in LAYOUTS.items()
+        for around, inner in AROUND.items()
+        # its heading would skip a level, or repeat the inner one's style
+        if around != "if-with-a-section" or name in ("only-then-a-section", "section")
+    ]
+    need = ".. req:: T\n   :id: REQ_AROUND\n\n   Inner\n   -----\n\n   OUT\n\n"
+    return [*rows, pytest.param(need + OUTER, id="section-in-a-need")]
+
+
+def _put(page: str, text: str) -> str:
+    """``page`` with ``text`` at its ``OUT``."""
+    found = re.search(r"^( *)OUT$", page, re.MULTILINE)
+    assert found
+    return page.replace(found[0], _indented(text, found[1]).rstrip("\n"))
+
+
+@pytest.mark.parametrize("host", _layouts())
+def test_a_use_where_titles_may_stand_leaves_the_page_whole(
+    make_app: MakeApp, tmp_path: Path, host: str
+) -> None:
+    """docutils 0.22 gives the node a titled nested parse ends in to every machine above.
+    Under ``only`` that node hangs from nothing yet: the page's own text went into it and was
+    gone, or became a loop. So the build is a process of its own, with a time limit."""
+    use, written = _pages(host, "One.\n\n- two\n")
+    twin = _build(make_app, tmp_path / "written", written, "pseudoxml")
+    expected = Path(twin.outdir, "index.pseudoxml").read_text(encoding="utf-8")
+    root = tmp_path / "use"
+    _files(root, use)
+    command = [sys.executable, "-m", "sphinx", "-q", "-b", "pseudoxml", str(root)]
+    done = subprocess.run(
+        [*command, str(tmp_path / "out")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stderr.count("index.rst:") == len(_problems(twin)), done.stderr
+    page = (tmp_path / "out" / "index.pseudoxml").read_text(encoding="utf-8")
+    assert _shape(page) == _shape(expected)
+
+
+def _shape(doctree: str) -> list[str]:
+    """The lines of a doctree below the document's own, without the ids made at random."""
+    return re.sub(r"SNCB-\w+", "SNCB", doctree).rstrip().splitlines()[1:]
+
+
+STANDING_OUTPUT = {
+    "text": "One.\n\n- two\n",
+    "transition": "One.\n\n----------\n\nTwo.\n",
+    "nested": '.. note::\n\n   .. csv-table:: T\n\n      "a"\n',
+    "need": ".. req:: T\n   :id: REQ_STATE\n\n   Text.\n",
+    "raises": ".. raises::\n\n   Text.\n",
+}
+
+
+class Stop(Exception):
+    """Raised by the test's directive, and by the test before a page could loop."""
+
+
+class Raises(Directive):
+    """Parses as ``only`` does, but into the page's node, and fails."""
+
+    has_content = True
+
+    def run(self) -> list[nodes.Node]:
+        machine: Any = self.state_machine
+        self.state.nested_parse(self.content, 0, machine.node, match_titles=True)
+        raise Stop
+
+
+@pytest.mark.parametrize("output", STANDING_OUTPUT.values(), ids=STANDING_OUTPUT)
+@pytest.mark.parametrize("layout", LAYOUTS)
+def test_the_parse_of_output_leaves_the_parsers_as_they_were(
+    make_app: MakeApp,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    layout: str,
+    output: str,
+) -> None:
+    """All that docutils' parsers of a page share or hold, on 0.21 and on 0.22: the node of
+    each, the known title styles, the level, and what a nested one corrects it by."""
+    parse = _templates._parse_here
+    changed = []
+
+    def checked(directive: Directive, *args: Any) -> list[nodes.Node]:
+        # a machine kept from an earlier parse has the parent it had there
+        RSTState.nested_sm_cache.clear()
+        before = _parsers(directive)
+        try:
+            return parse(directive, *args)
+        finally:
+            changed.append(_parsers(directive) != before)
+            if changed[-1]:
+                raise Stop  # the page could loop
+
+    monkeypatch.setattr(_templates, "_parse_here", checked)
+    monkeypatch.setitem(directives._directives, "raises", Raises)  # type: ignore[attr-defined]
+    use, _ = _pages(LAYOUTS[layout], output)
+    stopped = (
+        pytest.raises(Exception) if "raises" in output else contextlib.nullcontext()
+    )
+    with stopped:
+        _build(make_app, tmp_path / "use", use)
+    assert changed == [False]
+
+
+def _parsers(directive: Directive) -> list[Any]:
+    memo: Any = directive.state.memo
+    found: list[Any] = [
+        list(memo.title_styles),
+        memo.section_level,
+        memo.section_bubble_up_kludge,
+        id(directive.state.parent),
+        directive.state.document.reporter.get_source_and_line,
+    ]
+    machine: Any = directive.state_machine
+    while machine is not None:
+        offset = getattr(machine, "section_level_offset", 0)
+        found.append(
+            (id(machine.node), machine.match_titles, offset, machine.line_offset)
+        )
+        machine = getattr(machine, "parent_state_machine", None)
+    return found

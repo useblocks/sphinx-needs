@@ -17,15 +17,16 @@ What :func:`install` wraps, once per process, each inert outside output:
   :func:`._templates._pinned` in the same way.) It also lets the structural pass find titles;
 - ``BuildEnvironment.note_dependency``, for the report of a directive neither tool knows.
 
-One road is left to the end of the page: a picture that a transform makes of a node the
-output holds. :class:`Parsed` notes what the page holds before any transform runs, and
-:func:`judge_page` judges the rest before Sphinx's collectors.
+One road is left once the page is parsed: a picture that a transform makes of a node the
+output holds. :class:`Parsed` notes what the page holds before any transform runs;
+:class:`Made`, and :func:`judge_page` before Sphinx's collectors, judge the rest.
 """
 
 from __future__ import annotations
 
 import contextlib
 import functools
+import operator
 from collections.abc import Callable, Generator, Iterable
 from contextvars import ContextVar
 from typing import Any
@@ -437,16 +438,29 @@ def _judged_lookup(
     return (cls, messages) if judged is None else (judged, [])
 
 
-def judge_added(node: nodes.Element, before: int, env: Any, output: Output) -> None:
-    """Judge what output added to ``node`` after its first ``before`` children: ``node`` may
-    be the page's own, and hold more."""
-    added = node.children[before:]
-    kept = judge(added, env, output)
-    if len(kept) != len(added) or any(
-        a is not b for a, b in zip(kept, added, strict=True)
-    ):
-        del node.children[before:]
-        node.extend(kept)
+def split_added(
+    node: nodes.Element, before: list[nodes.Node]
+) -> tuple[list[nodes.Node], list[nodes.Node]]:
+    """The children of ``node`` that were there ``before``, and those added since. By the
+    nodes, not by their number: a directive may take one of the page away."""
+    now = node.children
+    if len(now) >= len(before) and all(map(operator.is_, before, now)):
+        return before, now[len(before) :]
+    known = {id(child) for child in before}
+    return (
+        [child for child in now if id(child) in known],
+        [child for child in now if id(child) not in known],
+    )
+
+
+def judge_added(
+    node: nodes.Element, before: list[nodes.Node], env: Any, output: Output
+) -> None:
+    """Judge what output added to ``node``, which may be the page's own, and hold more."""
+    for child in split_added(node, before)[1]:
+        kept = judge([child], env, output)
+        if len(kept) != 1 or kept[0] is not child:
+            node.replace(child, kept)
 
 
 class Parsed(SphinxTransform):
@@ -456,6 +470,16 @@ class Parsed(SphinxTransform):
 
     def apply(self, **kwargs: Any) -> None:
         note_parsed(self.document, self.env)
+
+
+class Made(SphinxTransform):
+    """What transforms made up to here, while a picture still has its place: Sphinx's
+    ``ApplySourceWorkaround`` (10) sets the line of every image to 0."""
+
+    default_priority = 9
+
+    def apply(self, **kwargs: Any) -> None:
+        judge_later(self.document, self.env)
 
 
 def judge_page(app: Sphinx, doctree: nodes.document) -> None:
@@ -521,7 +545,7 @@ def _wrapped_nested_parse(nested_parse: Any) -> Any:
         node = args[2] if len(args) >= 3 else kwargs.get("node")
         if node is None:
             node = self.state_machine.node
-        before = len(node.children)
+        before = list(node.children)
         offset = nested_parse(self, *args, **kwargs)
         judge_added(node, before, self.document.settings.env, output)
         return offset
