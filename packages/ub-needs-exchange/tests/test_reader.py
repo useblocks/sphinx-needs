@@ -128,8 +128,8 @@ def test_utf16_bytes_are_invalid_json():
 
 #: A nesting no supported interpreter reads. How deep ``json.loads`` reads is a function
 #: of the interpreter: its recursion limit (3.11), a fixed count of its own (3.12, 3.13),
-#: or the size of the thread's stack (3.14 on: the most measured is 65,065 levels, on 3.15
-#: with 8 MiB). This is more than ten times that. An interpreter that reads it turns the
+#: or the size of the thread's stack (3.14 on: the most measured is about 65,000 levels, on
+#: 3.15 with 8 MiB). This is more than ten times that. An interpreter that reads it turns the
 #: tests red on purpose: size it again.
 TOO_DEEP = 1_000_000
 
@@ -212,6 +212,29 @@ def test_a_document_nested_300_levels_deep_is_read(kind: str):
         expected = [expected] if kind == "array" else {"k": expected}
     (read_record,) = nx.parse(text_of(nested(kind, 300))).select_version(None).records()
     assert read_record.fields == {"id": "A", "deep": expected}
+
+
+@pytest.mark.parametrize("kind", ["array", "object"])
+def test_the_reader_reads_as_deep_as_the_interpreter(kind: str):
+    """The reader sets no limit of its own: the deepest document ``json.loads`` reads here,
+    less a few levels for ``parse``'s own frame, is read. The interpreter is the measure,
+    so the test needs no table of versions."""
+
+    def reads(depth: int) -> bool:
+        try:
+            json.loads(text_of(nested(kind, depth)))
+        except RecursionError:
+            return False
+        return True
+
+    deepest, refused = 300, TOO_DEEP
+    while refused - deepest > 1:
+        middle = (deepest + refused) // 2
+        if reads(middle):
+            deepest = middle
+        else:
+            refused = middle
+    nx.parse(text_of(nested(kind, deepest - 20)))
 
 
 def test_a_refusal_for_the_interpreters_limits_does_not_quote_the_interpreter(
@@ -298,8 +321,8 @@ def test_a_value_read_but_too_deep_to_show_is_named(position: str, kind: str):
     reader. What holds on every one is that nothing but ``ExchangeError`` is raised, by
     ``parse`` or by a later call, and that the finding is the position's own."""
     # a value every interpreter reads and shows, so that the rest is about depth alone
-    document = nx.parse(SHOWN[position](nested(kind, 3)))
-    assert found(document, position)[0][1] == messages(position, kind, 3)[0]
+    document = nx.parse(SHOWN[position](nested(kind, 300)))
+    assert found(document, position)[0][1] == messages(position, kind, 300)[0]
     for depth in (20_000, 27_000, 32_000, 36_000, 40_000, 45_000, 50_000, 55_000):
         try:
             document = nx.parse(SHOWN[position](nested(kind, depth)))
