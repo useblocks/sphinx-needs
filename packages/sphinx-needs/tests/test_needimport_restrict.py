@@ -1021,6 +1021,11 @@ def test_a_need_written_inside_imported_content(
         assert_warnings(test_app, [inner])
 
 
+#: A record's own pre or post template is applied with a deprecation, which
+#: ``tests/test_needimport_templates.py`` pins: the tests here are about its text.
+RECORD_TEMPLATES = 'suppress_warnings = ["needs.deprecated"]\n'
+
+
 def templates_project(page: str, restricted: bool) -> dict[str, Any]:
     """A project with the docs' own example ``pre_template``, a ``template`` rendering
     the content, and a need WRITTEN on the page with the pre template, whose title writes
@@ -1046,6 +1051,7 @@ def templates_project(page: str, restricted: bool) -> dict[str, Any]:
         page,
         importing_page(page, before=written),
         restricted=restricted,
+        extra_conf=RECORD_TEMPLATES,
         files=[
             (Path("proj/needs_templates/spec_pre_template.need"), docs_pre),
             (Path("proj/needs_templates/content.need"), "{{ content }}\n"),
@@ -1313,6 +1319,7 @@ def pre_template_project(restricted: bool) -> dict[str, Any]:
         "index.md",
         importing_page("index.md", after="AFTER_HOST\n\n## Next\n\nNEXT_HOST\n"),
         restricted=restricted,
+        extra_conf=RECORD_TEMPLATES,
         files=[(Path("proj/needs_templates/spec_pre_template.need"), docs_pre)],
     )
 
