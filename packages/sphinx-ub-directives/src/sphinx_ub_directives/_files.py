@@ -178,13 +178,24 @@ def _page_root(env: Any) -> _Root:
     return _Root(folder, source, (folder,), "the folder of this page")
 
 
-def refuses(output: Output, target: str, env: Any, *, image: bool) -> bool:
-    """Whether ``output`` may not publish ``target``; reported here, once per reference."""
+def _outside(output: Output, target: str, env: Any, *, image: bool) -> _Root | None:
+    """The root ``output`` may not leave by ``target``, or ``None`` when it may name it."""
     root = _page_root(env)
     if not leaves(target, root.folder, root.source, root.roots, image=image):
-        return False
-    if stands_whole(target, output.authored):
-        return False
+        return None
+    return None if stands_whole(target, output.authored) else root
+
+
+def refuses(output: Output, target: str, env: Any, *, image: bool) -> bool:
+    """Whether ``output`` may not publish ``target``, reported when it may not."""
+    root = _outside(output, target, env, image=image)
+    if root is not None:
+        _report(output, target, root)
+    return root is not None
+
+
+def _report(output: Output, target: str, root: _Root) -> None:
+    """The finding of one reference."""
     warn(
         "template_output_reads_file",
         output.use,
@@ -194,7 +205,6 @@ def refuses(output: Output, target: str, env: Any, *, image: bool) -> bool:
         "itself (in the directive's body, where it has one)",
         location=output.place,
     )
-    return True
 
 
 def _names(node: nodes.Node) -> bool:
@@ -245,12 +255,15 @@ def judge(
             if by is None:
                 continue
             image = isinstance(node, nodes.image)
+            target = _target(node)
+            root = _outside(by, target, env, image=image)
+            if root is None:
+                continue
             if own is None:
                 own = _of_the_pages_substitutions(node.document, outputs)
-            if (image, _target(node)) in own or not refuses(
-                by, _target(node), env, image=image
-            ):
+            if (image, target) in own:
                 continue
+            _report(by, target, root)
             gone: nodes.Element = node
             left: list[nodes.Node] = [] if image else list(node.children)
             while image and gone is not top:

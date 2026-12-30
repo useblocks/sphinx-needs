@@ -12,13 +12,16 @@ are parsed: after every nested parse, after every parse of a whole text, on what
 directive of the output returns, and once more before Sphinx collects the page's files. The
 last alone is too late: a need's node is copied while the need is created.
 
-One wrapper of ``docutils.parsers.rst.directives.directive`` is installed per process; it
-is inert outside template output. So are the wrappers of the two parses.
+Two lookups are wrapped, once per process: docutils' (``directives.directive``) and, around
+it, Sphinx's, which answers for the directives of a domain (``need:req``, ``py:function``)
+without asking docutils. They are inert outside template output, as the wrappers of the two
+parses are.
 """
 
 from __future__ import annotations
 
 import contextlib
+import functools
 from collections.abc import Callable, Generator, Iterable
 from contextvars import ContextVar
 from typing import Any
@@ -28,6 +31,7 @@ from docutils.parsers.rst import Directive, directives
 from docutils.parsers.rst.states import RSTState, RSTStateMachine
 from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
+from sphinx.util.docutils import sphinx_domains
 
 from ._files import Output, judge, refuses
 from ._log import at, warn
@@ -39,6 +43,8 @@ LINES = "ub_directives_lines"
 ACTIVE: ContextVar[Output | None] = ContextVar("ub_directives_active", default=None)
 #: Set while output is parsed only to see its structure: every directive is inert.
 INERT: ContextVar[bool] = ContextVar("ub_directives_inert", default=False)
+#: Set while a lookup is judged, so that the one inside it is not judged as well.
+LOOKING: ContextVar[bool] = ContextVar("ub_directives_looking", default=False)
 #: Set while this package notes its own dependencies.
 OWN: ContextVar[bool] = ContextVar("ub_directives_own", default=False)
 
@@ -441,6 +447,39 @@ def refuses_video(directive: Directive) -> bool:
     return any(files)
 
 
+def _judged_lookup(
+    lookup: Callable[[str, Any, Any], tuple[Any, list[Any]]],
+    name: str,
+    language_module: Any,
+    document: Any,
+) -> tuple[Any, list[Any]]:
+    """What ``lookup`` finds for ``name``: as it is on the page's own text, and on output
+    refused, or run as a part of it."""
+    if LOOKING.get():
+        return lookup(name, language_module, document)
+    token = LOOKING.set(True)
+    try:
+        cls, messages = lookup(name, language_module, document)
+    finally:
+        LOOKING.reset(token)
+    if INERT.get():
+        known = _known_markup(name, cls, language_module)
+        return (_InertParsing if known else _Inert), []
+    output = active_output(document)
+    if output is None:
+        _leave_output(document)
+        return cls, messages
+    env = getattr(getattr(document, "settings", None), "env", None)
+    refused = _refusal(name, cls, output.use, language_module, env)
+    if refused is not None:
+        return refused, []
+    if cls is None:
+        return None, messages
+    # a preset of ``video`` asks for itself, with its values merged in
+    video = name.lower() == "video" and not hasattr(cls, PRESET_BASE)
+    return _scoped(cls, output, video=video), messages
+
+
 def _judge_children(node: Any, state: Any) -> None:
     """Judge what was parsed into ``node``: all of it, while output is parsed."""
     document = getattr(state, "document", None)
@@ -506,28 +545,20 @@ def install() -> None:
     def directive(
         name: str, language_module: Any, document: Any
     ) -> tuple[Any, list[Any]]:
-        if INERT.get():
-            cls, _messages = original(name, language_module, document)
-            return (
-                _InertParsing if _known_markup(name, cls, language_module) else _Inert
-            ), []
-        cls, messages = original(name, language_module, document)
-        output = active_output(document)
-        if output is None:
-            _leave_output(document)
-            return cls, messages
-        env = getattr(getattr(document, "settings", None), "env", None)
-        refused = _refusal(name, cls, output.use, language_module, env)
-        if refused is None:
-            if cls is None:
-                return None, messages
-            # a preset of ``video`` asks for itself, with its values merged in
-            video = name.lower() == "video" and not hasattr(cls, PRESET_BASE)
-            return _scoped(cls, output, video=video), messages
-        return refused, []
+        return _judged_lookup(original, name, language_module, document)
 
     setattr(directive, TEMPLATE_MARKER, True)
     setattr(directives, "directive", directive)  # noqa: B010 - the stubs type it narrowly
+
+    in_domains: Any = sphinx_domains.directive
+
+    def domain_directive(
+        self: Any, directive_name: str, language_module: Any, document: Any
+    ) -> tuple[Any, list[Any]]:
+        lookup = functools.partial(in_domains, self)
+        return _judged_lookup(lookup, directive_name, language_module, document)
+
+    sphinx_domains.directive = domain_directive  # type: ignore[method-assign]
 
     note = BuildEnvironment.note_dependency
 

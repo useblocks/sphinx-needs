@@ -137,6 +137,14 @@ NEED = (
             {"index.md": f"# Case\n\n```{{leak}}\n:text: '{NEED}'\n```\n"},
             id="cross-markup",
         ),
+        pytest.param(
+            {
+                "index.rst": _page(
+                    f".. leak::\n   :text: {NEED.replace('req::', 'need:req::')}\n"
+                )
+            },
+            id="need-of-a-domain",
+        ),
     ],
 )
 def test_an_extract_publishes_nothing_from_the_copy_of_a_need(
@@ -152,7 +160,13 @@ def test_an_extract_publishes_nothing_from_the_copy_of_a_need(
         {**files, "zz.rst": extract},
         conf="myst_enable_extensions = ['colon_fence']\n",
     )
-    assert "REQ_LEAK" in Path(app.outdir, "zz.html").read_text(encoding="utf-8")
+    html = Path(app.outdir, "zz.html").read_text(encoding="utf-8")
+    assert "REQ_LEAK" in html
+    # a download the extract collects is linked and registered, and only a parallel or a
+    # later build copies it
+    assert not re.search(r"""(?:src|href)="[^"]*secret""", html)
+    registered = [*app.env.images, *app.env.dlfiles]
+    assert not [name for name in registered if "secret" in name], registered
     assert not {n for n in published(app) if n.startswith("secret")}
     assert len(findings(app)) == (3 if "secret-five" in str(files) else 2)
 

@@ -540,8 +540,6 @@ def _parse_other(
         md.options["document"] = fragment
         with quiet, _refusal.parsing(output), _pinned(md.renderer, output):
             md.render(text)
-        if not silent:
-            _refusal.judge_children(fragment, document.settings.env, output)
         return fragment
     with quiet, _refusal.parsing(output):
         _PinnedRstParser(place).parse(text, fragment)

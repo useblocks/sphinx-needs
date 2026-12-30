@@ -560,3 +560,51 @@ def test_a_file_included_twice_renders_its_templates_twice(
     assert text.count("Declared.") == 2, text
     nested = [w for w in build_warnings(app) if "template_nested_expansion" in w]
     assert len(nested) == 2, nested
+
+
+DOMAIN_OUTPUT = """\
+[needs]
+
+[parse.directive_templates.emit]
+body = '''
+.. need:req:: Qualified
+   :id: REQ_QUAL
+
+   .. note::
+
+      .. py:function:: f()
+
+.. need:spec:: Reads a template
+   :id: SPEC_QUAL
+   :template: custom
+
+.. glossary::
+
+   word
+      Its text.
+'''
+"""
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"index.rst": "Case\n====\n\n.. emit::\n"},
+        {"index.md": "# Case\n\n```{emit}\n```\n"},
+    ],
+    ids=["rst", "md"],
+)
+def test_a_directive_of_a_domain_in_output_is_a_directive_of_the_output(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, files: dict[str, str]
+) -> None:
+    """Sphinx looks a domain's directive up itself (``need:req``, ``py:function``,
+    ``glossary``). It runs once, not in the structural parse as well (§7.9: a need made
+    there takes the id of the real one), and is held to §7.10 as any other."""
+    app = _build(make_app, tmp_path, {"ubproject.toml": DOMAIN_OUTPUT, **files})
+    warnings = build_warnings(app)
+    assert len(warnings) == 1, warnings
+    assert "template_output_reads_file" in warnings[0]
+    assert "'need:spec'" in warnings[0]
+    text = app.env.get_doctree("index").astext()
+    assert "Its text." in text
+    assert "REQ_QUAL" in Path(app.outdir, "index.html").read_text(encoding="utf-8")
