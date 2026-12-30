@@ -1175,6 +1175,21 @@ def test_a_json_path_with_a_login_in_front_of_a_scheme_names_none(
     assert _published(app, ("quser", "zcret")) == []
 
 
+def test_a_json_url_beside_a_json_path_is_refused_without_its_login(
+    make_app: Any, tmp_path: Path
+) -> None:
+    source = {
+        "base_url": "http://site.example",
+        "json_path": "n.json",
+        "json_url": "quser:zc%40ret@http://h.example/n.json",
+    }
+    with pytest.raises(NeedsExternalException) as refused:
+        _build(make_app, tmp_path / "src", "", needs_external_needs=[source])
+    said = str(refused.value)
+    assert "json_url: ****:****@http://h.example/n.json" in said
+    assert [piece for piece in ("quser", "zc%40ret") if piece in said] == []
+
+
 @pytest.mark.parametrize("name", REFUSALS)
 def test_an_external_source_does_not_repeat_the_server_s_words(
     make_app: Any,
@@ -1224,6 +1239,7 @@ PAGE_NAMES = {
     # a login in front of the scheme, or a token alone
     "qzuwx:qzpwx@http://h.example/n.json": "url",
     "qztwx@http://h.example/n.json": "url",
+    "qzuwx:qzpwx@file:///srv/n.json": "url",
 }
 #: ... and where none does, or the address is a ``file:`` one: as a file holds it.
 PAGE_NAMES_KEPT = {
@@ -1569,6 +1585,7 @@ MASKED = {
     "https://h.example.org\\pkg@1.2.3/n.json": None,
     # ... of a token alone that holds a "/" too: a limit, it reads as a path
     "https://a/b@h/n.json": None,
+    "https://h.example/pkg@1/get?u=https://g.example/n.json": None,
     "https://h.example.org#pkg@1.2.3/n.json": None,
     # a ``file:`` address: the ":" of a login stands in the authority
     "file:///C:/repo@1/needs.json": None,
@@ -1621,6 +1638,11 @@ def test_the_rule_is_per_address() -> None:
         ("user:pw@http://h.example/n.json", "****:****@http://h.example/n.json"),
         ("us/er:p@w@http://h.example/n.json", "****:****@http://h.example/n.json"),
         ("user:pw@file:///srv/n.json", "****:****@file:///srv/n.json"),
+        ("user:pw@s3://h.example/n.json", "****:****@s3://h.example/n.json"),
+        (
+            "u:p@http://v:q r@h.example/n.json",
+            "****:****@http://****:****@h.example/n.json",
+        ),
         (
             "u:p@http://v:q@h.example/n.json",
             "****:****@http://****:****@h.example/n.json",

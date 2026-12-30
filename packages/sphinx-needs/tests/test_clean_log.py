@@ -104,6 +104,7 @@ class CleanLogTestCase(unittest.TestCase):
         ),
         ("no address: at 10:30, line 4", "no address: at 10:30, line 4"),
         # a login in front of the scheme of an address
+        ("from user:pw@s3://h.example/n.json", "from ****:****@s3://h.example/n.json"),
         (
             "from user:pw@http://h.example/n.json",
             "from ****:****@http://h.example/n.json",
