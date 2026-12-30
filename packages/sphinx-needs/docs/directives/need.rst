@@ -865,7 +865,9 @@ the file, do one of these:
 
 A link of Markdown to a file (``[text](../notes.txt)``) is a download. An image's ``:target:`` is a link, which
 copies nothing. A need written in the output is part of it, its body too. The output is judged as it is parsed: an
-image that a transform makes later, or a file that a directive copies by itself, is not seen.
+image that a transform makes later, or a file that a directive copies by itself, is not seen. A picture that
+matplotlib's ``plot`` directive draws is not reported on a page inside the folder of ``conf.py``; one that another
+extension draws outside the source directory is.
 
 **Incremental builds.** Each template file a need reads, or tries to read, is a dependency of its document:
 editing, creating or deleting it re-reads the document. Until a missing template exists, its document is re-read

@@ -32,6 +32,7 @@ tests/
 ├── test_templates_conformance.py    # the template corpus, its count and shape fences
 ├── test_output_targets.py           # the rule for a file output names: its table of paths, and real links
 ├── test_output_files.py             # the same rule by the files a build publishes
+├── test_output_plots.py             # the same for the pictures of matplotlib's plot directive
 ├── test_output_joins.py             # output on an RST page against the page with it written out (§7.8)
 ├── test_presets.py · test_templates.py · test_config.py · test_minijinja_version.py
 └── fixtures/*_conformance.toml, output_targets.toml, authored_targets.toml   # CANONICAL; ubCode vendors them

@@ -897,6 +897,26 @@ that pin this rule, nor any option twice.) Enforced by: corpus
     `sphinx_mounts.api.document_roots`; a sphinx-mounts without it leaves a page outside the
     source directory with the folder the page is in as its root.
 
+    *One folder more, in the Sphinx half:* while the project loads
+    `matplotlib.sphinxext.plot_directive`, the folder its `plot` directive draws into,
+    `plot_directive` beside the doctrees, is a root of every page, a mounted one too. The
+    output did not name that picture: `plot` drew it, and wrote its path. A file in the folder
+    that the output names itself is allowed as well, since the folder holds only what the
+    project's own `plot` directives wrote (the pictures and their scripts); a `..` out of it
+    is not, and a link in it is judged as in any root (`link/../x` is outside).
+    - *Not covered,* and refused: `plot` on a page (or of a script) outside the folder of
+      `conf.py`, such as a mounted page whose `plot` holds its code, where matplotlib folds
+      `plot_directive` away and draws into another folder; and, on Windows, a build folder on
+      another drive, where it writes an absolute path. The ways out: a script file inside the
+      folder of `conf.py`, or the `plot` on the page itself.
+    - *Any other extension that draws into a folder outside the source directory and names
+      the file by its path is held to the rule*: sphinxcontrib-typer's `typer` with
+      `:convert-png:`, say, which draws into the output folder. The way out: use the directive
+      on the page itself, or have it draw into the source directory.
+    - *Why there is no general exception:* the nodes do not say whether a directive drew the
+      file or the output named it, and a search for the path in the rendered text can be got
+      around, since the markup rewrites paths.
+
     **What the page's author wrote is the author's choice.** A target that stands WHOLE in
     the text the author wrote in the directive for the template to print or to be -- the
     body of a declared template directive, the text of an inline `ub-template` -- is not
@@ -921,7 +941,8 @@ that pin this rule, nor any option twice.) Enforced by: corpus
     sentence of the rule, and `tests/fixtures/authored_targets.toml`, the table behind
     *whole*, which ubCode vendors too; corpus `output-names-file-*` and
     `output-may-name-*`; the second sentence, with real links,
-    `tests/test_output_targets.py`; the published files, `tests/test_output_files.py`.
+    `tests/test_output_targets.py`; the published files, `tests/test_output_files.py`, and those of
+    `plot`, `tests/test_output_plots.py`.
 
     *The Sphinx half (informative):* the NODES of the output are judged, which covers every
     markup and directive that makes one, as soon as they are parsed: after every nested

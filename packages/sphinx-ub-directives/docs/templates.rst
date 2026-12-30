@@ -228,6 +228,12 @@ a picture beside the page or elsewhere in the mount is shown, and one of the hos
 This needs a sphinx-mounts that has ``sphinx_mounts.api.document_roots``;
 with an older one, a mounted page's templates may name files in the page's own folder and below it.
 
+A picture that matplotlib's ``plot`` directive draws in the output is shown,
+though its folder is outside the source directory, for pages inside the folder of ``conf.py``;
+for another page (a mounted one, say), give ``plot`` a script file inside that folder, or write the ``plot`` on the page itself.
+Another extension that draws outside the source directory is refused
+(``typer`` of sphinxcontrib-typer with ``:convert-png:``): use its directive on the page itself.
+
 URLs, an image's ``data:`` and an image's ``:target:`` are not files that are copied, and are not checked,
 nor is a substitution that the page itself defines.
 

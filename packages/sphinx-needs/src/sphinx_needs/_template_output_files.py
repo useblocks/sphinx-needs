@@ -164,10 +164,24 @@ class _Root:
     mount: bool = False
 
 
+#: The extension whose directive ``plot`` draws into a folder of its own and names the
+#: picture by its path: the one such folder that is a root (contract §7.10 there).
+PLOT_EXTENSION = "matplotlib.sphinxext.plot_directive"
+
+
+def _plot_folder(app: Sphinx) -> tuple[Path, ...]:
+    """The folder matplotlib's ``plot`` draws into, as matplotlib computes it; none where
+    the project does not load it."""
+    if PLOT_EXTENSION not in app.extensions:
+        return ()
+    return (Path(os.path.dirname(app.doctreedir), "plot_directive"),)
+
+
 def _page_root(app: Sphinx, docname: str) -> _Root:
     """The root of a page: its mount's, else the source directory. A sphinx-mounts that
     does not say (before ``document_roots``) leaves a page outside the source directory
     with the folder it is in."""
+    plots = _plot_folder(app)
     source = Path(app.srcdir)
     folder = Path(app.env.doc2path(docname)).parent
     if "sphinx_mounts" in app.extensions:
@@ -181,13 +195,18 @@ def _page_root(app: Sphinx, docname: str) -> _Root:
                 return _Root(
                     folder,
                     source,
-                    (*mount.roots, *mount.allowed_files, *mount.allowed_folders),
+                    (
+                        *mount.roots,
+                        *mount.allowed_files,
+                        *mount.allowed_folders,
+                        *plots,
+                    ),
                     "the folders of the mount this page is from",
                     mount=True,
                 )
     if _within(os.path.normpath(folder), [source]):
-        return _Root(folder, source, (source,), "the source directory")
-    return _Root(folder, source, (folder,), "the folder of this page")
+        return _Root(folder, source, (source, *plots), "the source directory")
+    return _Root(folder, source, (folder, *plots), "the folder of this page")
 
 
 @dataclass(slots=True)

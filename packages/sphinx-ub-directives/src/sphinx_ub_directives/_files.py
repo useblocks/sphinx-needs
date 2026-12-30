@@ -5,6 +5,11 @@ may come from data. Output may name the files of its page's root: the source dir
 the roots of the mount the page came from. This module holds the rule (:func:`leaves`) and
 its application to the nodes a use's output became (:func:`judge`). Where in the parse the
 nodes are judged is :mod:`._refusal`'s.
+
+sphinx-needs holds a second copy of the rule and of the page's root, for the output of its
+need templates (``sphinx_needs._template_output_files``); neither package imports the other.
+A change of one is a change of both, and both are held to the tables ``output_targets.toml``
+and ``authored_targets.toml`` of this package's test fixtures.
 """
 
 from __future__ import annotations
@@ -173,15 +178,30 @@ class _Root:
     way_out: str = ""
 
 
+#: The extension whose directive ``plot`` draws into a folder of its own and names the
+#: picture by its path: the one such folder that is a root (contract §7.10).
+PLOT_EXTENSION = "matplotlib.sphinxext.plot_directive"
+
+
+def _plot_folder(app: Any) -> tuple[Path, ...]:
+    """The folder matplotlib's ``plot`` draws into, as matplotlib computes it; none where
+    the project does not load it."""
+    if PLOT_EXTENSION not in app.extensions:
+        return ()
+    return (Path(os.path.dirname(app.doctreedir), "plot_directive"),)
+
+
 def _page_root(env: Any) -> _Root:
     """The root of the page being read: its mount's, else the source directory. A
     sphinx-mounts that does not say (before ``document_roots``) leaves a page outside the
     source directory with the folder it is in."""
     from ._templates import app_of
 
+    app = app_of()
+    plots = _plot_folder(app)
     source = Path(env.srcdir)
     folder = Path(env.doc2path(env.docname)).parent
-    if "sphinx_mounts" in app_of().extensions:
+    if "sphinx_mounts" in app.extensions:
         try:
             document_roots = import_module("sphinx_mounts.api").document_roots
         except (ImportError, AttributeError):
@@ -192,13 +212,18 @@ def _page_root(env: Any) -> _Root:
                 return _Root(
                     folder,
                     source,
-                    (*mount.roots, *mount.allowed_files, *mount.allowed_folders),
+                    (
+                        *mount.roots,
+                        *mount.allowed_files,
+                        *mount.allowed_folders,
+                        *plots,
+                    ),
                     "the folders of the mount this page is from",
                     ", list it in the mount's path_check_allow",
                 )
     if _within(os.path.normpath(folder), [source]):
-        return _Root(folder, source, (source,), "the source directory")
-    return _Root(folder, source, (folder,), "the folder of this page")
+        return _Root(folder, source, (source, *plots), "the source directory")
+    return _Root(folder, source, (folder, *plots), "the folder of this page")
 
 
 def _outside(output: Output, target: str, env: Any, *, image: bool) -> _Root | None:
