@@ -13,13 +13,13 @@ import json
 import re
 import sys
 from collections.abc import Callable
-from importlib import import_module
 from pathlib import Path
 
 import pytest
 from docutils import nodes
 from sphinx.testing.util import SphinxTestApp
 
+from sphinx_needs import _template_output_files
 from sphinx_needs_testkit import build_warnings
 
 CODE = "needs.template_output_reads_file"
@@ -208,6 +208,51 @@ def test_one_warning_per_target_and_need(make_app: MakeApp, tmp_path: Path) -> N
     ]
     assert "The pre_template 'two' and the post_template 'img' of need" in found[0]
     assert "The pre_template 'two' of need" in found[1]
+
+
+def test_one_template_that_writes_a_target_twice_is_named_once(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    target = "../secret-one.png"
+    page = _page(_need(pre_template="two", pic=target, pic2=target))
+    (found,) = findings(_build(make_app, tmp_path, {"index.rst": page}))
+    assert found.count("pre_template") == 1
+
+
+def test_a_target_counts_from_the_page_being_read(
+    make_app: MakeApp, tmp_path: Path
+) -> None:
+    """As Sphinx counts it, whatever document an extension says its need is of."""
+    extension = """
+from docutils.parsers.rst import Directive
+from sphinx_needs.api import add_need
+
+
+class Other(Directive):
+    required_arguments = 1
+
+    def run(self):
+        env = self.state.document.settings.env
+        return add_need(
+            env.app, self.state, "index", self.lineno, "req", "T", id="REQ_1",
+            template="img", pic=self.arguments[0],
+        )
+
+
+def setup(app):
+    app.add_directive("other", Other)
+"""
+    app = _build(
+        make_app,
+        tmp_path,
+        {
+            "index.rst": _page(".. toctree::\n\n   sub/page\n"),
+            "sub/page.rst": _page(".. other:: ../own.png\n"),
+        },
+        conf=extension,
+    )
+    assert published(app) == {"own.png"}
+    assert findings(app) == []
 
 
 def test_what_names_no_file_or_one_inside(make_app: MakeApp, tmp_path: Path) -> None:
@@ -547,12 +592,13 @@ MOUNTS = """\
 dir = "../bundle"
 mount_at = "m"
 path_check = "off"
-path_check_allow = ["_static/logo.png"]
+path_check_allow = ["_static/logo.png", "../gen/"]
 """
 MOUNTED = {
     "beside": "beside.png",
     "up": "../pics/up.png",
     "allowed": "/_static/logo.png",
+    "gen": "../../gen/api/gen.png",
     "host": "/_static/other.png",
     "secret": "../../secret-one.png",
 }
@@ -569,6 +615,7 @@ def _mounted(make_app: MakeApp, tmp_path: Path) -> SphinxTestApp:
             "bundle/sub/page.rst": _page("\n".join(needs)),
             "bundle/sub/beside.png": "beside\n",
             "bundle/pics/up.png": "up\n",
+            "gen/api/gen.png": "gen\n",
         },
     )
     host = _need("REQ_HOSTPAGE", template="img", pic="../img/deep.png")
@@ -584,8 +631,8 @@ def _mounted(make_app: MakeApp, tmp_path: Path) -> SphinxTestApp:
         },
         conf='extensions += ["sphinx_mounts"]\nmounts_from_toml = "ubproject.toml"\n',
     )
-    names = {"beside.png", "up.png", "logo.png", "other.png", "secret-one.png"}
-    assert published(app) == names | {"deep.png"}
+    names = {"beside.png", "up.png", "logo.png", "gen.png", "other.png"}
+    assert published(app) == names | {"secret-one.png", "deep.png"}
     return app
 
 
@@ -621,7 +668,13 @@ def test_an_older_sphinx_mounts_gives_the_pages_folder(
         api = pytest.importorskip("sphinx_mounts.api")
         monkeypatch.delattr(api, "document_roots", raising=False)
     app = _mounted(make_app, tmp_path)
-    assert _reported(app) == ["REQ_UP", "REQ_ALLOWED", "REQ_HOST", "REQ_SECRET"]
+    assert _reported(app) == [
+        "REQ_UP",
+        "REQ_ALLOWED",
+        "REQ_GEN",
+        "REQ_HOST",
+        "REQ_SECRET",
+    ]
     assert all("outside the folder of this page" in w for w in findings(app))
 
 
@@ -632,12 +685,13 @@ def test_sphinx_mounts_is_optional(
     for name in [n for n in sys.modules if n.split(".")[0] == "sphinx_mounts"]:
         monkeypatch.delitem(sys.modules, name)
     monkeypatch.setitem(sys.modules, "sphinx_mounts", None)
-    with pytest.raises(ImportError):
-        import_module("sphinx_mounts")
+    asked: list[str] = []
+    monkeypatch.setattr(_template_output_files, "import_module", asked.append)
     page = _page(_need(template="two", pic="own.png", pic2="../secret-one.png"))
     app = _build(make_app, tmp_path, {"index.rst": page})
     assert published(app) == {"own.png", "secret-one.png"}
     assert len(findings(app)) == 1
+    assert asked == []
 
 
 # --- the output of a template directive (sphinx-ub-directives) ------------------------
