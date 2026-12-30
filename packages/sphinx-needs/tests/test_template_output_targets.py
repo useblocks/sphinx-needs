@@ -2,15 +2,17 @@
 
 ``sphinx_needs._template_output_files`` holds a COPY of the rule sphinx-ub-directives has for
 the output of its template directives (``design/directives-contract.md`` §7.10 there; neither
-package imports the other). The two copies are held to the same two tables, whose canonical
-copies are sphinx-ub-directives' fixtures and which are read from there. The tables hold the
-half that reads text; the half that asks the file system is held to real links below.
+package imports the other). The two copies are compared as syntax trees, and held to the same
+two tables, whose canonical copies are sphinx-ub-directives' fixtures and which are read from
+there. The tables hold the half that reads text; the half that asks the file system is held
+to real links below.
 
 What a build reports and publishes is ``test_template_output_files.py``'s.
 """
 
 from __future__ import annotations
 
+import ast
 import os
 import subprocess
 import tomllib
@@ -69,6 +71,51 @@ def test_target(
 def test_a_target_that_stands_whole_in_a_text(case: dict[str, Any]) -> None:
     found = rule.stands_whole(case.get("target", "../a.png"), case["text"])
     assert found is case["whole"], case["why"]
+
+
+OTHER = Path(__file__).parents[2] / (
+    "sphinx-ub-directives/src/sphinx_ub_directives/_files.py"
+)
+#: What the two copies share, by name.
+SHARED = (
+    "WINDOWS",
+    "_DRIVE",
+    "_DRIVE_FURTHER_ON",
+    "names_file",
+    "leaves_as_text",
+    "leaves",
+    "_joined",
+    "_within",
+    "stands_whole",
+    "included_images",
+    "PLOT_EXTENSION",
+    "_plot_folder",
+)
+
+
+def _definitions(path: Path) -> dict[str, str]:
+    """The functions and the constants of a module, as syntax trees without docstrings."""
+    found: dict[str, str] = {}
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.FunctionDef):
+            if ast.get_docstring(node) is not None:
+                del node.body[0]
+            found[node.name] = ast.dump(node)
+        elif isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+            found[node.targets[0].id] = ast.dump(node)
+    return found
+
+
+@pytest.mark.parametrize("name", SHARED)
+def test_the_two_copies_are_one(name: str) -> None:
+    """The tables hold the half of the rule that reads text; this holds all of it."""
+    here, there = _definitions(Path(rule.__file__)), _definitions(OTHER)
+    assert name in here, f"{name} is gone from {rule.__file__}: change SHARED with it"
+    assert name in there, f"{name} is gone from {OTHER}: change SHARED with it"
+    assert here[name] == there[name], (
+        f"{name} is not the same in {rule.__file__} and in {OTHER}: a change of one is a "
+        "change of both"
+    )
 
 
 # --- the file the system reaches ------------------------------------------------------

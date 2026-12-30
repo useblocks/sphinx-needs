@@ -24,6 +24,7 @@ from typing import Any, Final
 
 from docutils import nodes
 from sphinx.addnodes import download_reference
+from sphinx.application import Sphinx
 
 from ._log import At, warn
 
@@ -200,7 +201,7 @@ class _Root:
 PLOT_EXTENSION = "matplotlib.sphinxext.plot_directive"
 
 
-def _plot_folder(app: Any) -> tuple[Path, ...]:
+def _plot_folder(app: Sphinx) -> tuple[Path, ...]:
     """The folder matplotlib's ``plot`` draws into, as matplotlib computes it; none where
     the project does not load it."""
     if PLOT_EXTENSION not in app.extensions:
