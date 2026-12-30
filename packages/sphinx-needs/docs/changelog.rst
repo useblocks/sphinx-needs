@@ -58,7 +58,8 @@ Improvements
   the two, could not tell such a need from one whose text was changed. With :ref:`needs_json_format_version`
   ``= "2a2"``, the ``content`` of a need the project rendered with its ``template`` or ``jinja_content`` now has
   ``"rendered": true``; every other need has no such key. :ref:`needimport` and :ref:`needs_external_needs` keep it, so
-  a re-export says it again, and a ``needimport`` that renders a need with a template of its own marks it. A file that
+  a re-export says it again, and a need whose content the importing project renders with a template of its own (the
+  ``:template:`` of a ``needimport``, or a default, which an external need takes too) is marked as well. A file that
   was imported and written again by Sphinx-Needs 9.4 has lost the key, and nothing is derived from the ``template`` or
   ``jinja_content`` of a format-1 record, so its absence says nothing. No page and no format-1 file changes. The draft
   keeps the name ``"2a2"``; see :ref:`needs_builder_format_draft`. ``ENV_DATA_VERSION`` is 49: the first build after

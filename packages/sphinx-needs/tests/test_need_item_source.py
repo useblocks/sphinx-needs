@@ -245,7 +245,7 @@ def test_the_one_class():
         ("is_import", inspect.Parameter.KEYWORD_ONLY, False),
         ("upstream", inspect.Parameter.KEYWORD_ONLY, ()),
         ("upstream_origins", inspect.Parameter.KEYWORD_ONLY, None),
-        ("upstream_rendered", inspect.Parameter.KEYWORD_ONLY, False),
+        ("upstream_content_rendered", inspect.Parameter.KEYWORD_ONLY, False),
     ]
     source = NeedItemSource([LINED_A], lineno=3, lineno_content=4, parser_lineno=9)
     assert source.hops == (LINED_A,)
@@ -906,7 +906,7 @@ def test_a_need_that_only_moved_compares_equal_through_the_seam(kind: str):
             ("upstream", before.upstream),
             # what each upstream hop holds of its file's origins table: compared too
             ("upstream_origins", before.upstream_origins),
-            ("upstream_rendered", before.upstream_rendered),
+            ("upstream_content_rendered", before.upstream_content_rendered),
         ),
     )
     for hop in before.hops:

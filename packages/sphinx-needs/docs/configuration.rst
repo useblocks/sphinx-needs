@@ -4399,7 +4399,8 @@ build that sets it after one that left the option unset reads the project again)
 Of the other ``needs.json`` options, under ``"2a2"``:
 
 - :ref:`needs_json_exclude_fields` leaves out a field or a link type it names, the ``content``
-  (``doctype`` its key), ``parts``, the need's parts (which leaving out the ``content`` keeps), and
+  (``doctype`` its key; ``rendered`` names a field of the project, never the key of the ``content``),
+  ``parts``, the need's parts (which leaving out the ``content`` keeps), and
   ``source``, the need's source; a key of format 1 that
   the source carries in ``"2a2"`` -- ``docname``, ``lineno``, ``sections``, ``section_name``,
   ``signature``, ``external_url``, ``is_import``, ``is_external`` -- is reported, once, as having

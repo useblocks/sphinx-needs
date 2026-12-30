@@ -553,7 +553,7 @@
         "is_import: bool",
         "upstream: tuple[NeedSourceHop, ...]",
         "upstream_origins: tuple[str | None, ...]",
-        "upstream_rendered: bool",
+        "upstream_content_rendered: bool",
         "dict_repr: NeedsSourceInfoType"
       ]
     },

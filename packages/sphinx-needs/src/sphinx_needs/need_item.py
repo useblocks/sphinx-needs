@@ -90,7 +90,7 @@ class NeedItemSource:
     :class:`NeedItemSourceProtocol` (``dict_repr``). **Provisional**: the constructor
     itself and its keywords (``hops``, ``lineno``, ``lineno_content``,
     ``parser_lineno``, ``is_import``, ``upstream``, ``upstream_origins``,
-    ``upstream_rendered``), like the hop types, until the final
+    ``upstream_content_rendered``), like the hop types, until the final
     ``needs.json`` format version 2 carries them (the drafts of it do not end that):
     through 9.x a minor release only adds to them (a new optional keyword), and a
     rename, a removal or a change of a keyword's meaning or type waits for 10.0, because
@@ -151,7 +151,7 @@ class NeedItemSource:
     ``"2a3"`` only, whose rule 13 says which entry a hop holds). A file of any other
     format holds none, so every element is ``None``. The needs of one import whose hops
     hold the same entries share one tuple, and one text per entry."""
-    upstream_rendered: bool
+    upstream_content_rendered: bool
     """Whether the record the need was read from says that its content was made by
     rendering, as a ``needs.json`` of the experimental draft of format 2 does
     (``content.rendered``), so that a draft file this build writes says it again
@@ -170,7 +170,7 @@ class NeedItemSource:
         is_import: bool = False,
         upstream: Iterable[NeedSourceHop] = (),
         upstream_origins: Iterable[str | None] | None = None,
-        upstream_rendered: bool = False,
+        upstream_content_rendered: bool = False,
     ) -> None:
         hops = checked_hops(hops)
         upstream = checked_hops(upstream)
@@ -183,7 +183,7 @@ class NeedItemSource:
             is_import=is_import,
             upstream=upstream,
             upstream_origins=_checked_origins(upstream_origins, len(upstream)),
-            upstream_rendered=upstream_rendered,
+            upstream_content_rendered=upstream_content_rendered,
             dict_repr=_legacy_keys(hops, lineno, lineno_content, is_import),
         )
 

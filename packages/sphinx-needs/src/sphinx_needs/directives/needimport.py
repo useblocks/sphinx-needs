@@ -435,7 +435,7 @@ class NeedimportDirective(SphinxDirective):
                     is_import=True,
                     upstream=upstream_hops(upstream[key], origin=origin),
                     upstream_origins=upstream_origins(upstream[key]),
-                    upstream_rendered=key in rendered,
+                    upstream_content_rendered=key in rendered,
                 )
 
                 # a template is a file of the importing project, written in the page's

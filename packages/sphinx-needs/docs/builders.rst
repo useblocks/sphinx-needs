@@ -204,9 +204,10 @@ of the ``ub-needs-exchange`` library. In short:
 - the text of ``content`` is the need's final body, which need not be the text at the lines its source names. Where
   the project made it with the need's :ref:`template <need_template>` (one given by a default too) or its
   :ref:`jinja_content <jinja_content>`, the content says so, ``{"text": "…", "doctype": ".rst", "rendered": true}``,
-  also where the output equals the body and where the template is missing or fails, which leaves the text empty. No
-  other need written in the project has the key: not one with only a ``pre_template`` or ``post_template``, nor one
-  that a template's output or a template directive writes, whose text is its own;
+  also where the output equals the body and where the template is missing or fails, which leaves the text empty
+  unless the need's other option makes one. No other need written in the project has the key: not one with only a
+  ``pre_template`` or ``post_template``, nor one that a template's output, a body run as a template or a template
+  directive writes, unless it has a ``template`` or ``jinja_content`` itself;
 - ``parts`` lists the need's :ref:`parts <need_part>`, each its ``id`` and its ``text``, in the order the need holds
   them: the parts its content marks, in the order written, then the parts it states (its record's, or those it was
   given), in the order given. It is
@@ -276,10 +277,10 @@ format-1 file answers: the hops of the other project are kept, not read. An exte
 built from the page its record places it on.
 
 Whether a record's content was made by rendering (``rendered``) is kept beside the source, and a re-export says it
-again; a need whose content a ``needimport`` renders with a template of this project (its ``:template:``, or a
-default) is marked whatever its record said. The mark is no field of the need: no filter, table or format-1 file shows
-it. A record without it says nothing: a file imported and written again by Sphinx-Needs 9.4 has lost it, and nothing is
-derived from the ``template`` or ``jinja_content`` of a format-1 record.
+again; a need whose content this project renders with a template of its own (the ``:template:`` of a ``needimport``,
+or a default, which an external need takes too) is marked whatever its record said. The mark is no field of the need:
+no filter, table or format-1 file shows it. A record without it says nothing: a file imported and written again by
+Sphinx-Needs 9.4 has lost it, and nothing is derived from the ``template`` or ``jinja_content`` of a format-1 record.
 
 A need's parts are read in the file's order, as format 1's are read: a ``needimport`` takes the parts its content
 marks and keeps the record's others after them, an external need takes the record's. A part entry that is not an

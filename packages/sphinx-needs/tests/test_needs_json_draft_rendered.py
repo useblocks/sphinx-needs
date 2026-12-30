@@ -10,7 +10,7 @@ its own: neither is marked.
 
 The chain: ``a`` writes the marks (its table is :data:`MARKS`), ``b`` imports the file by
 every route, renders some of the needs again and writes its own, and ``c`` imports that.
-The mark is carried on the need's source (``upstream_rendered``), which no field, filter,
+The mark is carried on the need's source (``upstream_content_rendered``), which no field, filter,
 schema or format-1 file shows.
 """
 
@@ -277,7 +277,7 @@ def test_a_text_no_template_could_make_is_marked(
     make_app: Callable[..., SphinxTestApp], tmp_path: Path
 ) -> None:
     """A template that is missing or cannot be rendered leaves an empty text where the
-    body was: the render made that text too."""
+    body was, unless the need's other option makes one: the render made that text too."""
     srcdir = _write(
         tmp_path / "broken",
         {
@@ -304,6 +304,13 @@ Broken
 
    Body {{
 
+.. req:: A body that does not parse, in a template that does
+   :id: BODY_IN_TEMPLATE
+   :jinja_content:
+   :template: wrap
+
+   Body {{
+
 .. req:: A decoration that does not exist
    :id: DECORATION
    :pre_template: nowhere
@@ -311,14 +318,21 @@ Broken
    Body.
 """,
             "needs_templates/syntax.need": "{% if %}",
+            "needs_templates/wrap.need": "Wrapped {{ content }}\n",
         },
     )
     app, path = _build(make_app, srcdir)
-    assert len(_warnings(app)) == 4
+    assert len(_warnings(app)) == 5
     assert _contents(path) == {
         "MISSING": {"text": "", "doctype": ".rst", "rendered": True},
         "SYNTAX": {"text": "", "doctype": ".rst", "rendered": True},
         "BODY": {"text": "", "doctype": ".rst", "rendered": True},
+        # the other option made a text, from the body as written
+        "BODY_IN_TEMPLATE": {
+            "text": "Wrapped Body {{",
+            "doctype": ".rst",
+            "rendered": True,
+        },
         "DECORATION": {"text": "Body.", "doctype": ".rst"},
     }
 
@@ -401,6 +415,119 @@ def test_the_mark_goes_with_the_content(
         records = json.loads(path.read_text(encoding="utf-8"))["needs"]
         (record,) = (r for r in records if r["id"] == "TPL")
         assert record.get("content") == expected, name
+
+
+INNER = {
+    "rst": """\
+Inner
+=====
+
+.. req:: outer
+   :id: OUT_J
+   :jinja_content:
+
+   Outer.
+
+   .. req:: inner
+      :id: IN_J
+
+      Inner of {{ id }}: {{ 1 + 1 }}.
+""",
+    "md": """\
+# Inner
+
+````{req} outer
+:id: OUT_J
+:jinja_content:
+
+Outer.
+
+```{req} inner
+:id: IN_J
+
+Inner of {{ id }}: {{ 1 + 1 }}.
+```
+````
+""",
+}
+
+
+@pytest.mark.parametrize("markup", ["rst", "md"])
+def test_a_need_in_a_body_run_as_a_template_is_not_marked(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, markup: str
+) -> None:
+    """The text of the inner need is rendered with the outer one's body, before the inner
+    need exists, and it is NOT marked, by the draft's rule (``v2a2-draft.md`` section 3.2,
+    point 4), though on a MyST page its source names the lines of the need as written,
+    where the body is not its text. In reStructuredText its source has no lines.
+
+    Whoever widens ``content.rendered`` to such a need changes that rule and meets this
+    test."""
+    conf = CONF.format(name="inner", format="2a2")
+    if markup == "md":
+        pytest.importorskip("myst_parser")
+        conf = conf.replace('["sphinx_needs"]', '["sphinx_needs", "myst_parser"]')
+    srcdir = _write(
+        tmp_path / "inner", {"conf.py": conf, f"index.{markup}": INNER[markup]}
+    )
+    app, path = _build(make_app, srcdir)
+    assert _warnings(app) == []
+    assert _marks(path) == {"OUT_J": True, "IN_J": False}
+    assert _contents(path)["IN_J"]["text"] == "Inner of OUT_J: 2."
+    records = json.loads(path.read_text(encoding="utf-8"))["needs"]
+    (inner,) = (r for r in records if r["id"] == "IN_J")
+    (page,) = inner["source"]
+    if markup == "rst":
+        assert not {"start_line", "end_line"} & set(page["physical"])
+    else:
+        written = INNER[markup].splitlines()[page["physical"]["start_line"] - 1]
+        assert written == "```{req} inner"
+
+
+def test_a_field_named_rendered_is_no_mark(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+) -> None:
+    """A project's own field of the name is a field: its value marks nothing, and
+    excluding the name leaves the field out and keeps the mark."""
+    conf = CONF.format(name="field", format="2a2") + (
+        'needs_fields = {"rendered": {"schema": {"type": "boolean"}, "nullable": True}}\n'
+    )
+    files = {
+        "index.rst": """\
+Field
+=====
+
+.. req:: The field alone
+   :id: FIELD
+   :rendered: true
+
+   Body.
+
+.. req:: The mark alone
+   :id: MARK
+   :jinja_content:
+
+   Body.
+""",
+    }
+    marks = {"FIELD": False, "MARK": True}
+    app, path = _build(make_app, _write(tmp_path / "field", {**files, "conf.py": conf}))
+    assert _warnings(app) == []
+    assert _marks(path) == marks
+    records = json.loads(path.read_text(encoding="utf-8"))["needs"]
+    assert {r["id"]: r["fields"].get("rendered") for r in records} == {
+        "FIELD": True,
+        "MARK": None,
+    }
+
+    conf += 'needs_json_exclude_fields = ["rendered"]\n'
+    app, path = _build(
+        make_app, _write(tmp_path / "excluded", {**files, "conf.py": conf})
+    )
+    assert _warnings(app) == []
+    assert _marks(path) == marks
+    records = json.loads(path.read_text(encoding="utf-8"))["needs"]
+    assert not any("rendered" in r["fields"] for r in records)
 
 
 def test_the_unreleased_draft_writes_and_reads_the_mark(
@@ -524,8 +651,24 @@ def test_the_mark_goes_through_a_chain_of_projects(
     assert _marks(c_json) == B_MARKS
 
 
+def _reader(route: str) -> dict[str, str]:
+    """The files of a project that reads ``up.json`` by ``route`` and writes what it
+    holds, an external need too."""
+    if route == "needimport":
+        return C_FILES
+    return {
+        "conf.py": C_FILES["conf.py"]
+        + 'needs_builder_filter = ""\nneeds_external_needs = '
+        '[{"base_url": "http://a.example", "json_path": "up.json"}]\n',
+        "index.rst": "C\n=\n",
+    }
+
+
+ROUTES = pytest.mark.parametrize("route", ["needimport", "external"])
+
+
 @pytest.mark.parametrize("value", [False, 1, "yes", None, {"by": "x"}, [True]])
-@pytest.mark.parametrize("route", ["needimport", "external"])
+@ROUTES
 def test_only_true_is_carried(
     make_app: Callable[..., SphinxTestApp],
     tmp_path: Path,
@@ -542,21 +685,70 @@ def test_only_true_is_carried(
             record["content"]["rendered"] = value
     stated = tmp_path / "stated.json"
     stated.write_text(json.dumps(data), encoding="utf-8")
-    conf, index = C_FILES["conf.py"], C_FILES["index.rst"]
-    if route == "external":
-        index = "C\n=\n"
-        conf += (
-            'needs_builder_filter = ""\nneeds_external_needs = '
-            '[{"base_url": "http://a.example", "json_path": "up.json"}]\n'
-        )
-    srcdir = _importer(tmp_path, "c", stated, {"conf.py": conf, "index.rst": index})
-    app, path = _build(make_app, srcdir)
+    app, path = _build(make_app, _importer(tmp_path, "c", stated, _reader(route)))
     assert _warnings(app) == []
     assert _marks(path) == {"PLAIN": False, "TPL": True}
 
 
+def _stated(tmp_path: Path, *records: dict[str, Any]) -> Path:
+    """A draft file of ``records`` written by hand."""
+    path = tmp_path / "by_hand.json"
+    document = {
+        "format_version": "2a2",
+        "project": {"name": "hand", "version": "1.0"},
+        "needs": [
+            {"type": "req", "links": {}, **record, "fields": {"title": "T"} | fields}
+            for record in records
+            for fields in [record.get("fields", {})]
+        ],
+    }
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return path
+
+
+@ROUTES
+def test_the_mark_alone_says_so(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, route: str
+) -> None:
+    """A draft record that names a template among its fields, which no writer of the draft
+    does, is not marked by it; and the mark of an empty text, which a template that failed
+    leaves, is kept as any other."""
+    stated = _stated(
+        tmp_path,
+        {
+            "id": "NAMES",
+            "fields": {"template": "wrap", "jinja_content": True},
+            "content": {"text": "x", "doctype": ".rst"},
+        },
+        {
+            "id": "EMPTY",
+            "content": {"text": "", "doctype": ".rst", "rendered": True},
+        },
+    )
+    app, path = _build(make_app, _importer(tmp_path, "c", stated, _reader(route)))
+    assert _warnings(app) == []
+    assert _marks(path) == {"NAMES": False, "EMPTY": True}
+    assert _contents(path)["NAMES"]["text"] == "x"
+    assert _contents(path)["EMPTY"]["text"] == ""
+
+
+def test_an_importers_own_template_that_is_missing_marks(
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, a_json: Path
+) -> None:
+    """The importer's render that fails made the text as well: an empty one."""
+    index = "C\n=\n\n.. needimport:: up.json\n   :ids: PLAIN\n   :template: nowhere\n"
+    files = {**C_FILES, "index.rst": index}
+    app, path = _build(make_app, _importer(tmp_path, "c", a_json, files))
+    (warning,) = _warnings(app)
+    assert "[needs.template_missing]" in warning
+    assert _contents(path) == {
+        "PLAIN": {"text": "", "doctype": ".rst", "rendered": True}
+    }
+
+
+@ROUTES
 def test_nothing_is_derived_from_a_format_1_record(
-    make_app: Callable[..., SphinxTestApp], tmp_path: Path
+    make_app: Callable[..., SphinxTestApp], tmp_path: Path, route: str
 ) -> None:
     """A format-1 record names the ``template`` and ``jinja_content`` that made its text;
     the need read from it is not marked."""
@@ -566,7 +758,7 @@ def test_nothing_is_derived_from_a_format_1_record(
     needs = data["versions"][data["current_version"]]["needs"]
     assert needs["TPL"]["template"] == "wrap"
     assert needs["JINJA"]["jinja_content"] is True
-    app, path = _build(make_app, _importer(tmp_path, "c", a_path, C_FILES))
+    app, path = _build(make_app, _importer(tmp_path, "c", a_path, _reader(route)))
     assert _warnings(app) == []
     assert _marks(path) == dict.fromkeys(MARKS, False)
 
@@ -594,8 +786,10 @@ def test_the_mark_is_no_field_of_the_need(
     assert _warnings(app) == []
     data = SphinxNeedsData(app.env)
     needs = data.get_needs_mutable()
-    assert {key: need.source.upstream_rendered for key, need in needs.items()} == MARKS
-    names = {"rendered", "content_rendered", "upstream_rendered"}
+    assert {
+        key: need.source.upstream_content_rendered for key, need in needs.items()
+    } == MARKS
+    names = {"rendered", "content_rendered", "upstream_content_rendered"}
     for need in needs.values():
         assert not names & {*need, *need.filter_context(), *need.source.dict_repr}
     schema = data.get_schema()
@@ -648,8 +842,8 @@ def test_a_copy_of_a_need_keeps_the_mark() -> None:
     """Every way a need, or its source, is copied; and two needs differing in it differ,
     not only in where they are written, so that an incremental build writes them anew."""
     content = NeedsContent(doctype=".rst", content="x")
-    marked, plain = _need(content, upstream_rendered=True), _need(content)
-    unmarked = _need(content, upstream_rendered=False)
+    marked, plain = _need(content, upstream_content_rendered=True), _need(content)
+    unmarked = _need(content, upstream_content_rendered=False)
     assert content_rendered(marked)
     assert not content_rendered(plain)
     assert not content_rendered(unmarked)
@@ -659,7 +853,7 @@ def test_a_copy_of_a_need_keeps_the_mark() -> None:
         assert content_rendered(copied)
     source = marked.source
     assert isinstance(source, NeedItemSource)
-    assert source._with_hops(()).upstream_rendered is True
+    assert source._with_hops(()).upstream_content_rendered is True
     assert marked != unmarked
     assert not marked._moved_only(unmarked)
     # a modified need is the same need

@@ -387,7 +387,7 @@ upgraded build would keep the old needs of the documents that did not change. Th
 build after upgrading reads every document again.
 
 Version 49 changes the shape: :class:`~sphinx_needs.need_item.NeedItemSource` gains a
-field ``upstream_rendered``, after ``upstream_origins``: whether the record a need was read
+field ``upstream_content_rendered``, after ``upstream_origins``: whether the record a need was read
 from, in a file of the draft ``"2a2"``, says that its content was made by rendering. A
 slotted dataclass pickles its fields by position, so an unbumped rebuild over an existing
 ``_build`` would unpickle every ``NeedItemSource`` with the old ``dict_repr`` in the new slot

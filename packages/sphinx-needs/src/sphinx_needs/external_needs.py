@@ -221,7 +221,7 @@ def load_external_needs(
                         ),
                         upstream=upstream_hops(upstream[key], origin=origin),
                         upstream_origins=upstream_origins(upstream[key]),
-                        upstream_rendered=key in rendered,
+                        upstream_content_rendered=key in rendered,
                     ),
                     allow_type_coercion=source.get("allow_type_coercion", True),
                 )

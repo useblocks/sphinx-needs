@@ -389,16 +389,19 @@ def content_rendered(need: NeedItem, /) -> bool:
 
     That is where this project made the text by the need's own ``template`` or
     ``jinja_content`` -- the options in force, which ``needimport`` clears of a record's,
-    so that they are this project's; nothing changes them, or the text, once the text is
-    made -- or where the need was read from a record that said so
-    (:attr:`~sphinx_needs.need_item.NeedItemSource.upstream_rendered`). Decided by what
-    made the text, never by comparing texts: a render can give the very body. A template
-    that is missing or fails made its text too, an empty one. A ``pre_template`` or
-    ``post_template`` makes no content, and the text of a need that a template's output,
-    or a template directive, writes is that need's own."""
+    so that they are this project's; nothing in Sphinx-Needs changes them, or the text,
+    once the text is made (an extension that calls ``NeedItem.set_content`` can, and the
+    mark then follows the options it sets) -- or where the need was read from a record
+    that said so
+    (:attr:`~sphinx_needs.need_item.NeedItemSource.upstream_content_rendered`). Decided
+    by what made the text, never by comparing texts: a render can give the very body. A
+    template that is missing or fails made its text too, an empty one unless the need's
+    other option makes one. A ``pre_template`` or ``post_template`` makes no content, and
+    a need that a template's output, a body run as a template or a template directive
+    writes is not marked for that."""
     content, source = need.content, need.source
     return bool(content.template or content.jinja_content) or (
-        isinstance(source, NeedItemSource) and source.upstream_rendered
+        isinstance(source, NeedItemSource) and source.upstream_content_rendered
     )
 
 

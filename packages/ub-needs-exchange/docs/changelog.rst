@@ -14,7 +14,7 @@ Unreleased
   finding. The draft keeps its name, since a reader without this rule ignores the key; but such
   a reader does not write it again, so its absence says nothing. A record of format 1 is never
   marked, and nothing is derived from its ``template`` or ``jinja_content``. The draft's corpus
-  gains ten cases and the expectation ``content_rendered``. ubCode owes a re-vendor.
+  gains ten cases and the expectation ``content_rendered``.
 - 🐛 **A needs.json the interpreter cannot read is refused as every unreadable file is.**
   ``parse`` and ``load`` promise one ``ExchangeError`` for a problem with the file, but a
   document nested deeper than the interpreter's JSON parser reads raised a bare
