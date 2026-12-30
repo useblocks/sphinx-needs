@@ -53,6 +53,17 @@ Improvements
   :ref:`need_types_typed_counts` and :ref:`needs_types_fields`. ``ENV_DATA_VERSION`` is 39: the first build after
   upgrading reads every document again. (:pr:`2644`)
 
+- ✨ **A draft needs.json says which contents were made by a template** (experimental): the text of a need that a
+  template made is not the text at the lines its source names, so a tool that opens a need at its source, or compares
+  the two, could not tell such a need from one whose text was changed. With :ref:`needs_json_format_version`
+  ``= "2a2"``, the ``content`` of a need the project rendered with its ``template`` or ``jinja_content`` now has
+  ``"rendered": true``; every other need has no such key. :ref:`needimport` and :ref:`needs_external_needs` keep it, so
+  a re-export says it again, and a ``needimport`` that renders a need with a template of its own marks it. A file that
+  was imported and written again by Sphinx-Needs 9.4 has lost the key, and nothing is derived from the ``template`` or
+  ``jinja_content`` of a format-1 record, so its absence says nothing. No page and no format-1 file changes. The draft
+  keeps the name ``"2a2"``; see :ref:`needs_builder_format_draft`. ``ENV_DATA_VERSION`` is 49: the first build after
+  upgrading reads every document again. (:pr:`XXXX`)
+
 - 👌 **A need lost in the content of a hidden imported need is reported**: a :ref:`needimport` with ``:hide:``, or
   a record whose own ``hide`` is true, never read its needs' content, so a need directive there whose ``:id:`` is no
   record of the file was lost with no warning, where the same import without ``:hide:`` reports it; the text a hidden

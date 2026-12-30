@@ -385,7 +385,7 @@ def source_hops(need: NeedItem, /) -> tuple[NeedSourceHop, ...]:
 
 def content_rendered(need: NeedItem, /) -> bool:
     """Whether a draft record of ``need`` says that its text was made by rendering
-    (``content.rendered``): the text is then not the body written at the need's source.
+    (``content.rendered``): it is then what the rendering gave, not the body as written.
 
     That is where this project made the text by the need's own ``template`` or
     ``jinja_content`` -- the options in force, which ``needimport`` clears of a record's,

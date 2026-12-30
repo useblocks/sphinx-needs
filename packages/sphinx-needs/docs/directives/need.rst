@@ -895,8 +895,8 @@ on each build (a time stamp) re-reads the templated documents on each build.
 
 **needs.json** holds what the templates rendered: ``content`` is the rendered body, ``pre_content`` and
 ``post_content`` the rendered decorations, and ``template``, ``pre_template``, ``post_template`` and
-``jinja_content`` name what produced them, as provenance (a draft format, :ref:`needs_json_format_version`, leaves the
-template names out). A reader of the file -- :ref:`needimport`,
+``jinja_content`` name what produced them, as provenance (a draft format, :ref:`needs_json_format_version`, leaves them
+out, and says only that the ``content`` was rendered: :ref:`needs_builder_format_draft`). A reader of the file -- :ref:`needimport`,
 :ref:`needs_external_needs`, ubCode -- never applies its ``template`` or ``jinja_content`` again: ``content``
 with ``doctype`` is a complete, final description of the need's body, which ``needimport`` parses in its
 ``doctype`` with :ref:`needs_import_parse_by_doctype` (:ref:`needimport_parse_by_doctype`). ``needimport``

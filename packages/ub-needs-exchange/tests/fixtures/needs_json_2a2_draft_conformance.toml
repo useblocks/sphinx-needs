@@ -657,7 +657,7 @@ unset = { A = ["content", "doctype", "parts"] }
 
 [[case]]
 name = "a-content-marked-rendered-is-read-as-rendered"
-why = "rendered true is the record's mark (`Record.content_rendered`), beside its fields and never one of them: the writing project made the text by rendering, so it is not the body written at the source step"
+why = "rendered true is the record's mark (`Record.content_rendered`), beside its fields and never one of them: the writing project made the text by rendering, so it need not be the body written at the source step"
 layer = "document"
 json = '''{"format_version": "2a2", "project": {"name": "up", "version": "1.0"}, "needs": [{"id": "A", "type": "req", "content": {"text": "x", "doctype": ".rst", "rendered": true}}]}'''
 [case.expect]

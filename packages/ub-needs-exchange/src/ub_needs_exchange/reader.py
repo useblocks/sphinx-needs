@@ -240,7 +240,7 @@ class Record:
     content_rendered: bool = False
     """Whether the writing project made the record's ``content`` by rendering (the output
     of the need's ``template``, or its own body run as a template, ``jinja_content``), so
-    that it is not the body written at the record's source: a ``"2a2"`` draft's
+    that it need not be the body written at the record's source: a ``"2a2"`` draft's
     ``content.rendered``, where it is the JSON value ``true``. ``False`` says nothing: the
     file may not say it (one that went through an older reader has lost it), and a record
     of format 1 never does. Experimental, as the draft is."""
