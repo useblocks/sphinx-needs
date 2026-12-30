@@ -1610,6 +1610,17 @@ def test_a_cause_that_is_suppressed_is_not_named() -> None:
     )
 
 
+def test_only_a_refused_request_is_named_by_its_status() -> None:
+    """Another error can hold a response too: the last redirect of a loop."""
+    from sphinx_needs._address import failure_reason
+
+    response = requests.Response()
+    response.status_code = 302
+    loop = requests.TooManyRedirects("Exceeded 30 redirects.", response=response)
+    assert failure_reason(loop) == "TooManyRedirects"
+    assert failure_reason(requests.HTTPError(response=response)) == "302 Found"
+
+
 def test_a_chain_of_causes_that_cycles_ends() -> None:
     """In a child interpreter: without an end it would never return."""
     code = (
