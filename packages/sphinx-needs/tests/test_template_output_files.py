@@ -855,7 +855,9 @@ needs_fields = [
     assert published(app) == {"secret-one.png"}, build_warnings(app)
     (found,) = findings(app)
     assert "'IMPL_1'" in found
-    assert found.startswith("<srcdir>/code/a.cpp:2: WARNING: "), found
+    # the source file's own path: with the system's separator
+    place = found.partition(": WARNING: ")[0].replace("\\", "/")
+    assert place == "<srcdir>/code/a.cpp:2", found
 
 
 # --- the page's root ------------------------------------------------------------------
