@@ -111,7 +111,7 @@ Improvements
   A ``-W`` build that has such a template now fails where it passed. Move the file into the source directory, link it
   there and name it without a ``..``, write its path in the need's body, or, for a mounted page, list it in the mount's
   ``path_check_allow``; or add ``"needs.template_output_reads_file"`` to ``suppress_warnings`` until 10.0. Nothing a
-  need stores, and nothing the ``needs.json`` writes, changes. See :ref:`need_templates_portability`. (:pr:`XXXX`)
+  need stores, and nothing the ``needs.json`` writes, changes. See :ref:`need_templates_portability`. (:pr:`2763`)
 
 - ⬆️ ``jsonschema-rs`` is allowed up to 0.67 (``>=0.37.1,<0.68``; 9.4.0 capped it below 0.65)
   **(changed output)** (:pr:`2674`, :pr:`2755`)

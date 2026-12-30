@@ -20,7 +20,7 @@ Unreleased
   the folder of ``conf.py`` is still shown. Clean the build once: a page that is not read again keeps what it published.
   See :ref:`templates_files`
   (`#2760 <https://github.com/useblocks/sphinx-needs/pull/2760>`__,
-  `#XXXX <https://github.com/useblocks/sphinx-needs/pull/XXXX>`__)
+  `#2763 <https://github.com/useblocks/sphinx-needs/pull/2763>`__)
 
 - 🐛 A directive of a Sphinx domain in the output of a template (``need:req``,
   ``py:function``, ``glossary``) runs once. It also ran while the output was only searched for a section
