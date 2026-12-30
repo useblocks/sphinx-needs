@@ -229,6 +229,119 @@ def test_a_refusal_for_the_interpreters_limits_does_not_quote_the_interpreter(
     assert type(long.__cause__) is ValueError
 
 
+#: The positions whose value a finding or a refusal shows: the text of a document with
+#: ``value`` there.
+SHOWN: dict[str, Callable[[str], str]] = {
+    "id": lambda value: (
+        '{"current_version": "1.0", "versions": {"1.0": {"needs": {"A": {"id": '
+        + value
+        + "}}}}}"
+    ),
+    "format_version": lambda value: text_of("1", format_version=value),
+}
+TOO_DEEP_TO_SHOW = "a value nested too deep to show"
+
+
+def messages(position: str, kind: str, depth: int) -> tuple[str, str]:
+    """The two messages a value nested ``depth`` deep may give: shown, and named."""
+    if position == "id":  # shown as Python spells it
+        opening, sentence = (
+            "{'k': ",
+            "the need keyed 'A' has the id {}; the key is its id",
+        )
+    else:  # shown as JSON spells it
+        opening = '{"k": '
+        sentence = "'format_version' is {}, not an integer of 1 or more"
+    shown = (
+        nested(kind, depth) if kind == "array" else opening * depth + "1" + "}" * depth
+    )
+    return sentence.format(shown), sentence.format(TOO_DEEP_TO_SHOW)
+
+
+def found(document: nx.Document, position: str) -> list[tuple[str, str]]:
+    """The code and message of each finding, or refusal, of the later calls."""
+    if position == "format_version":
+        error = refusal(lambda: document.select_version(None))
+        return [(error.code, error.message)]
+    version = document.select_version(None)
+    assert version.diagnostics == ()
+    return [
+        (finding.code, finding.message)
+        for with_defaults in (True, False)
+        for record in version.records(apply_schema_defaults=with_defaults)
+        for finding in record.diagnostics
+    ]
+
+
+def assert_documented(
+    results: list[tuple[str, str]], position: str, kind: str, depth: int
+) -> None:
+    # ``records`` is called twice, with and without the defaults
+    expected = ["id_mismatch"] * 2 if position == "id" else ["format_version_invalid"]
+    assert [code for code, _ in results] == expected
+    allowed = messages(position, kind, depth)
+    # the start alone: a whole message is hundreds of kilobytes
+    assert all(message in allowed for _, message in results), (
+        f"a message is neither the value nor its name: {results[0][1][:200]}"
+    )
+
+
+@pytest.mark.parametrize("kind", ["array", "object"])
+@pytest.mark.parametrize("position", list(SHOWN))
+def test_a_value_read_but_too_deep_to_show_is_named(position: str, kind: str):
+    """A value may be read and yet be nested too deep to be put into a message: from
+    Python 3.14 on, showing a level takes more of the stack than reading it. The finding
+    is made all the same, and names the value.
+
+    An either-or on purpose, twice: whether a depth is read, and whether a value read can
+    be shown, are functions of the interpreter and of the stack it is given, not of this
+    reader. What holds on every one is that nothing but ``ExchangeError`` is raised, by
+    ``parse`` or by a later call, and that the finding is the position's own."""
+    # a value every interpreter reads and shows, so that the rest is about depth alone
+    document = nx.parse(SHOWN[position](nested(kind, 3)))
+    assert found(document, position)[0][1] == messages(position, kind, 3)[0]
+    for depth in (20_000, 27_000, 32_000, 36_000, 40_000, 45_000, 50_000, 55_000):
+        try:
+            document = nx.parse(SHOWN[position](nested(kind, depth)))
+        except nx.ExchangeError as error:
+            assert error.code == "invalid_json"
+            assert error.message.startswith("nested too deep to read")
+            continue
+        assert_documented(found(document, position), position, kind, depth)
+
+
+@pytest.mark.parametrize("kind", ["array", "object"])
+@pytest.mark.parametrize("position", list(SHOWN))
+def test_a_value_is_named_where_the_caller_left_no_room_to_show_it(
+    position: str, kind: str
+):
+    """The same where the caller's own frames leave less room than ``parse`` had: on
+    Python 3.11 they count against the depth that is read, and shown. The document is the
+    deepest ``parse`` reads, up to 2,000 levels, which an interpreter that does not count
+    the caller's frames reads and shows; the later calls are made 50 frames deeper."""
+
+    def read(depth: int) -> nx.Document | None:
+        try:
+            return nx.parse(SHOWN[position](nested(kind, depth)))
+        except nx.ExchangeError:
+            return None
+
+    def deeper(frames: int, call: Callable[[], Any]) -> Any:
+        return call() if frames == 0 else deeper(frames - 1, call)
+
+    deepest, refused = 300, 2_001
+    while refused - deepest > 1:
+        middle = (deepest + refused) // 2
+        if read(middle) is None:
+            refused = middle
+        else:
+            deepest = middle
+    document = read(deepest)
+    assert document is not None
+    results = deeper(50, lambda: found(document, position))
+    assert_documented(results, position, kind, deepest)
+
+
 def test_a_duplicated_key_keeps_its_last_value():
     """At the top level and in ``versions`` too, not only in a record (the corpus's case)."""
     text = (
