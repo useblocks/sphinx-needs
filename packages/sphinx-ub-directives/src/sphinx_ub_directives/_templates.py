@@ -25,7 +25,7 @@ from sphinx.util.logging import suppress_logging
 from . import _engine, _refusal
 from ._config import resolved
 from ._engine import Failure, Root
-from ._files import Output, judge, note_output
+from ._files import Output, included_images, judge, note_output
 from ._log import At, at, warn
 from ._presets import lookup, need_types, reserved, reserved_message
 
@@ -191,7 +191,8 @@ def expand(
         return [nodes.raw("", text, format=raw)]
     if markup == "md":
         authored = "\n".join((authored, *_myst_substitutions(directive)))
-    output = Output(use, location, authored)
+    images = included_images(authored, getattr(directive.state, "_renderer", None))
+    output = Output(use, location, authored, images)
     return splice(directive, output=output, text=text, markup=markup, debug=debug)
 
 

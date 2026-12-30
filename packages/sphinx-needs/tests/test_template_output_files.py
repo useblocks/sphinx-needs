@@ -429,6 +429,36 @@ def test_a_myst_substitution_is_none_of_a_restructuredtext_page(
     assert len(findings(app)) == 1
 
 
+@pytest.mark.parametrize("option", ["template", "post_template"])
+def test_an_image_of_markdown_included_with_relative_images(
+    make_app: MakeApp, tmp_path: Path, option: str
+) -> None:
+    """MyST rewrites the path of an image of the included file for the page, and that is what
+    the node holds: the author's own is allowed, however it is spelled. A field's is judged,
+    and so is a download of a path the body only mentions."""
+    body = "![a](assets/logo.png) ![b](./assets/../assets/more.png) secret-three.txt"
+    text = "{{ content }}\n\n![c]({{ pic }}) {download}`../secret-three.txt`\n"
+    need = _md("REQ_1", body, pic="secret-two.png", **{option: "tpl"})
+    _write(
+        tmp_path,
+        {
+            "README.md": need,
+            "assets/logo.png": "logo\n",
+            "assets/more.png": "more\n",
+        },
+    )
+    page = "# Case\n\n```{include} ../README.md\n:relative-images:\n```\n"
+    app = _build(
+        make_app, tmp_path, {"index.md": page, "needs_templates/tpl.need": text}
+    )
+    names = {"logo.png", "more.png", "secret-two.png", "secret-three.txt"}
+    assert published(app) == names, build_warnings(app)
+    assert [re.findall("secret-[a-z]+", w) for w in findings(app)] == [
+        ["secret-two"],
+        ["secret-three"],
+    ]
+
+
 # --- a need in a need -------------------------------------------------------------------
 #
 # Each need judges what ITS templates wrote against ITS body, and names itself. The need

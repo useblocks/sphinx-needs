@@ -34,7 +34,11 @@ from sphinx_needs._need_source import (
     with_page_paths,
 )
 from sphinx_needs._need_templates import TemplateOption, render_need_templates
-from sphinx_needs._template_output_files import TemplateOutput, authored_text
+from sphinx_needs._template_output_files import (
+    TemplateOutput,
+    authored_text,
+    included_images,
+)
 from sphinx_needs.config import NeedsSphinxConfig, NeedType
 from sphinx_needs.data import (
     NeedsCoreFields,
@@ -2265,11 +2269,13 @@ def _create_need_node(
     # a picture's path counts from the page being read
     docname = env.temp_data.get("docname") or data["docname"]
     if docname and (content_option or data["pre_template"] or data["post_template"]):
+        written = authored_text(authored, state)
         output = TemplateOutput(
             app,
             data,
             docname,
-            authored_text(authored, state),
+            written,
+            included_images(written, getattr(state, "_renderer", None)),
             template_location or (data["docname"], data["lineno"]),
         )
 

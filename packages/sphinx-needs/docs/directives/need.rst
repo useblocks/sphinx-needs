@@ -855,7 +855,8 @@ reported, one ``needs.template_output_reads_file`` warning per file and need, an
 **Sphinx-Needs 10.0 will not publish it.** On a page `sphinx-mounts <https://sphinx-mounts.useblocks.com/>`__ provides,
 the folders of its mount take the place of the source directory. A path that stands whole in the need's own body, as
 it is written there, is the author's choice and is not reported; one that stands only in a field of the need is. On a
-MyST page the substitutions of the page and the project count as the body does. A
+MyST page the substitutions of the page and the project count as the body does, and in a file included with
+``:relative-images:`` an image's path counts as its author wrote it. A
 file or folder linked into the source directory is inside it, but ``link/../x`` is beside the link's target. To keep
 the file, do one of these:
 

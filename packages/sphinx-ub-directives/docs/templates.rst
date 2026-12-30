@@ -216,6 +216,7 @@ To show such a file all the same, do one of these:
   Write it as the build reads it, without an escape:
   in Markdown ``[text](<../secret file.txt>)``, not ``../secret%20file.txt``;
   where the markup needs the escape, name the plain path in the body a second time, say in a comment (``{# ../a b.png #}`` in an inline ``ub-template``).
+  In Markdown that a page includes with ``:relative-images:``, an image's path counts as you wrote it.
   Any mention in the body counts, in a comment, a comparison or a sentence too,
   with white space or a quote after it (not a full stop or a comma):
   it allows that same path when it comes from data.

@@ -148,6 +148,20 @@ def stands_whole(target: str, text: str) -> bool:
     return bool(target) and bool(re.search(before + re.escape(target) + after, text))
 
 
+def included_images(text: str, renderer: Any) -> str:
+    """The paths that stand in ``text``, as MyST's ``render_image`` writes one into the node
+    of an image while a page includes the text's file with ``:relative-images:``, so that
+    :func:`stands_whole` finds the author's own; nothing elsewhere."""
+    folder = getattr(renderer, "md_env", {}).get("relative-images")
+    if folder is None:
+        return ""
+    path = r"(?<![^\s`\"'(<\[{:])[^\s`\"'()<>\[\]{}:#]+(?![^\s`\"')>\]}#])"
+    return "\n".join(
+        os.path.normpath(os.path.join(str(folder), os.path.normpath(found)))
+        for found in map(str, re.findall(path, text))
+    )
+
+
 # --- the output of a need's templates --------------------------------------------------
 
 
@@ -233,6 +247,8 @@ class TemplateOutput:
     :param docname: The page the output is on.
     :param authored: What the need's author wrote, before any render
         (:func:`authored_text`).
+    :param images: The paths in it, as MyST rewrites those of images
+        (:func:`included_images`).
     :param location: Where the need's template warnings are reported.
     """
 
@@ -240,6 +256,7 @@ class TemplateOutput:
     need: NeedItem
     docname: str
     authored: str
+    images: str
     location: Location
     _root: _Root | None = field(default=None, init=False)
     #: each target outside the root, with the options that wrote it
@@ -276,7 +293,10 @@ class TemplateOutput:
         root = self._root
         return leaves(
             target, root.folder, root.source, root.roots, image=image
-        ) and not stands_whole(target, self.authored)
+        ) and not (
+            stands_whole(target, self.authored)
+            or (image and stands_whole(target, self.images))
+        )
 
     def report(self) -> None:
         """One warning for each target outside the page's root."""

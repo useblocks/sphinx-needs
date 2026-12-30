@@ -925,7 +925,11 @@ that pin this rule, nor any option twice.) Enforced by: corpus
     path (`%20` in a Markdown link, a backslash escape in reStructuredText) the two differ,
     and the path is judged. Two ways to write one that stands: without the escape (in
     Markdown `[x](<../secret file.txt>)`), or beside the reference, in a comment,
-    say -- any place in the text counts where it stands whole. Whole: before it is the text's start,
+    say -- any place in the text counts where it stands whole. One rewriting is followed: the
+    path of a Markdown image in a file that a page includes with `:relative-images:`, which
+    myst-parser writes anew for the page, is compared after the same rewriting of the author's
+    (`assets/a.png` and `./assets/a.png` in `../README.md` are both `../assets/a.png`).
+    Whole: before it is the text's start,
     white space or one of `` ` " ' ( < [ { : ``, and after it the text's end, white space or
     one of `` ` " ' ) > ] } # `` (white space is Unicode's `White_Space`, which U+001C to
     U+001F are not); so `../a.png.bak` in the text allows no `../a.png`. An

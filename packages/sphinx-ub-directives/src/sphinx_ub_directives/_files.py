@@ -134,6 +134,20 @@ def stands_whole(target: str, text: str) -> bool:
     return bool(target) and bool(re.search(before + re.escape(target) + after, text))
 
 
+def included_images(text: str, renderer: Any) -> str:
+    """The paths that stand in ``text``, as MyST's ``render_image`` writes one into the node
+    of an image while a page includes the text's file with ``:relative-images:``, so that
+    :func:`stands_whole` finds the author's own; nothing elsewhere."""
+    folder = getattr(renderer, "md_env", {}).get("relative-images")
+    if folder is None:
+        return ""
+    path = r"(?<![^\s`\"'(<\[{:])[^\s`\"'()<>\[\]{}:#]+(?![^\s`\"')>\]}#])"
+    return "\n".join(
+        os.path.normpath(os.path.join(str(folder), os.path.normpath(found)))
+        for found in map(str, re.findall(path, text))
+    )
+
+
 # --- the output of a use ---------------------------------------------------------------
 
 #: ``env.temp_data`` key: ``{(source, line): Output}``, every use of the page, by its place.
@@ -154,11 +168,14 @@ class Output:
     :param place: Where the directive is written.
     :param authored: The text the page's author wrote in the directive for the template to
         print or to be; a file named in it is the author's choice.
+    :param images: The paths in it, as MyST rewrites those of images
+        (:func:`included_images`).
     """
 
     use: str
     place: At
     authored: str = ""
+    images: str = ""
 
 
 def note_output(env: Any, output: Output) -> None:
@@ -231,7 +248,9 @@ def _outside(output: Output, target: str, env: Any, *, image: bool) -> _Root | N
     root = _page_root(env)
     if not leaves(target, root.folder, root.source, root.roots, image=image):
         return None
-    return None if stands_whole(target, output.authored) else root
+    if stands_whole(target, output.authored):
+        return None
+    return None if image and stands_whole(target, output.images) else root
 
 
 def refuses(output: Output, target: str, env: Any, *, image: bool) -> bool:
