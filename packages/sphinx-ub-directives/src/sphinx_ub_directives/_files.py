@@ -78,26 +78,33 @@ def leaves(
     slashed = target.replace("\\", "/")
     if "\0" in target or (WINDOWS and _DRIVE_FURTHER_ON.search(slashed)):
         return True  # no file's name holds a NUL, nor a colon on Windows
-    climbs = ".." in slashed.split("/")
-    if not climbs and not leaves_as_text(target, folder, source, roots):
-        return False  # the ordinary target: the file system is not asked
-    real_roots = [os.path.realpath(root) for root in roots]
     # outside Windows a ``\`` is part of a name to the system, which reaches the target as it
     # is written, whatever the text half took it for: both readings have to stay inside
-    reached = (
-        {os.path.realpath(_joined(t, folder, source)) for t in (slashed, target)}
-        if climbs
-        else set()
-    )
-    written = (folder, source, roots)
-    resolved = (os.path.realpath(folder), os.path.realpath(source), real_roots)
-    for base, top, within in (written, resolved):
+    climbs = ".." in slashed.split("/")
+    readings = {slashed, target} if climbs else set()
+    reached = {os.path.realpath(_joined(t, folder, source)) for t in readings}
+
+    def inside(
+        base: str | os.PathLike[str],
+        top: str | os.PathLike[str],
+        within: Sequence[str | os.PathLike[str]],
+    ) -> bool:
         if leaves_as_text(target, base, top, within):
-            continue
-        named = os.path.realpath(os.path.normpath(_joined(slashed, base, top)))
-        if all(file == named or _within(file, real_roots) for file in reached):
             return False
-    return True
+        if not reached:
+            return True
+        named = os.path.realpath(os.path.normpath(_joined(slashed, base, top)))
+        return all(_within(file, real_roots()) for file in reached - {named})
+
+    def real_roots() -> list[str]:
+        return [os.path.realpath(root) for root in roots]
+
+    # the bases are resolved only for a target that the written ones do not settle: every
+    # image and download of every output comes through here, some of them more than once
+    return not (
+        inside(folder, source, roots)
+        or inside(os.path.realpath(folder), os.path.realpath(source), real_roots())
+    )
 
 
 def _joined(
