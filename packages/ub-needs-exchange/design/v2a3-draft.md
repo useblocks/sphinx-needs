@@ -199,9 +199,10 @@ name. A hop's `origin` (§4) names a key; a hop with no `origin` names the write
     from stands in the file, whoever made the hop. As in rule 10, a token in the PATH does; and of an address that no
     file is fetched from as it is meant, a piece of the login can: a password that is empty or all digits up to an
     unencoded `/`, `?` or `#` reads as a port (`http://user:12/cret@h/x` is written whole), and so does no `:` at all
-    before a `/` (`http://CORP/user:pw@h/x`). A project whose NAME holds `://` is read as an address too: `"2a2"` writes
-    such a name reduced where it is an `origin`; in `"2a3"` a hop of the writer's own build that states it is written
-    reduced while the table's key is the name, so a project that re-exports the file gives that hop a key of no entry.
+    before a `/` (`http://CORP/user:pw@h/x`); and a login in front of the scheme is kept (`user:pw@http://h/x?q=1` is
+    written `user:pw@http://h/x`). A project whose NAME holds `://` is read as an address too: `"2a2"` writes such a
+    name reduced where it is an `origin`; in `"2a3"` a hop of the writer's own build that states it is written reduced
+    while the table's key is the name, so a project that re-exports the file gives that hop a key of no entry.
 
     Enforced by:
     `packages/sphinx-needs/tests/test_source_address.py::test_a_draft_file_holds_the_reduced_address`,

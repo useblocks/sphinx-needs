@@ -886,7 +886,7 @@ def clean_log(data: str) -> str:
     time in its query, an IPv6 host) and an ``@`` later is hidden up to its last ``@``, and
     so are the host and the path of a URL that has a login and an ``@`` after its host; and
     a login without a scheme is any ``name:word@host``, so ``C:/repo@1`` is one, and
-    ``pkg:1@`` in front of an address.
+    ``pkg:1@`` in front of an address or at the end of the text.
 
     :param data: The text.
     :return: The text, each login replaced by ``****:****``.
