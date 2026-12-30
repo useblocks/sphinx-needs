@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798633180798,
+  "lastUpdate": 1798634060935,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -35196,6 +35196,48 @@ window.BENCHMARK_DATA = {
             "value": 213.074724,
             "unit": "MB",
             "extra": "Commit: 6247e665685dea1cf60f09fd2c2cbbc04b7f1dea\nBranch: master\nTime: 2026-12-30T13:17:59+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "550f87be971e15d45bcc31f0b1752f65fc1f8e77",
+          "message": "🐛 ub-needs-exchange: a needs.json nested too deep to read is refused as invalid_json (#2761)\n\n**The problem.** The needs.json reader promises one error of its own,\n`ExchangeError`, for any problem with a file, so that a tool can report\nthe file and go on. Two kinds of file broke that promise. A document\nnested deeper than Python's JSON parser reads raised a bare\n`RecursionError`, and an integer of more digits than Python converts\n(4,300 by default) raised a bare `ValueError`. One such file ended a\nwhole Sphinx-Needs build with a traceback.\n\n**The idea.** `parse`, and so `load`, turns both into `ExchangeError`\nwith the existing code `invalid_json`, and a message that says what is\nwrong. `needimport` and `needs_external_needs` then report the file in\none warning, as they do for any other file that cannot be read, and the\nbuild goes on. Where a file is read but a need's `id` or the\n`format_version` is nested too deep to be shown in a message, the\nmessage names it (\"a value nested too deep to show\") instead of failing.\nThe contract now says what is out of contract (nesting deeper than about\n100 levels, an integer beyond 64 bits, a number beyond the range of a\nfloat) and what this reader does with it.\n\n**What it does not do.** The reader sets no depth limit of its own:\nevery file read before is read the same, on every Python version. A\nnumber beyond the range of a float is still read as an infinity. No\nconformance case changes, and there is no new error code.\n\n### What was measured\n\nThe depth from which a file is refused, by Python version (a nested\nvalue of a need, macOS arm64):\n\n| Python | 3.11 | 3.12 | 3.13 | 3.14 | 3.15 |\n|---|---|---|---|---|---|\n| levels | 988 | 9,993 | 9,994 | about 57,800 | about 65,000 |\n\nA Sphinx build that reads such a file (Python 3.13):\n\n| | before | after |\n|---|---|---|\n| `needimport`, nested too deep | build fails, `RecursionError` | one\n`needs.needimport` warning, the build goes on |\n| `needs_external_needs`, nested too deep | build fails,\n`ExtensionError` | one `needs.external_needs` warning, the build goes on\n|\n| either, an integer of 5,000 digits | build fails | one warning, the\nbuild goes on |\n| either, an ordinary file | reads | the same `needs.json`, byte for\nbyte |\n\nWith `-W` the warning ends the build after it has run, as it does for a\nfile that is not JSON.\n\n### Tests\n\n- The two refusals, through `parse` (text and bytes) and `load`, with\nthe interpreter's own text on the chained error and not in the message.\nRed before the fix on Python 3.11 and 3.13.\n- A value that is read and cannot be shown: an either-or that holds on\nevery interpreter (the depth is refused, or it is read and the\ndocumented finding is made, with the value shown or named), and the same\nwhere the caller's own frames leave less room than `parse` had. Red\nbefore the guard on Python 3.11, 3.14 and 3.15; on 3.12 and 3.13 every\nvalue that is read can be shown.\n- No limit of the reader's own: 300 levels are read, and so is the\ndeepest document the interpreter's own `json.loads` reads, less a few\nlevels. A reader with a fixed limit of 310 or of 900 levels fails it.\n- Every message and record for a file that was read before is unchanged:\n30,000 generated documents of formats 1 and the drafts, compared between\nthe base and this change on Python 3.11, 3.13 and 3.15.\n\nNot run: Windows and Linux (the suite's CI cells are Linux, Python 3.11\nto 3.15). A thread given only 256 KiB of stack ends the interpreter on\nPython 3.11 to 3.13 for such a file, as `json.loads` alone does there;\nno `except` can catch that, and Sphinx-Needs starts no such thread.\n\nIn the contract, section 12's first bullet follows the new wording of\nsection 2.4, and the package's texts now say that ubCode vendors the two\nshared corpora, which it does.",
+          "timestamp": "2026-12-30T13:32:50+01:00",
+          "tree_id": "dfee3840c2e48e5136468bd9915923dd458a7794",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/550f87be971e15d45bcc31f0b1752f65fc1f8e77"
+        },
+        "date": 1798634060417,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.05124973200003069,
+            "unit": "s",
+            "extra": "Commit: 550f87be971e15d45bcc31f0b1752f65fc1f8e77\nBranch: master\nTime: 2026-12-30T13:32:50+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 10.73771241899999,
+            "unit": "s",
+            "extra": "Commit: 550f87be971e15d45bcc31f0b1752f65fc1f8e77\nBranch: master\nTime: 2026-12-30T13:32:50+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 212.029205,
+            "unit": "MB",
+            "extra": "Commit: 550f87be971e15d45bcc31f0b1752f65fc1f8e77\nBranch: master\nTime: 2026-12-30T13:32:50+01:00\nCPU: Intel(R) Xeon(R) 6975P-C"
           }
         ]
       }
