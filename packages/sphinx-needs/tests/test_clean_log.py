@@ -29,7 +29,8 @@ class CleanLogTestCase(unittest.TestCase):
 @pytest.mark.parametrize(
     ("text", "result"),
     [
-        # the userinfo ends at the authority's last "@", whatever it is made of
+        # a ":" after the "://" and an "@" after that: hidden up to the last "@", whatever
+        # the login is made of (``test_source_address.py`` has the table of the rule)
         (
             "https://user:p%40ss@h.example.org/n.json?x=1#f",
             "https://****:****@h.example.org/n.json?x=1#f",
@@ -52,8 +53,7 @@ class CleanLogTestCase(unittest.TestCase):
         ),
         ("HTTPS://user:pw@h.example.org/", "HTTPS://****:****@h.example.org/"),
         ("https://user:pw@[::1]:80/n.json", "https://****:****@[::1]:80/n.json"),
-        # no "@" in the authority but a ":" there: hidden up to the last "@" (a
-        # password holding a character that ends an authority)
+        # ... a password holding a character that ends an authority
         ("https://u:p/a@host/n.json", "https://****:****@host/n.json"),
         (
             "http://user:se#cret@h.example.org/n.json",
@@ -72,7 +72,7 @@ class CleanLogTestCase(unittest.TestCase):
             "https://h.example.org:8443/pkg@1.2.3/n.json",
             "https://****:****@1.2.3/n.json",
         ),
-        # no ":" in the authority: no userinfo
+        # no ":" with an "@" after it, no "@" in the authority: there is no login
         (
             "https://pkgs.example.org/pkg@1.2.3/needs.json",
             "https://pkgs.example.org/pkg@1.2.3/needs.json",
