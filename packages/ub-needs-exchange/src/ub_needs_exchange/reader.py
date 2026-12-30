@@ -905,8 +905,8 @@ def parse(text: str | bytes) -> Document:
         ) from err
     except ValueError as err:
         # after its subclass ``JSONDecodeError``: an integer of more digits than the
-        # interpreter converts, or, from the pure Python ``json`` before 3.14 (an
-        # interpreter built without the C one), an escape such as ``\u-123``
+        # interpreter converts, or, from the pure Python ``json`` of some releases before
+        # 3.14 (an interpreter built without the C one), an escape such as ``\u-123``
         raise ExchangeError(
             INVALID_JSON, "a number too long to read, or an invalid character escape"
         ) from err

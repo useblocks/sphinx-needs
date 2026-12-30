@@ -1,8 +1,8 @@
 """The reader, held to the shared conformance corpus.
 
 ``tests/fixtures/needs_json_reading_conformance.toml`` is the executable half of
-``design/exchange-contract.md``. This package is its repository of record and ubCode is to
-vendor it, so every case here is a statement both tools' readers are to be held to. Two
+``design/exchange-contract.md``. This package is its repository of record and ubCode
+vendors it, so every case here is a statement both tools' readers are to be held to. Two
 things are asserted and both matter:
 
 * every case's outcome -- a refusal with its code, or the records read and the findings;

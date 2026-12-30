@@ -11,8 +11,11 @@ Unreleased
   document nested deeper than the interpreter's JSON parser reads raised a bare
   ``RecursionError``, and an integer of more digits than the interpreter converts (4,300 by
   default) a bare ``ValueError``, so one such file ended a Sphinx-Needs build that reads it
-  with a traceback. Both are now ``invalid_json``, with a message that says which. The reader
-  sets no limit of its own: every file read before is read the same.
+  with a traceback. Both are now ``invalid_json``, with a message that says which. A need's
+  ``id`` or a ``format_version`` that is read but nested too deep to show in a message is
+  named there (``a value nested too deep to show``), where ``records`` and
+  ``select_version`` raised the ``RecursionError``. The reader sets no limit of its own:
+  every file read before is read the same.
   ``design/exchange-contract.md`` §2.4 says what is out of contract: nesting deeper than
   about 100 levels, an integer beyond 64 bits and a number beyond the range of a float
   among it.

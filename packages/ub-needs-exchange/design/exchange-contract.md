@@ -122,8 +122,8 @@ object identity). A rule marked **(not pinned)** has neither.
    message is named there as nested too deep); a document beyond either limit is
    `invalid_json`.
    What is not JSON: the three constants `NaN`, `Infinity` and `-Infinity`, and lone
-   surrogate escapes (`"\ud800"`), which this reader reads. A strict reader refuses a file
-   with any of these, or reads it differently. A file meant for every reader carries none of
+   surrogate escapes (`"\ud800"`), which this reader reads. A strict reader may refuse a
+   file with any of these, or read it differently. A file meant for every reader carries none of
    them.
 
 ## 3. The envelope
