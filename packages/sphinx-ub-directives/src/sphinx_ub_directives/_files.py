@@ -74,18 +74,15 @@ def leaves(
     if leaves_as_text(target, folder, source, roots):
         return True
     target = target.replace("\\", "/")
-    if WINDOWS and _DRIVE_FURTHER_ON.search(target):
-        return True
+    if "\0" in target or (WINDOWS and _DRIVE_FURTHER_ON.search(target)):
+        return True  # no file's name holds a NUL, nor a colon on Windows
     if ".." not in target.split("/"):
         return False
     path = _joined(target, folder, source)
-    try:
-        reached = os.path.realpath(path)
-        if reached == os.path.realpath(os.path.normpath(path)):
-            return False
-        return not _within(reached, map(os.path.realpath, roots))
-    except (OSError, ValueError):
-        return True  # no system can look it up (a NUL)
+    reached = os.path.realpath(path)
+    if reached == os.path.realpath(os.path.normpath(path)):
+        return False
+    return not _within(reached, map(os.path.realpath, roots))
 
 
 def _joined(

@@ -196,8 +196,10 @@ def test_a_drive_letter_further_on_is_a_path_on_windows(
     assert not joined.is_relative_to("D:/docs")
 
 
-def test_a_name_no_system_can_look_up_leaves(tree: Path) -> None:
-    assert _leaves(tree, "../docs/a\0b.png", "guide") is True
+@pytest.mark.parametrize("target", ["a\0b.png", "../guide/a\0b.png"])
+def test_a_name_no_system_can_look_up_leaves(tree: Path, target: str) -> None:
+    """A NUL: Python's ``realpath`` raises on it, or gives it back as it is on Windows."""
+    assert _leaves(tree, target, "guide") is True
 
 
 # --- the text an author wrote ---------------------------------------------------------

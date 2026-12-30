@@ -543,6 +543,7 @@ def test_an_older_sphinx_mounts_gives_the_pages_folder(
 ) -> None:
     """A sphinx-mounts without ``document_roots`` (0.5.0 has no ``api`` at all): a page
     outside the source directory has the folder it is in as its root."""
+    import_module("sphinx_mounts")  # whose own import of ``api`` 0.5.0 does not have
     if gone == "function":
         monkeypatch.delattr(import_module("sphinx_mounts.api"), "document_roots")
     else:
