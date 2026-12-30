@@ -180,6 +180,51 @@ the rest of the output renders.
 A directive of another extension that reads a file is your responsibility:
 a Sphinx build warns when one notes a dependency (``ub_directives.template_reads_dependency``).
 
+.. _templates_files:
+
+Which files the output may show or offer
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A build copies the file of an image, a figure, a download or a video into the site.
+In the output of a template the file's name may come from data,
+so it may only name files under the source directory:
+
+.. code-block:: rst
+
+   .. ub-template:: reqs
+
+      {% for r in reqs %}
+      .. image:: {{ r.picture }}
+      {% endfor %}
+
+With ``picture`` set to ``img/a.png``, ``/img/a.png`` or ``../img/a.png`` (from a page in a folder), the image is shown.
+With ``../../private/a.png``, a path that leaves the source directory, it is left out and reported
+(``ub_directives.template_output_reads_file``, once for each reference);
+a figure goes with its caption, a download keeps its text, and the rest of the output renders.
+In MyST Markdown a link to a file (``[text](../notes.txt)``) is a download too.
+A path that starts with ``//``, ``\`` or a drive letter is refused on every platform, and so is
+``link/../a.png`` where ``link`` is a symbolic link out of the source directory.
+
+To show such a file all the same, do one of these:
+
+- Move or copy it under the source directory.
+- Put a symbolic link to it (or to its folder) under the source directory,
+  and name it through the link, without a ``..`` after the link's name.
+- Write the path yourself. A path that stands whole in the body of the directive on the page
+  (of a declared template directive, or of an inline ``ub-template``) is your choice, and is not checked.
+  A path in an argument, an option, ``:ctx:`` or a template file is checked.
+- On a page that `sphinx-mounts <https://sphinx-mounts.readthedocs.io>`__ provides,
+  list the file or its folder in the mount's ``path_check_allow``.
+
+On such a mounted page the mount's own folders take the place of the source directory:
+a picture beside the page or elsewhere in the mount is shown, and one of the host project
+(``/_static/logo.png``) is not, unless ``path_check_allow`` names it.
+This needs a sphinx-mounts that has ``sphinx_mounts.api.document_roots``;
+with an older one, a mounted page's templates may name files in the page's own folder and below it.
+
+URLs, an image's ``data:`` and an image's ``:target:`` are not files that are copied, and are not checked,
+nor is a substitution that the page itself defines.
+
 The language
 ------------
 

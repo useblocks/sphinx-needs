@@ -6,6 +6,25 @@ Changelog
 Unreleased
 ----------
 
+- ‼️ The output of a template (a declared template directive or ``ub-template``) publishes
+  only files under the source directory. An image, a figure, a video or a download (in MyST
+  also a link to a file) whose path leaves it, such as ``../../private/a.png`` or ``//etc/hosts``, was
+  copied into the site, though the path may come from data. Now it is left out, a download
+  keeping its text, and reported as ``ub_directives.template_output_reads_file``, which
+  fails a build run with ``-W``. A path written whole in the directive's body on the page is
+  still allowed. Otherwise move the file under the source directory, or link it there and
+  name it through the link. On a page of sphinx-mounts the mount's folders, and what its
+  ``path_check_allow`` names, take the place of the source directory; with a sphinx-mounts
+  that has no ``sphinx_mounts.api.document_roots``, the page's own folder does. Clean the
+  build once: a page that is not read again keeps what it published.
+  See :ref:`templates_files`
+
+- 🐛 A directive of a Sphinx domain in the output of a template (``need:req``,
+  ``py:function``, ``glossary``) runs once. It also ran while the output was only searched for a section
+  title, so a need written ``need:req`` was refused because its id was already taken, by itself,
+  and a description was reported as a duplicate. A ``need:req`` with ``:template:`` in the
+  output is now refused as ``req`` with it is
+
 - 🐛 A file that a reStructuredText page includes twice renders its template directives both
   times. The second copy's were reported as ``ub_directives.template_nested_expansion`` and
   rendered nothing
