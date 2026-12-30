@@ -33,7 +33,8 @@ from sphinx_needs._need_source import (
     with_external_sections,
     with_page_paths,
 )
-from sphinx_needs._need_templates import render_need_templates
+from sphinx_needs._need_templates import TemplateOption, render_need_templates
+from sphinx_needs._template_output_files import TemplateOutput
 from sphinx_needs.config import NeedsSphinxConfig, NeedType
 from sphinx_needs.data import (
     NeedsCoreFields,
@@ -1414,6 +1415,9 @@ def _create_need(
             app, state, os.path.splitext(app.env.doc2path(_docname))[1]
         )
 
+    # the body as authored, before a template replaces it
+    authored = _content_text(content)
+    template_location = _written_location(app, state, source)
     needs_info = _generate_need(
         NeedsSphinxConfig(app.config),
         SphinxNeedsData(app.env).get_schema(),
@@ -1423,7 +1427,7 @@ def _create_need(
         values=values,
         id=id,
         doctype=doctype or "",
-        content=_content_text(content),
+        content=authored,
         parts=parts,
         arch=arch,
         signature=signature,
@@ -1431,7 +1435,7 @@ def _create_need(
         jinja_content=jinja_content,
         template_root=Path(str(app.srcdir)),
         on_template_read=partial(_note_template_dependency, app.env),
-        template_location=_written_location(app, state, source),
+        template_location=template_location,
         not_by_default=not_by_default,
         external_css=external_css,
         full_title=full_title,
@@ -1480,9 +1484,11 @@ def _create_need(
 
     return needs_info, _create_need_node(
         needs_info,
-        app.env,
+        app,
         state,
         content,
+        authored=authored,
+        template_location=template_location,
         content_parser=content_parser,
         content_source=content_source,
     )
@@ -2125,10 +2131,12 @@ def _parse_declared_content(
 
 def _create_need_node(
     data: NeedItem,
-    env: BuildEnvironment,
+    app: Sphinx,
     state: RSTState,
     content: str | StringList,
     *,
+    authored: str,
+    template_location: str | None = None,
     content_parser: type[Parser] | None = None,
     content_source: tuple[str, int] | None = None,
 ) -> list[nodes.Node]:
@@ -2138,15 +2146,19 @@ def _create_need_node(
     (see ``process_need_nodes()``).
 
     :param data: The full data entry for this node.
-    :param env: The Sphinx environment.
+    :param app: The Sphinx application.
     :param state: The current parser state.
     :param content: The main content to be rendered inside the need.
         Note, this content my be different to ``data["content"]``,
         in that it may be a ``StringList`` type with source-mapping directly parsed from a directive.
+    :param authored: The need's body before its templates were rendered.
+    :param template_location: Where the need's template warnings are reported, if not at
+        its document and line.
     :param content_parser: If given, the content is parsed by this parser (the one
         resolved for a ``MarkupContent``'s markup) rather than by ``state``.
     :param content_source: ``(path, first_line)`` of the content, used with ``content_parser``.
     """
+    env = app.env
     source = env.doc2path(data["docname"]) if data["docname"] else None
 
     style_classes = ["need", f"need-{data['type'].lower()}"]
@@ -2241,12 +2253,40 @@ def _create_need_node(
             return nullcontext()
         return imported_content(state.document.settings, data["id"])
 
+    # what the need's templates wrote may name a file outside the page's root
+    content_option: TemplateOption | None = (
+        "template"
+        if data["template"]
+        else "jinja_content"
+        if data["jinja_content"]
+        else None
+    )
+    output: TemplateOutput | None = None
+    # a picture's path counts from the page being read
+    docname = env.temp_data.get("docname") or data["docname"]
+    if docname and (content_option or data["pre_template"] or data["post_template"]):
+        output = TemplateOutput(
+            app,
+            data,
+            docname,
+            authored,
+            template_location or (data["docname"], data["lineno"]),
+        )
+
+    def judged(
+        option: TemplateOption | None, node: nodes.Element
+    ) -> AbstractContextManager[None]:
+        if output is None or option is None:
+            return nullcontext()
+        return output.parsing(option, node)
+
     if not hidden and (pre_content := data.get("pre_content")):
         node = nodes.Element()
         with (
             _template_titles(state, node),
             _restricted_parse(state.document.settings) if restricted else nullcontext(),
             imported(),
+            judged("pre_template", node),
         ):
             state.nested_parse(
                 StringList(pre_content.splitlines(), source=source),
@@ -2277,6 +2317,7 @@ def _create_need_node(
     with (
         _restricted_parse(state.document.settings) if restricted else nullcontext(),
         imported(),
+        judged(content_option, node_need),
     ):
         if content_parser is not None:
             _parse_declared_content(
@@ -2346,6 +2387,7 @@ def _create_need_node(
             _template_titles(state, node),
             _restricted_parse(state.document.settings) if restricted else nullcontext(),
             imported(),
+            judged("post_template", node),
         ):
             state.nested_parse(
                 StringList(post_content.splitlines(), source=source),
@@ -2363,6 +2405,9 @@ def _create_need_node(
             on_page=True,
             match_titles=True,
         )
+
+    if output is not None:
+        output.report()
 
     if removed:
         # one warning per imported need, a need written inside its content counted in
