@@ -5,15 +5,18 @@ what no one but its server should read: a user and a password (its *userinfo*), 
 signed link's token in its query. What is fetched is the address as given; what a build
 publishes and says of it is made here:
 
-- :func:`reduced_address`, for a file a build publishes (a draft ``needs.json``, a page):
-  without userinfo, query and fragment;
+- :func:`reduced_address`, for a draft ``needs.json``: without userinfo, query and
+  fragment;
+- :func:`page_address`, for the page of an import that failed: the same, or ``url`` where
+  an ``@`` after the host leaves open what the userinfo is;
 - :func:`masked_address` (and :func:`mask_addresses`, over a text), for a message: the
   userinfo hidden, the query and the fragment kept, so that two addresses that differ in
   their query can be told apart in a log;
-- :func:`failure_reason`, for both: why a file could not be fetched, with nothing of the
-  address in it.
+- :func:`failure_reason`, for a page and a message: why a fetch failed, with nothing of
+  the address in it.
 
-A text without ``://`` is no address here: a path, or a project's name.
+A text without ``://`` is no address here: a path, or a project's name. A value that is no
+text (a ``Path`` in ``conf.py``, a number an extension gave) is read by its ``str()``.
 """
 
 from __future__ import annotations
@@ -21,25 +24,37 @@ from __future__ import annotations
 import re
 from contextlib import suppress
 from http import HTTPStatus
-from typing import Final
+from typing import Final, TypeVar
 
 import requests
 
+_T = TypeVar("_T")
+
 _MASK: Final = r"\1****:****@"
 
-# The userinfo of an address, after its ``://``. The authority runs to the first ``/``,
-# ``?``, ``#`` or ``\``. With an ``@`` in it, the userinfo ends at the last one of the
-# authority; with none, but a ``:`` in the authority and an ``@`` later, a password may
-# hold one of those characters, so everything up to the last ``@`` is hidden.
-_USERINFO: Final = re.compile(r"(://)(?:[^/?#\\]*@|[^/?#\\@]*:.*@)", re.DOTALL)
+# What is hidden of an address, after its ``://``; the first of three that fits:
+# 1. a ``:`` and an ``@`` anywhere after it: everything up to the last ``@``, since a user
+#    or a password may hold any character. Not for a ``file:`` address (``C:/repo@1``);
+# 2. an ``@`` in the authority, the text up to the first ``/``, ``?``, ``#`` or ``\``:
+#    everything up to the authority's last ``@`` (a token alone);
+# 3. a ``file:`` address with a ``:`` in the authority and an ``@`` later: as 1.
+# The order matters: 2 first would end the userinfo of ``u:@p:/@host`` at its first ``@``.
+_USERINFO: Final = re.compile(
+    r"(://)(?:(?i:(?<!file://))[^:]*:.*@|[^/?#\\]*@|[^/?#\\@]*:.*@)", re.DOTALL
+)
 #: ... in a text, where an address ends at the next white space.
-_USERINFO_IN_TEXT: Final = re.compile(r"(://)(?:[^\s/?#\\]*@|[^\s/?#\\@]*:\S*@)")
+_USERINFO_IN_TEXT: Final = re.compile(
+    r"(://)(?:(?i:(?<!file://))[^\s:]*:\S*@|[^\s/?#\\]*@|[^\s/?#\\@]*:\S*@)"
+)
+#: An ``@`` after the end of an authority, matched from the authority's start.
+_AT_AFTER_AUTHORITY: Final = re.compile(r"[^/?#\\]*[/?#\\].*@", re.DOTALL)
 
 
-def reduced_address(address: str, /) -> str:
+def reduced_address(address: _T, /) -> _T | str:
     """What a published file holds of ``address``: ``address`` itself where it holds no
-    ``://`` or is a ``file:`` one; else its scheme, host, port and path, without userinfo,
-    query and fragment.
+    ``://`` or is a ``file:`` one (a value that is no text as it is, so a number is written
+    as a number); else its scheme, host, port and path, without userinfo, query and
+    fragment.
 
     Where what is left of the authority still holds a ``:`` that is not a port's (a
     password that was not percent-encoded, or an IPv6 address), the host cannot be told
@@ -49,7 +64,7 @@ def reduced_address(address: str, /) -> str:
     that package's private ``written_origin`` for an address that is not a ``file:`` one: a
     released ub-needs-exchange does not have it yet. A test holds the two equal.
     """
-    scheme, separator, rest = address.partition("://")
+    scheme, separator, rest = str(address).partition("://")
     if not separator or scheme.lower() == "file":
         return address
     rest = re.split("[?#]", rest, maxsplit=1)[0]
@@ -62,47 +77,64 @@ def reduced_address(address: str, /) -> str:
     return f"{scheme}://{authority}{slash}{path}"
 
 
-def masked_address(address: str, /) -> str:
+def page_address(address: object, /) -> str:
+    """What the page of an import that failed names ``address``: ``url`` where an ``@``
+    stands anywhere after the authority of an address that is not a ``file:`` one, since
+    the text before that ``@`` may be a password (``http://user:12/pw@host``) and not a
+    path (``https://host/pkg@1.2.3``); else as :func:`reduced_address` gives it.
+
+    A file does not need this: a hop is made only after a fetch that succeeded, so what was
+    read as the host is the host."""
+    scheme, separator, rest = str(address).partition("://")
+    if separator and scheme.lower() != "file" and _AT_AFTER_AUTHORITY.match(rest):
+        return "url"
+    return str(reduced_address(address))
+
+
+def masked_address(address: object, /) -> str:
     """What a message holds of ``address``, the whole of which is one address or a path:
-    its userinfo hidden (:func:`mask_addresses` says which text that is), whatever it
-    holds, a white space too."""
-    return _USERINFO.sub(_MASK, address)
+    the text :func:`mask_addresses` says is hidden, whatever it holds, a white space too."""
+    return _USERINFO.sub(_MASK, str(address))
 
 
 def mask_addresses(text: str, /) -> str:
     """``text`` with the userinfo of each address in it hidden (``****:****@``).
 
-    An address runs from its ``://`` to the next white space, its authority to the first
-    ``/``, ``?``, ``#`` or ``\\``:
+    An address runs from its ``://`` to the next white space. In this order:
 
-    - an ``@`` in the authority: the userinfo ends at the authority's last ``@``;
-    - none there, but a ``:`` in the authority and an ``@`` later: everything up to the
-      last ``@`` is hidden, since a password may hold a character that ends an authority.
-      This hides too much of an address with a port and an ``@`` in its path;
-    - no ``:`` in the authority either: there is no userinfo, and an ``@`` in the path or
-      the query is left.
+    1. a ``:`` anywhere after the ``://`` and an ``@`` anywhere after that ``:``:
+       everything up to the last ``@`` is hidden, since a user and a password may hold any
+       character;
+    2. else an ``@`` in the authority (the text up to the first ``/``, ``?``, ``#`` or
+       ``\\``): hidden up to the authority's last ``@``, a token alone;
+    3. else nothing is hidden: the ``@`` of a path or a query is left.
+
+    The cost: an address with a ``:`` after its ``://`` (a port, a time in its query, an
+    IPv6 host) and an ``@`` later is hidden up to its last ``@``, and so is the path of an
+    address that has a login and an ``@`` in its path.
+
+    Of a ``file:`` address (``file:///C:/repo@1``) the authority alone is asked for the
+    ``@``, or for the ``:`` where the ``@`` comes later.
     """
     return _USERINFO_IN_TEXT.sub(_MASK, text)
 
 
 def failure_reason(error: Exception, /) -> str:
-    """Why fetching an address failed, made of facts: the HTTP status and its phrase
-    (``404 Not Found``), or the name of the error's class, with that of its innermost
-    cause where it has one (``ConnectionError (ConnectionRefusedError)``).
+    """Why fetching an address failed, made of facts: the HTTP status and its standard
+    phrase (``404 Not Found``; the status alone where it has none), or the name of the
+    error's class, with that of its innermost cause where it has one (``ConnectionError
+    (ConnectionRefusedError)``).
 
     Never the error's own text: it repeats the address, and may name a piece of its
     password that is no address any more (``Failed to parse: 'user:se' is not a valid
-    host or port``).
+    host or port``). Nor the server's phrase, which may repeat a token or a user.
     """
     response = error.response if isinstance(error, requests.HTTPError) else None
     if response is not None:
-        phrase = response.reason
-        # the phrase of a ``file:`` address is the system's error, its path included
-        if not isinstance(phrase, str) or re.search(r"[/\\?#@]", phrase):
-            phrase = ""
+        code = response.status_code
         with suppress(ValueError):
-            phrase = phrase or HTTPStatus(response.status_code).phrase
-        return f"{response.status_code} {phrase}".rstrip()
+            return f"{code} {HTTPStatus(code).phrase}"
+        return str(code)
     chain: list[BaseException] = [error]
     while (cause := _cause(chain[-1])) is not None and cause not in chain:
         chain.append(cause)

@@ -863,8 +863,10 @@ def match_string_link(
         return ref_item
 
 
-# an address, from its scheme to the next white space
-_ADDRESS = re.compile(r"([\w+.\-]*://\S*)")
+# an address, from its scheme to the next white space. It starts only where a run of a
+# scheme's characters starts: tried at each character of a long word, the time would grow
+# with the square of the word's length
+_ADDRESS = re.compile(r"((?<![\w+.\-])[\w+.\-]*://\S*)")
 # a login written without a scheme (``www.user:password@host``)
 _LOGIN = re.compile(r"(www\.|[\w]*?)([\w\-/.]+):([\w\-/.]+)@([\w\-/.]+)")
 
@@ -873,11 +875,15 @@ def clean_log(data: str) -> str:
     """Hide the user and the password of each address in a text, for a log or a warning.
 
     Each address (``<scheme>://...``, up to the next white space) is given by
-    :func:`~sphinx_needs._address.mask_addresses`, which says which text is the user and
-    the password; in the text around the addresses, a login written without a scheme
-    (``www.user:password@host``) is hidden too. More than the login may be hidden: such a
-    login is any ``name:word@host``, so ``C:/repo@1`` is one; and an address with a port
-    and an ``@`` in its path is hidden up to that ``@``.
+    :func:`~sphinx_needs._address.mask_addresses`: where a ``:`` stands after the ``://``
+    and an ``@`` after it, everything up to the last ``@`` is hidden; else what stands
+    before an ``@`` in front of the host. In the text around the addresses, a login written
+    without a scheme (``www.user:password@host``) is hidden too.
+
+    More than the login may be hidden. An address with a ``:`` after its ``://`` (a port, a
+    time in its query, an IPv6 host) and an ``@`` later is hidden up to its last ``@``, and
+    so is the path of an address that has a login and an ``@`` in its path; and a login
+    without a scheme is any ``name:word@host``, so ``C:/repo@1`` is one.
 
     :param data: The text.
     :return: The text, each login replaced by ``****:****``.

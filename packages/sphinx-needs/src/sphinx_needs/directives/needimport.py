@@ -15,7 +15,12 @@ from sphinx.environment import BuildEnvironment
 from sphinx.util.docutils import SphinxDirective
 
 import ub_needs_exchange as exchange
-from sphinx_needs._address import failure_reason, masked_address, reduced_address
+from sphinx_needs._address import (
+    failure_reason,
+    masked_address,
+    page_address,
+    reduced_address,
+)
 from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs._imported_content import (
     ImportedContent,
@@ -184,7 +189,8 @@ class NeedimportDirective(SphinxDirective):
                 )
             read = partial(exchange.parse, response.content)
         else:
-            logger.info(f"Importing needs from {need_import_path}")
+            # a URL in quotes or with no host is read as a path too: masked as a URL
+            logger.info(f"Importing needs from {masked_address(need_import_path)}")
 
             correct_need_import_path = self.env.relfn2path(
                 need_import_path, self.env.docname
@@ -208,7 +214,10 @@ class NeedimportDirective(SphinxDirective):
             self.env.note_dependency(correct_need_import_path)
 
             if not os.path.exists(correct_need_import_path):
-                return self._refuse_file(source_name, "", location)
+                # such a URL is named as it is written: the path made of it holds no
+                # "://" to tell its login by
+                name = need_import_path if "://" in need_import_path else source_name
+                return self._refuse_file(name, "", location)
             read = partial(exchange.load, correct_need_import_path)
 
         try:
@@ -467,19 +476,22 @@ class NeedimportDirective(SphinxDirective):
         return (self.env.docname, self.lineno)
 
     def _refuse_file(
-        self, name: str, reason: str, location: str | tuple[str, int]
+        self, name: object, reason: str, location: str | tuple[str, int]
     ) -> list[nodes.Node]:
         """Report the file ``name``, a path or an address as given, that no need can be
         imported from. The page is published, so of an address it says less than the
-        warning: the reduced address, where the warning keeps the query.
+        warning: no query, and ``url`` alone where a password may stand in the rest
+        (:func:`~sphinx_needs._address.page_address`).
 
-        :param reason: What follows the name, holding no part of an address.
+        :param reason: What follows the name, holding no part of the address: of a failed
+            fetch :func:`~sphinx_needs._address.failure_reason`, of a file that was fetched
+            the reader's own words, which may quote the file.
         """
         could_not = "Could not load needs import file"
         return self._refuse(
             f"{could_not} {masked_address(name)}{reason}",
             location,
-            page=f"{could_not} {reduced_address(name)}{reason}",
+            page=f"{could_not} {page_address(name)}{reason}",
         )
 
     def _refuse(
