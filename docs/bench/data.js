@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798664599447,
+  "lastUpdate": 1798701680178,
   "repoUrl": "https://github.com/useblocks/sphinx-needs",
   "entries": {
     "Benchmark": [
@@ -35406,6 +35406,48 @@ window.BENCHMARK_DATA = {
             "value": 205.035625,
             "unit": "MB",
             "extra": "Commit: 69a54127d6a0132e0fe36435a485edc8b4b49441\nBranch: master\nTime: 2026-12-30T22:01:23+01:00\nCPU: AMD EPYC 7763 64-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "chrisj_sewell@hotmail.com",
+            "name": "Chris Sewell",
+            "username": "chrisjsewell"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fb60df593f673d560a05b15bafcb124dcd09ca3a",
+          "message": "🧪 sphinx-needs: the shared corpora pin unspaced operators and one back link per source (#2768)\n\n## What\n\n`sphinx-needs` only: tests and one sentence of a contract; no behaviour\nchanges.\n\n- **Filter corpus** (`tests/fixtures/filter_conformance.toml`): the\nthree entries with an operator that has no space around it lose their\n`divergent` mark for ubCode, and three entries are new: `not(status ==\n\"open\")`, `status in[\"open\"]` and `\"ui\"in tags`.\n- **Parts contract** (`design/parts-contract.md`, section 6): a source\nis one back link of the need however many of its parts it names,\n  and whether it names the need as well.\n- **Parts corpus** (`tests/fixtures/parts_conformance.toml`): three\ncases for that sentence, under a `network_back` rule. The source names\nthe need\n  twice, two of its parts, or the need and a part.\n\n## Why\n\nubCode reads the two corpora as well, and differed from Sphinx-Needs in\nboth points: it refused such a filter (useblocks/ubcode#4280), and it\ncounted a source once per link (useblocks/ubcode#3860). Its fixes are\nready and copy the corpora from this branch, so this one merges first.\n\n## Tests\n\n- The filter suite: 38 passed. The parts suite: 152 passed, 1 expected\nfailure.\n- The three parts cases use `minContains = 1, maxContains = 1`. With an\nengine changed to list a source once per link, exactly these three fail.\n\n## Checklist\n\n- [ ] I wrote this change myself and have read every line of it; it was\nnot generated automatically from an issue.\n- [ ] I ran the package's tests (`uv run poe test-<package>`) and they\npass.\nRun as one plain `pytest` instead, before the last merge of `master`:\n8629 passed; 2 failed in `test_dot_draws_every_row`, which needs a newer\nGraphviz than the machine had; 52 could\nnot start for want of a browser or the benchmark plugin. The two corpus\nsuites are green on the merged branch.\n- [x] Documentation is updated where behaviour or options change. (No\nbehaviour changes.)\n- [ ] The package's `docs/changelog.rst` has an entry under\n*Unreleased*. (None: nothing a user notices.)\n- [x] `uv run poe lint` and `uv run poe typecheck` pass.",
+          "timestamp": "2026-12-31T08:19:31+01:00",
+          "tree_id": "190fb9734c51565ad8b257bea7aaa206226e5417",
+          "url": "https://github.com/useblocks/sphinx-needs/commit/fb60df593f673d560a05b15bafcb124dcd09ca3a"
+        },
+        "date": 1798701679149,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Small, basic Sphinx-Needs project",
+            "value": 0.07362117899999987,
+            "unit": "s",
+            "extra": "Commit: fb60df593f673d560a05b15bafcb124dcd09ca3a\nBranch: master\nTime: 2026-12-31T08:19:31+01:00\nCPU: INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation (no diagram rendering)",
+            "value": 14.465196648999978,
+            "unit": "s",
+            "extra": "Commit: fb60df593f673d560a05b15bafcb124dcd09ca3a\nBranch: master\nTime: 2026-12-31T08:19:31+01:00\nCPU: INTEL(R) XEON(R) PLATINUM 8573C"
+          },
+          {
+            "name": "Official Sphinx-Needs documentation: peak memory",
+            "value": 204.889456,
+            "unit": "MB",
+            "extra": "Commit: fb60df593f673d560a05b15bafcb124dcd09ca3a\nBranch: master\nTime: 2026-12-31T08:19:31+01:00\nCPU: INTEL(R) XEON(R) PLATINUM 8573C"
           }
         ]
       }
