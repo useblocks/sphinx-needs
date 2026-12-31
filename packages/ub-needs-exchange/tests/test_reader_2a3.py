@@ -83,6 +83,21 @@ def test_importing_the_package_does_not_load_the_rules():
 
 
 @pytest.mark.usefixtures("unreleased")
+def test_a_rendered_content_is_marked_as_in_2a2():
+    """``content.rendered`` is the "2a2" document's, which "2a3" takes unchanged."""
+    document = json.loads(draft())
+    document["needs"] = [
+        {"id": "A", "type": "req", "content": {"text": "x", "rendered": True}},
+        {"id": "B", "type": "req", "content": {"text": "x", "rendered": 1}},
+    ]
+    version = nx.parse(json.dumps(document)).select_version(None, drafts=("2a3",))
+    assert [(r.key, r.content_rendered) for r in version.records()] == [
+        ("A", True),
+        ("B", False),
+    ]
+
+
+@pytest.mark.usefixtures("unreleased")
 def test_the_table_is_the_document_s_own_objects():
     document = nx.parse(
         draft(origins={"b": {"project": {"name": "b"}}, "a": {"project": {}}})

@@ -10,7 +10,7 @@ not repeat it.
 The record of the needs.json exchange format, and its reader: parsing the envelope,
 selecting a version, and handing out the version's need records with their findings.
 Its consumers are sphinx-needs' two readers (`needimport` and `needs_external_needs`) and
-— through the conformance corpus, which it is to vendor — ubCode.
+— through the conformance corpus, which it vendors — ubCode.
 [`design/exchange-contract.md`](design/exchange-contract.md) is the normative
 specification; read it before changing behaviour. The writer (`NeedsList`, still in
 `sphinx_needs/needsfile.py`) and the readers' ingest policies (in `sphinx_needs/api/need.py`)
@@ -72,7 +72,7 @@ uv run poe build-ub-needs-exchange          # sdist + wheel into dist/ub-needs-e
   returned as `Diagnostic` values and refusals raised as `ExchangeError`, each with a code
   the contract fixes.
 - **The corpus is canonical here.** `tests/fixtures/needs_json_reading_conformance.toml`
-  is the contract ubCode is to vendor byte-for-byte. Change it only together with the
+  is the contract ubCode vendors byte-for-byte. Change it only together with the
   behaviour, `design/exchange-contract.md` and `EXPECTED_CASE_COUNT`, and say in the pull
   request that ubCode owes a re-vendor. `.gitattributes` and the taplo/yamlfmt excludes
   protect its bytes; never reformat it.

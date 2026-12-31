@@ -88,8 +88,9 @@ class NeedSourcePhysical:
     """POSIX, relative to ``root``, with ``..`` for a file outside it; under a ``None``
     root, relative to the producer's own root, as the producer gives it (still POSIX)."""
     url: str | None = None
-    """For a file that is not on this machine: a downloaded ``needs.json``, the page of
-    an external need."""
+    """For a file that is not on this machine: a downloaded ``needs.json``, without the
+    user, password, query and fragment of the address it was fetched from; the page of an
+    external need, whole."""
     start_line: int | None = None
     """1-based; recorded only where it is a true line of the file."""
     end_line: int | None = None

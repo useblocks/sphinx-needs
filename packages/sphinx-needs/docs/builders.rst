@@ -199,7 +199,15 @@ of the ``ub-needs-exchange`` library. In short:
   typed empty such as ``[]`` too, since the reading project's default may differ and the file carries no schema --
   but for a field whose value is ``null``, which is left out: a reader reads a missing field as unset, and applies
   its own default, as it does to a ``null``), ``links`` (a bare id, or ``{"id", "part", "condition"}`` where a
-  part or a condition is given; no back links), ``content`` (its text and ``doctype``), ``parts`` and ``source``;
+  part or a condition is given; no back links), ``content`` (its text and ``doctype``, and ``rendered`` where the text
+  was made by rendering), ``parts`` and ``source``;
+- the text of ``content`` is the need's final body, which need not be the text at the lines its source names. Where
+  the project made it with the need's :ref:`template <need_template>` (one given by a default too) or its
+  :ref:`jinja_content <jinja_content>`, the content says so, ``{"text": "…", "doctype": ".rst", "rendered": true}``,
+  also where the output equals the body and where the template is missing or fails, which leaves the text empty
+  unless the need's other option makes one. No other need written in the project has the key: not one with only a
+  ``pre_template`` or ``post_template``, nor one that a template's output, a body run as a template or a template
+  directive writes, unless it has a ``template`` or ``jinja_content`` itself;
 - ``parts`` lists the need's :ref:`parts <need_part>`, each its ``id`` and its ``text``, in the order the need holds
   them: the parts its content marks, in the order written, then the parts it states (its record's, or those it was
   given), in the order given. It is
@@ -209,7 +217,9 @@ of the ``ub-needs-exchange`` library. In short:
 - ``source`` is the list of places the need's text came through, innermost first: the lines of its directive in the
   file it is written in, each file it was included through, the needs.json it was imported from, the docstring or
   the service it came from, and the page it is placed on, with the sections it is in. Where a hop has no ``origin``,
-  it is the writing project's;
+  it is the writing project's. The URL a file was fetched from is written without its user, password, query and
+  fragment, also on a hop that was read from another project's file; the URL of an ``external`` hop, the link to the
+  need's page, is written whole;
 - nothing computed is written: no back links, no ``is_*``, ``type_*``, ``constraints_*`` or ``section_name``, and none
   of the location keys of format 1 (``docname``, ``lineno``, ``sections``, ...), which a reader projects from the
   source.
@@ -258,12 +268,19 @@ ones this build adds (the needs.json it was read from, the page of the ``needimp
 all, in that order, so a need's source grows with each project it passes through. A hop the file gives no ``origin``
 is given the name of the project that wrote the file (its ``project.name``; where the file names none, the file as
 the reader names it: its path relative to the source directory -- a ``needimport``'s file and an external source's
-``json_path`` alike, whatever the configuration spells -- or its URL as written); an ``origin`` the file states is
-kept. What an imported or external need
+``json_path`` alike, whatever the configuration spells -- or its URL, which a re-export writes without its user,
+password, query and fragment, so two unnamed files whose URLs differ in these alone are one ``origin`` there); an
+``origin`` the file states is kept. What an imported or external need
 answers about where it is from -- ``docname``, ``lineno``, ``sections``, ``section_name``, ``signature``,
 ``is_import``, ``is_external``, ``external_url`` and ``c.source`` in a filter -- is what the same need read from a
 format-1 file answers: the hops of the other project are kept, not read. An external need's ``external_url`` is
 built from the page its record places it on.
+
+Whether a record's content was made by rendering (``rendered``) is kept beside the source, and a re-export says it
+again; a need whose content this project renders with a template of its own (the ``:template:`` of a ``needimport``,
+or a default, which an external need takes too) is marked whatever its record said. The mark is no field of the need:
+no filter, table or format-1 file shows it. A record without it says nothing: a file imported and written again by
+Sphinx-Needs 9.4 has lost it, and nothing is derived from the ``template`` or ``jinja_content`` of a format-1 record.
 
 A need's parts are read in the file's order, as format 1's are read: a ``needimport`` takes the parts its content
 marks and keeps the record's others after them, an external need takes the record's. A part entry that is not an

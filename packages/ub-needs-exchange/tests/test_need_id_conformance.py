@@ -4,7 +4,7 @@
 ``design/exchange-contract.md``: how an id splits into a namespace and a local id at
 ``::``, how a namespace is parsed from its text, how a pair is joined, and the prefix that
 joins an id to a namespace. This package
-is its repository of record and ubCode is to vendor it, so every case is a statement both
+is its repository of record and ubCode vendors it, so every case is a statement both
 tools are to be held to. Asserted here:
 
 * every case of each of the four tables;

@@ -1,19 +1,33 @@
-"""Depth 1, and only declared inputs (contract §7.10).
+"""Depth 1, only declared inputs, and only files of the page's root (contract §7.10).
 
-Refusal happens during the REAL parse of a template's output, keyed on the inserted
-lines: every line a template inserts carries the directive's own ``(source, line)``, and
-nested bodies inherit it, so a directive lookup is on output exactly when the document's
-current position is one a template inserted (or while output of the other markup is
-parsed, which happens synchronously). A refused directive renders nothing and is
-reported; the rest of the output renders.
+Output is parsed SYNCHRONOUSLY, in the page's markup and in the other one, under
+:data:`ACTIVE`: whatever is looked up or parsed meanwhile is output, whatever source and
+line it carries. A directive that output may not hold is refused at its LOOKUP, during the
+real parse; it renders nothing and is reported, and the rest of the output renders. A file is
+judged on the NODES the output becomes (:func:`._files.judge`).
 
-One wrapper of ``docutils.parsers.rst.directives.directive`` is installed per process; it
-is inert outside template output.
+What :func:`install` wraps, once per process, each inert outside output:
+
+- docutils' directive lookup, for the refusal;
+- Sphinx's directive lookup around it, which answers for the directives of a domain
+  (``need:req``, ``py:function``) without asking docutils;
+- ``RSTState.nested_parse``, for the nodes: a need's node is COPIED while the need is
+  created, and ``needextract`` publishes from the copy, so a check once the output is parsed
+  is too late. (In Markdown every nested render of the output is judged by
+  :func:`._templates._pinned` in the same way.) It also lets the structural pass find titles;
+- ``BuildEnvironment.note_dependency``, for the report of a directive neither tool knows.
+
+One road is left once the page is parsed: a picture that a transform makes of a node the
+output holds. :class:`Parsed` notes what the page holds before any transform runs;
+:class:`Made`, and :func:`judge_page` before Sphinx's collectors, judge the rest.
 """
 
 from __future__ import annotations
 
 import contextlib
+import functools
+import operator
+import os
 from collections.abc import Callable, Generator, Iterable
 from contextvars import ContextVar
 from typing import Any
@@ -21,16 +35,20 @@ from typing import Any
 from docutils import nodes
 from docutils.parsers.rst import Directive, directives
 from docutils.parsers.rst.states import RSTState
+from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
+from sphinx.transforms import SphinxTransform
+from sphinx.util.docutils import sphinx_domains
 
-from ._log import at, warn
+from ._files import Output, _within, judge, judge_later, note_parsed, refuses
+from ._log import warn
 
-#: ``env.temp_data`` key: ``{(source, line): use}`` for the lines a template inserted.
-LINES = "ub_directives_lines"
-#: The use whose output is being parsed synchronously (cross-markup, MyST).
-ACTIVE: ContextVar[str | None] = ContextVar("ub_directives_active", default=None)
+#: The output being parsed.
+ACTIVE: ContextVar[Output | None] = ContextVar("ub_directives_active", default=None)
 #: Set while output is parsed only to see its structure: every directive is inert.
 INERT: ContextVar[bool] = ContextVar("ub_directives_inert", default=False)
+#: Set while a lookup is judged, so that the one inside it is not judged as well.
+LOOKING: ContextVar[bool] = ContextVar("ub_directives_looking", default=False)
 #: Set while this package notes its own dependencies.
 OWN: ContextVar[bool] = ContextVar("ub_directives_own", default=False)
 
@@ -78,29 +96,10 @@ PRESET_ARGUMENT = "ub_directives_preset_argument"
 TEMPLATE_MARKER = "ub_directives_template"
 
 
-def active_use(document: Any) -> str | None:
-    """The template use whose output ``document`` is parsing right now, if any."""
-    use = ACTIVE.get()
-    if use is not None:
-        return use
-    env = getattr(getattr(document, "settings", None), "env", None)
-    if env is None:
-        return None
-    lines = env.temp_data.get(LINES)
-    if not lines:
-        return None
-    key = (
-        getattr(document, "current_source", None),
-        getattr(document, "current_line", None),
-    )
-    use = lines.get(key)
-    return use if isinstance(use, str) else None
-
-
 @contextlib.contextmanager
-def parsing(use: str) -> Generator[None]:
-    """Mark output of ``use`` as being parsed synchronously."""
-    token = ACTIVE.set(use)
+def parsing(output: Output) -> Generator[None]:
+    """Mark ``output`` as being parsed."""
+    token = ACTIVE.set(output)
     try:
         yield
     finally:
@@ -224,7 +223,7 @@ class _InertParsing(Directive):
         return [holder]
 
 
-def _refuser(name: str, use: str, code: str, why: str) -> type[Directive]:
+def _refuser(name: str, output: Output, code: str, why: str) -> type[Directive]:
     class Refused(Directive):
         optional_arguments = 99
         final_argument_whitespace = True
@@ -232,7 +231,7 @@ def _refuser(name: str, use: str, code: str, why: str) -> type[Directive]:
         option_spec = _AnyOptions()
 
         def run(self) -> list[nodes.Node]:
-            warn(code, use, why.format(name=name), location=at(self))
+            warn(code, output.use, why.format(name=name), location=output.place)
             return []
 
     return Refused
@@ -241,7 +240,7 @@ def _refuser(name: str, use: str, code: str, why: str) -> type[Directive]:
 def _conditional(
     real: type[Directive] | None,
     name: str,
-    use: str,
+    output: Output,
     refused: Callable[[Directive], bool],
 ) -> type[Directive]:
     """``real``, refused when ``refused(self)``; a directive no extension provides is
@@ -260,10 +259,10 @@ def _conditional(
         if refused(self):
             warn(
                 "template_output_reads_file",
-                use,
+                output.use,
                 f"the rendered text holds a {name!r} directive that reads a file; a "
                 "template's output reads only what the template declares",
-                location=at(self),
+                location=output.place,
             )
             return []
         if real is None:
@@ -333,16 +332,16 @@ def canonical(
 def _refusal(
     name: str,
     cls: type[Directive] | None,
-    use: str,
+    output: Output,
     language_module: Any = None,
     env: Any = None,
 ) -> type[Directive] | None:
-    """The class a lookup of ``name`` on output of ``use`` resolves to, or ``None`` when
-    the directive is allowed."""
+    """The class a lookup of ``name`` in ``output`` resolves to, or ``None`` when the
+    directive is allowed as it is."""
     if cls is not None and getattr(cls, TEMPLATE_MARKER, False):
         return _refuser(
             name.lower(),
-            use,
+            output,
             "template_nested_expansion",
             "the rendered text holds a {name!r} directive; a template's output is not "
             "expanded again",
@@ -352,7 +351,7 @@ def _refusal(
     if lower in ALWAYS or lower in test_report_names(env):
         return _refuser(
             shown,
-            use,
+            output,
             "template_output_reads_file",
             "the rendered text holds a {name!r} directive that reads a file; a "
             "template's output reads only what the template declares",
@@ -363,12 +362,12 @@ def _refusal(
 
     if lower in WITH_OPTION:
         keys = WITH_OPTION[lower]
-        return _conditional(cls, shown, use, lambda d: has(d, keys))
+        return _conditional(cls, shown, output, lambda d: has(d, keys))
     if lower in WITH_ARGUMENT:
         return _conditional(
             cls,
             shown,
-            use,
+            output,
             lambda d: argument or bool(d.arguments and d.arguments[0].strip()),
         )
     if _is_need_type(lower):
@@ -377,37 +376,162 @@ def _refusal(
         return _conditional(
             cls,
             shown,
-            use,
+            output,
             lambda d: any(
                 k.lower() in NEED_TEMPLATE_OPTIONS for k in (*d.options, *merged)
             ),
         )
+    if lower == "video" and cls is not None and not hasattr(cls, PRESET_BASE):
+        # a preset of it asks for itself, with its values merged in
+        return _video(cls)
     return None
 
 
-def _scoped(cls: type[Directive], use: str) -> type[Directive]:
-    """``cls``, run with ``use`` marked active: a directive of the output runs after the
-    output's lines are read (the state machine has read ahead into docutils' padding by
-    then), so the dependency backstop learns the use from the run, not the position."""
+def _video(cls: type[Directive]) -> type[Directive]:
+    """``cls``, a ``video``, judged before it runs."""
 
     def run(self: Directive) -> Any:
-        with parsing(use):
-            return cls.run(self)
+        return [] if refuses_video(self) else cls.run(self)
 
-    scoped = type(cls.__name__, (cls,), {"run": run})
-    assert issubclass(scoped, Directive)
-    return scoped
+    judged = type(cls.__name__, (cls,), {"run": run})
+    assert issubclass(judged, Directive)
+    return judged
+
+
+def refuses_video(directive: Directive) -> bool:
+    """Whether ``directive``, a ``video`` with the values it will run with, is output that
+    names a file the output may not publish. (sphinxcontrib-video registers its files while
+    it runs, so its node comes too late. The poster is a link there, and a picture in
+    ubCode.)"""
+    output = ACTIVE.get()
+    if output is None:
+        return False
+    env = directive.state.document.settings.env
+    files = [refuses(output, name, env, image=False) for name in directive.arguments]
+    poster = directive.options.get("poster")
+    files.append(bool(poster) and refuses(output, str(poster), env, image=True))
+    return any(files)
+
+
+def _judged_lookup(
+    lookup: Callable[[str, Any, Any], tuple[Any, list[Any]]],
+    name: str,
+    language_module: Any,
+    document: Any,
+) -> tuple[Any, list[Any]]:
+    """What ``lookup`` finds for ``name``: as it is on the page's own text, and in output
+    held to its rules."""
+    if LOOKING.get():
+        return lookup(name, language_module, document)
+    token = LOOKING.set(True)
+    try:
+        cls, messages = lookup(name, language_module, document)
+    finally:
+        LOOKING.reset(token)
+    if INERT.get():
+        known = _known_markup(name, cls, language_module)
+        return (_InertParsing if known else _Inert), []
+    output = ACTIVE.get()
+    if output is None:
+        return cls, messages
+    env = getattr(getattr(document, "settings", None), "env", None)
+    judged = _refusal(name, cls, output, language_module, env)
+    return (cls, messages) if judged is None else (judged, [])
+
+
+def split_added(
+    node: nodes.Element, before: list[nodes.Node]
+) -> tuple[list[nodes.Node], list[nodes.Node]]:
+    """The children of ``node`` that were there ``before``, and those added since. By the
+    nodes, not by their number: a directive may take one of the page away."""
+    now = node.children
+    if len(now) >= len(before) and all(map(operator.is_, before, now)):
+        return before, now[len(before) :]
+    known = {id(child) for child in before}
+    return (
+        [child for child in now if id(child) in known],
+        [child for child in now if id(child) not in known],
+    )
+
+
+def judge_added(
+    node: nodes.Element, before: list[nodes.Node], env: Any, output: Output
+) -> None:
+    """Judge what output added to ``node``, which may be the page's own, and hold more."""
+    for child in split_added(node, before)[1]:
+        kept = judge([child], env, output)
+        if len(kept) != 1 or kept[0] is not child:
+            node.replace(child, kept)
+
+
+class Parsed(SphinxTransform):
+    """Before any other transform: what the page holds now is judged, or is its own."""
+
+    default_priority = 0
+
+    def apply(self, **kwargs: Any) -> None:
+        note_parsed(self.document, self.env)
+
+
+class Made(SphinxTransform):
+    """What transforms made up to here, while a picture still has its place: Sphinx's
+    ``ApplySourceWorkaround`` (10) sets the line of every image to 0."""
+
+    default_priority = 9
+
+    def apply(self, **kwargs: Any) -> None:
+        judge_later(self.document, self.env)
+
+
+def judge_page(app: Sphinx, doctree: nodes.document) -> None:
+    """``doctree-read``, before Sphinx's collectors (priority 500): what a transform made
+    since."""
+    judge_later(doctree, app.env)
+
+
+#: What a wrapper of this package carries, so that each is installed once.
+WRAPPED = "ub_directives_wrapped"
+
+
+def _wrap(owner: Any, name: str, wrapper: Callable[[Any], Any]) -> None:
+    """Replace ``owner.name`` by ``wrapper`` of it, unless it is one of this package's."""
+    original = getattr(owner, name)
+    if not hasattr(original, WRAPPED):
+        wrapped = wrapper(original)
+        setattr(wrapped, WRAPPED, True)
+        setattr(owner, name, wrapped)
 
 
 def install() -> None:
-    """Wrap the directive lookup (once per process) and the dependency note."""
-    original = directives.directive
-    if getattr(original, TEMPLATE_MARKER, False):
-        return
+    """Wrap the two lookups, the nested parse and the dependency note (once per process,
+    each by itself: another extension may have wrapped one of them again since)."""
+    _wrap(directives, "directive", _wrapped_lookup)
+    _wrap(sphinx_domains, "directive", _wrapped_domain_lookup)
+    _wrap(RSTState, "nested_parse", _wrapped_nested_parse)
+    _wrap(BuildEnvironment, "note_dependency", _wrapped_note)
 
-    nested_parse: Any = RSTState.nested_parse
 
-    def titled_nested_parse(self: Any, *args: Any, **kwargs: Any) -> Any:
+def _wrapped_lookup(lookup: Any) -> Any:
+    def directive(
+        name: str, language_module: Any, document: Any
+    ) -> tuple[Any, list[Any]]:
+        return _judged_lookup(lookup, name, language_module, document)
+
+    return directive
+
+
+def _wrapped_domain_lookup(lookup: Any) -> Any:
+    def directive(
+        self: Any, directive_name: str, language_module: Any, document: Any
+    ) -> tuple[Any, list[Any]]:
+        bound = functools.partial(lookup, self)
+        return _judged_lookup(bound, directive_name, language_module, document)
+
+    return directive
+
+
+def _wrapped_nested_parse(nested_parse: Any) -> Any:
+    def parse(self: Any, *args: Any, **kwargs: Any) -> Any:
         # the structural pass (§7.8): every nested body may hold titles, so a title in a
         # block quote or a list item is a section node rather than a complaint
         if INERT.get():
@@ -415,48 +539,49 @@ def install() -> None:
                 args = (*args[:3], True, *args[4:])
             else:
                 kwargs["match_titles"] = True
-        return nested_parse(self, *args, **kwargs)
+            return nested_parse(self, *args, **kwargs)
+        output = ACTIVE.get()
+        if output is None:
+            return nested_parse(self, *args, **kwargs)
+        node = args[2] if len(args) >= 3 else kwargs.get("node")
+        if node is None:
+            node = self.state_machine.node
+        before = list(node.children)
+        offset = nested_parse(self, *args, **kwargs)
+        judge_added(node, before, self.document.settings.env, output)
+        return offset
 
-    RSTState.nested_parse = titled_nested_parse  # type: ignore[method-assign]
+    return parse
 
-    def directive(
-        name: str, language_module: Any, document: Any
-    ) -> tuple[Any, list[Any]]:
-        if INERT.get():
-            cls, _messages = original(name, language_module, document)
-            return (
-                _InertParsing if _known_markup(name, cls, language_module) else _Inert
-            ), []
-        cls, messages = original(name, language_module, document)
-        use = active_use(document)
-        if use is None:
-            return cls, messages
-        env = getattr(getattr(document, "settings", None), "env", None)
-        refused = _refusal(name, cls, use, language_module, env)
-        if refused is None:
-            return (_scoped(cls, use) if cls is not None else None), messages
-        return refused, []
 
-    setattr(directive, TEMPLATE_MARKER, True)
-    setattr(directives, "directive", directive)  # noqa: B010 - the stubs type it narrowly
+def _is_need_template(env: BuildEnvironment, filename: Any) -> bool:
+    """Whether ``filename`` is a need template of sphinx-needs, which notes the one it
+    renders for a need. A need of the output cannot name one, so it is the project's
+    default for its needs: a file that the project's configuration chose."""
+    # sphinx-needs' setting, which is there only where the project loads it
+    folder = getattr(env.config, "needs_template_folder", None)
+    if folder is None or not str(filename).endswith(".need"):
+        return False
+    root = os.path.normpath(os.path.join(env.srcdir, folder))
+    path = os.path.normpath(os.path.join(env.srcdir, filename))
+    return _within(path, [root])
 
-    note = BuildEnvironment.note_dependency
 
+def _wrapped_note(note: Any) -> Any:
     def note_dependency(
         self: BuildEnvironment, filename: Any, *args: Any, **kwargs: Any
     ) -> None:
         note(self, filename, *args, **kwargs)
-        if OWN.get():
+        output = ACTIVE.get()
+        if output is None or OWN.get() or _is_need_template(self, filename):
             return
-        use = ACTIVE.get()
-        if use is not None:
-            warn(
-                "template_reads_dependency",
-                use,
-                f"a directive in the rendered text read {filename}, which the template "
-                "did not declare; this is the project's responsibility (only a Sphinx "
-                "build runs such a directive)",
-                location=self.docname,
-            )
+        warn(
+            "template_reads_dependency",
+            output.use,
+            f"a directive in the rendered text read {filename}, which the template "
+            "did not declare; this is the project's responsibility (only a Sphinx "
+            "build runs such a directive)",
+            location=self.docname,
+        )
 
-    BuildEnvironment.note_dependency = note_dependency  # type: ignore[method-assign]
+    return note_dependency

@@ -171,8 +171,9 @@ class UbTemplate(Directive):
                 return []
             markup = file_markup(file) or host_markup(self)
             identity, name = f"file:{path}", file
+            authored = ""
         else:
-            source = "\n".join(self.content)
+            source = authored = "\n".join(self.content)
             markup = host_markup(self)
             identity, name = (
                 f"inline:{location.source}:{location.line}",
@@ -189,6 +190,7 @@ class UbTemplate(Directive):
             markup=markup,
             raw=raw,
             debug="debug" in self.options,
+            authored=authored,
         )
 
 

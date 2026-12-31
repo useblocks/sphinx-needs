@@ -6,6 +6,28 @@ Changelog
 Unreleased
 ----------
 
+- ✨ **A draft record says that its content was made by rendering** (experimental). The text of
+  a need that a template made is not the text at the lines its source names, and a ``"2a2"``
+  file did not say which needs those are. ``content.rendered`` is ``true`` there
+  (``design/v2a2-draft.md`` §3.2, point 4), read as the new ``Record.content_rendered``, ``False``
+  by default: the JSON value ``true`` alone counts, any other value is as absent, with no
+  finding. The draft keeps its name, since a reader without this rule ignores the key; but such
+  a reader does not write it again, so its absence says nothing. A record of format 1 is never
+  marked, and nothing is derived from its ``template`` or ``jinja_content``. The draft's corpus
+  gains ten cases and the expectation ``content_rendered``.
+- 🐛 **A needs.json the interpreter cannot read is refused as every unreadable file is.**
+  ``parse`` and ``load`` promise one ``ExchangeError`` for a problem with the file, but a
+  document nested deeper than the interpreter's JSON parser reads raised a bare
+  ``RecursionError``, and an integer of more digits than the interpreter converts (4,300 by
+  default) a bare ``ValueError``, so one such file ended a Sphinx-Needs build that reads it
+  with a traceback. Both are now ``invalid_json``, with a message that says which. A need's
+  ``id`` or a ``format_version`` that is read but nested too deep to show in a message is
+  named there (``a value nested too deep to show``), where ``records`` and
+  ``select_version`` raised the ``RecursionError``. The reader sets no limit of its own:
+  every file read before is read the same.
+  ``design/exchange-contract.md`` §2.4 says what is out of contract: nesting deeper than
+  about 100 levels, an integer beyond 64 bits and a number beyond the range of a float
+  among it.
 - 🧪 **The draft needs.json "2a3", first slice (unreleased, private).** The origins table
   of the next draft is specified (``design/v2a3-draft.md``) and pinned by a corpus of its
   own, ``tests/fixtures/needs_json_2a3_draft_conformance.toml`` (the reader, the remote

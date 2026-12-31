@@ -19,7 +19,8 @@ record is ``{id, type, fields, links, content, parts?, source}``:
   declares alone is left out too;
 - ``links``: each link type the need's type declares, a list of a bare id, or of
   ``{id, part?, condition?}`` where a part or a condition is given; no back links;
-- ``content``: ``{text, doctype}``;
+- ``content``: ``{text, doctype, rendered?}``, ``rendered`` (``true``) where the text was
+  made by rendering (:func:`content_rendered`), else left out;
 - ``parts``: where the need has parts, a list of ``{id, text}``, in the order the need
   holds them (the parts its content marks in the order written, then the parts it
   states -- its record's, or those it was given -- in the order given): the record's,
@@ -27,7 +28,8 @@ record is ``{id, type, fields, links, content, parts?, source}``:
 - ``source``: the need's hops, innermost first -- those it was read with from another
   project's draft file (its ``upstream``, their origins filled), then this build's -- each
   as :class:`~sphinx_needs._need_source.NeedSourceHop` holds it, with ``None`` left out
-  (an absent ``origin`` is the writing project).
+  (an absent ``origin`` is the writing project), but for the address of a file: written
+  without its user, password, query and fragment (:func:`hop_to_json`).
 
 The keys are written in that order and the records in the order of their ids (as v1's
 ``sort_keys`` orders them), compact as v1 is. The draft contract is the
@@ -63,6 +65,7 @@ from sphinx.application import Sphinx
 from sphinx.config import Config
 from sphinx.environment import BuildEnvironment
 
+from sphinx_needs._address import reduced_address
 from sphinx_needs._need_source import NeedSourceHop
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import NeedsCoreFields, SphinxNeedsData
@@ -311,17 +314,27 @@ def _project_name_placeholder() -> str | None:
 
 def hop_to_json(hop: NeedSourceHop, /) -> dict[str, Any]:
     """A hop as a draft record writes it: its fields in their order, ``None`` left out,
-    a semantic entry's ``extras`` an object (left out where it has none)."""
+    a semantic entry's ``extras`` an object (left out where it has none).
+
+    A file is published, so no address in it holds a user, a password, a query or a
+    fragment, whoever made the hop -- this build, the project a file was read from, an
+    extension: the ``origin`` (an unnamed file's label is its address) and the
+    ``physical.url`` are written reduced (:func:`~sphinx_needs._address.reduced_address`).
+    But for an ``external`` hop's ``url``: the link to the need's page, its fragment the
+    anchor, which a reader gives the need as its ``external_url``."""
     out: dict[str, Any] = {"kind": hop.kind}
     if hop.origin is not None:
-        out["origin"] = hop.origin
+        out["origin"] = reduced_address(hop.origin)
     if (physical := hop.physical) is not None:
+        url = physical.url
+        if url is not None and hop.kind != "external":
+            url = reduced_address(url)
         out["physical"] = {
             key: value
             for key, value in (
                 ("root", physical.root),
                 ("path", physical.path),
-                ("url", physical.url),
+                ("url", url),
                 ("start_line", physical.start_line),
                 ("end_line", physical.end_line),
             )
@@ -370,6 +383,28 @@ def source_hops(need: NeedItem, /) -> tuple[NeedSourceHop, ...]:
     return (*source.upstream, *source.hops)
 
 
+def content_rendered(need: NeedItem, /) -> bool:
+    """Whether a draft record of ``need`` says that its text was made by rendering
+    (``content.rendered``): it is then what the rendering gave, not the body as written.
+
+    That is where this project made the text by the need's own ``template`` or
+    ``jinja_content`` -- the options in force, which ``needimport`` clears of a record's,
+    so that they are this project's; nothing in Sphinx-Needs changes them, or the text,
+    once the text is made (an extension that calls ``NeedItem.set_content`` can, and the
+    mark then follows the options it sets) -- or where the need was read from a record
+    that said so
+    (:attr:`~sphinx_needs.need_item.NeedItemSource.upstream_content_rendered`). Decided
+    by what made the text, never by comparing texts: a render can give the very body. A
+    template that is missing or fails made its text too, an empty one unless the need's
+    other option makes one. A ``pre_template`` or ``post_template`` makes no content, and
+    a need that a template's output, a body run as a template or a template directive
+    writes is not marked for that."""
+    content, source = need.content, need.source
+    return bool(content.template or content.jinja_content) or (
+        isinstance(source, NeedItemSource) and source.upstream_content_rendered
+    )
+
+
 class NeedsFileDraft:
     """The records and the envelope of a draft document, for one build's configuration.
 
@@ -411,7 +446,7 @@ class NeedsFileDraft:
 
         :param upstream_keys: ``"2a3"``: the ``origin`` each of the need's upstream hops is
             written with (rules 21 to 24 of ``v2a3-draft.md``), innermost first; empty for
-            ``"2a2"``, which writes each as the need holds it.
+            ``"2a2"``, which writes each as :func:`hop_to_json` does.
         :param own_roots: ``"2a3"``: the root and the path each of the need's hops of
             this build is written with (rules 28 to 31), innermost first; empty where
             each is written as the need holds it.
@@ -447,6 +482,9 @@ class NeedsFileDraft:
             content: dict[str, Any] = {"text": need["content"]}
             if "doctype" not in exclude:
                 content["doctype"] = need["doctype"]
+            if content_rendered(need):
+                # never ``False``: a file without the key says nothing
+                content["rendered"] = True
             record["content"] = content
         # the record's, not the content's: in the order the need holds them, unsorted
         if "parts" not in exclude and (parts := list(need.parts)):

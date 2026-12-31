@@ -2754,6 +2754,32 @@ code = "template_context_unavailable"
 directive = "envy"
 
 [[case]]
+name = "output-a-list-ends-with-the-output"
+why = "a list at the end of an output and the page's own list after the use are two lists: `#.` of the page starts at 1 again"
+config = '''
+[parse]
+ub_template_enabled = true
+'''
+source = '''
+.. ub-template::
+
+   1. {{ "one" }}
+
+#. two
+'''
+equivalent = '''
+1. one
+
+1. two
+'''
+[case.expect]
+expansions = [
+'''
+1. one''',
+]
+findings = []
+
+[[case]]
 name = "output-over-1-mib-is-refused"
 why = "an output over 1 MiB is template_output_limit, and the use renders nothing"
 config = '''
@@ -5167,7 +5193,7 @@ title = "Kept after the refused directive"
 
 [[case]]
 name = "output-allows-image"
-why = "output may hold image: it reads nothing the template did not declare"
+why = "output may hold image, of a file in the page's root"
 config = '''
 [parse.directive_templates.emit]
 body = "{{ body }}\n\n.. req:: Kept after the refused directive\n   :id: REQ_KEPT\n"
@@ -5196,7 +5222,7 @@ title = "Kept after the refused directive"
 
 [[case]]
 name = "output-allows-figure"
-why = "output may hold figure: it reads nothing the template did not declare"
+why = "output may hold figure, of a file in the page's root"
 config = '''
 [parse.directive_templates.emit]
 body = "{{ body }}\n\n.. req:: Kept after the refused directive\n   :id: REQ_KEPT\n"
@@ -15526,3 +15552,1029 @@ title = "Kept after the refused directive"
 [[case.expect.findings]]
 code = "template_output_reads_file"
 directive = "emit"
+
+[[case]]
+name = "output-names-file-image"
+why = "a file outside the page's root, named by data: the image goes, and the rest of the output stays"
+config = '''
+[parse.directive_templates.emit]
+body = ".. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ../secret.png
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: ../secret.png
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-figure"
+why = "a file outside the page's root, named by data: the whole figure goes, caption and all"
+config = '''
+[parse.directive_templates.emit]
+body = ".. figure:: {{ options.file }}\n\n   Caption.\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ../secret.png
+'''
+[case.expect]
+expansions = [
+'''
+.. figure:: ../secret.png
+
+   Caption.
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-image-with-a-link"
+why = "a file outside the page's root, named by data: the image goes, whatever it links to"
+config = '''
+[parse.directive_templates.emit]
+body = ".. image:: {{ options.file }}\n   :target: https://example.com\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ../secret.png
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: ../secret.png
+   :target: https://example.com
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-download"
+why = "a file outside the page's root, named by data: the download keeps its text, as text"
+config = '''
+[parse.directive_templates.emit]
+body = "See :download:`the file <{{ options.file }}>` there.\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ../secret.txt
+'''
+[case.expect]
+expansions = [
+'''
+See :download:`the file <../secret.txt>` there.
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-substitution"
+why = "a substitution the OUTPUT defines is judged where it is defined, once"
+config = '''
+[parse.directive_templates.emit]
+body = ".. |pic| image:: {{ options.file }}\n\nOne |pic| and |pic|.\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ../secret.png
+'''
+[case.expect]
+expansions = [
+'''
+.. |pic| image:: ../secret.png
+
+One |pic| and |pic|.
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-in-a-list-table"
+why = "a file outside the page's root, named by data: a table cell is output"
+config = '''
+[parse.directive_templates.emit]
+body = ".. list-table::\n\n   * - .. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ../secret.png
+'''
+[case.expect]
+expansions = [
+'''
+.. list-table::
+
+   * - .. image:: ../secret.png
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-in-a-need"
+why = "a file outside the page's root, named by data: in the body of a need the output writes; the need itself is kept"
+config = '''
+[parse.directive_templates.emit]
+body = ".. req:: Holds a picture\n   :id: REQ_PIC\n\n   .. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ../secret.png
+'''
+[case.expect]
+expansions = [
+'''
+.. req:: Holds a picture
+   :id: REQ_PIC
+
+   .. image:: ../secret.png
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_PIC]
+title = "Holds a picture"
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-in-a-list-item"
+why = "a file outside the page's root, named by data: a role in a list item"
+config = '''
+[parse.directive_templates.emit]
+body = "- first\n- :download:`{{ options.file }}`\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ../secret.txt
+'''
+[case.expect]
+expansions = [
+'''
+- first
+- :download:`../secret.txt`
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-glob"
+why = "a glob is judged as it is written"
+config = '''
+[parse.directive_templates.emit]
+body = ".. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ../secret.*
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: ../secret.*
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-past-a-missing-folder"
+why = "the path is folded as text, whether or not its folders exist"
+config = '''
+[parse.directive_templates.emit]
+body = ".. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: missing/../../secret.png
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: missing/../../secret.png
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-rooted-climb"
+why = "/.. is above the source directory"
+config = '''
+[parse.directive_templates.emit]
+body = ".. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: /../secret.png
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: /../secret.png
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-two-slashes"
+why = "//x is an absolute path to some readers, on every platform"
+config = '''
+[parse.directive_templates.emit]
+body = ".. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: //secret/secret.png
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: //secret/secret.png
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-backslash"
+why = "\\ separates as / does, on every platform (the page writes two: reStructuredText reads one as an escape)"
+config = '''
+[parse.directive_templates.emit]
+body = ".. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ..\\secret.png
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: ..\\secret.png
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-drive-letter"
+why = "a letter and a colon at the start name a drive, on every platform"
+config = '''
+[parse.directive_templates.emit]
+body = "See :download:`the file <{{ options.file }}>`.\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: C:/secret.txt
+'''
+[case.expect]
+expansions = [
+'''
+See :download:`the file <C:/secret.txt>`.
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-twice"
+why = "two references are two findings"
+config = '''
+[parse.directive_templates.emit]
+body = ".. image:: {{ options.file }}\n\n:download:`{{ options.file }}`\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ../secret.png
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: ../secret.png
+
+:download:`../secret.png`
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-written-as-a-part-of-a-longer-path"
+why = "the page's author wrote a longer path, which is another file's: the target must stand whole in the authored text"
+config = '''
+[parse.directive_templates.emit]
+body = "{{ body }}\n\n.. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+content = true
+'''
+source = '''
+.. emit::
+   :file: ../secret.png
+
+   Not ../secret.png.bak
+'''
+[case.expect]
+expansions = [
+'''
+Not ../secret.png.bak
+
+.. image:: ../secret.png
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-image-md"
+why = "a file outside the page's root, named by data: a Markdown image"
+markup = "md"
+config = '''
+[parse.parsers.md]
+flavour = "myst"
+
+[parse.directive_templates.emit]
+body = "![x]({{ options.file }})\n\n```{req} Kept beside it\n:id: REQ_KEPT\n```\n"
+markup = "md"
+options = { file = {} }
+'''
+source = '''
+```{emit}
+:file: '../secret.png'
+```
+'''
+[case.expect]
+expansions = [
+'''
+![x](../secret.png)
+
+```{req} Kept beside it
+:id: REQ_KEPT
+```''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-image-directive-md"
+why = "a file outside the page's root, named by data: MyST's image directive"
+markup = "md"
+config = '''
+[parse.parsers.md]
+flavour = "myst"
+
+[parse.directive_templates.emit]
+body = "```{image} {{ options.file }}\n```\n\n```{req} Kept beside it\n:id: REQ_KEPT\n```\n"
+markup = "md"
+options = { file = {} }
+'''
+source = '''
+```{emit}
+:file: '../secret.png'
+```
+'''
+[case.expect]
+expansions = [
+'''
+```{image} ../secret.png
+```
+
+```{req} Kept beside it
+:id: REQ_KEPT
+```''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-download-md"
+why = "a file outside the page's root, named by data: MyST's download role"
+markup = "md"
+config = '''
+[parse.parsers.md]
+flavour = "myst"
+
+[parse.directive_templates.emit]
+body = "See {download}`the file <{{ options.file }}>`.\n\n```{req} Kept beside it\n:id: REQ_KEPT\n```\n"
+markup = "md"
+options = { file = {} }
+'''
+source = '''
+```{emit}
+:file: '../secret.txt'
+```
+'''
+[case.expect]
+expansions = [
+'''
+See {download}`the file <../secret.txt>`.
+
+```{req} Kept beside it
+:id: REQ_KEPT
+```''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-in-a-table-md"
+why = "a file outside the page's root, named by data: an image in a Markdown table"
+markup = "md"
+config = '''
+[parse.parsers.md]
+flavour = "myst"
+
+[parse.directive_templates.emit]
+body = "| a |\n|---|\n| ![x]({{ options.file }}) |\n\n```{req} Kept beside it\n:id: REQ_KEPT\n```\n"
+markup = "md"
+options = { file = {} }
+'''
+source = '''
+```{emit}
+:file: '../secret.png'
+```
+'''
+[case.expect]
+expansions = [
+'''
+| a |
+|---|
+| ![x](../secret.png) |
+
+```{req} Kept beside it
+:id: REQ_KEPT
+```''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-in-a-need-md"
+why = "a file outside the page's root, named by data: in the body of a need the output writes"
+markup = "md"
+config = '''
+[parse.parsers.md]
+flavour = "myst"
+
+[parse.directive_templates.emit]
+body = "````{req} Holds a picture\n:id: REQ_PIC\n\n![x]({{ options.file }})\n````\n\n```{req} Kept beside it\n:id: REQ_KEPT\n```\n"
+markup = "md"
+options = { file = {} }
+'''
+source = '''
+```{emit}
+:file: '../secret.png'
+```
+'''
+[case.expect]
+expansions = [
+'''
+````{req} Holds a picture
+:id: REQ_PIC
+
+![x](../secret.png)
+````
+
+```{req} Kept beside it
+:id: REQ_KEPT
+```''',
+]
+[case.expect.needs.REQ_PIC]
+title = "Holds a picture"
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-link-md"
+why = "a Markdown link written path: is a download of the file"
+markup = "md"
+config = '''
+[parse.parsers.md]
+flavour = "myst"
+
+[parse.directive_templates.emit]
+body = "[x](path:{{ options.file }})\n\n```{req} Kept beside it\n:id: REQ_KEPT\n```\n"
+markup = "md"
+options = { file = {} }
+'''
+source = '''
+```{emit}
+:file: '../secret.txt'
+```
+'''
+[case.expect]
+expansions = [
+'''
+[x](path:../secret.txt)
+
+```{req} Kept beside it
+:id: REQ_KEPT
+```''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-cross-markup-md"
+why = "Markdown output of a reStructuredText page"
+config = '''
+[parse.parsers.rst]
+
+[parse.parsers.md]
+flavour = "myst"
+
+[parse.directive_templates.emit]
+body = "![x]({{ options.file }})\n\n```{req} Kept beside it\n:id: REQ_KEPT\n```\n"
+markup = "md"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ../secret.png
+'''
+[case.expect]
+expansions = [
+'''
+![x](../secret.png)
+
+```{req} Kept beside it
+:id: REQ_KEPT
+```''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-names-file-video"
+why = "a video is a file too (ubcode_only: no video extension is loaded by the Sphinx runner)"
+ubcode_only = true
+config = '''
+[parse.directive_templates.emit]
+body = ".. video:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ../secret.mp4
+'''
+[case.expect]
+expansions = [
+'''
+.. video:: ../secret.mp4
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "emit"
+
+[[case]]
+name = "output-may-name-a-file-up-and-inside"
+why = "a .. that stays inside the source directory"
+config = '''
+[parse.directive_templates.emit]
+body = ".. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: sub/../pic.png
+'''
+[case.files]
+"pic.png" = '''
+not really an image
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: sub/../pic.png
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+findings = []
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+
+[[case]]
+name = "output-may-name-a-file-from-the-source-directory"
+why = "a leading / counts from the source directory"
+config = '''
+[parse.directive_templates.emit]
+body = ".. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: /pic.png
+'''
+[case.files]
+"pic.png" = '''
+not really an image
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: /pic.png
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+findings = []
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+
+[[case]]
+name = "output-may-name-a-file-above-the-page"
+why = "from a page in a folder, .. is the source directory"
+page = "sub/page"
+config = '''
+[parse.directive_templates.emit]
+body = ".. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ../pic.png
+'''
+[case.files]
+"pic.png" = '''
+not really an image
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: ../pic.png
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+findings = []
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+
+[[case]]
+name = "output-may-name-a-url"
+why = "a target that holds :// names no file"
+config = '''
+[parse.directive_templates.emit]
+body = ".. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: https://example.com/../../pic.png
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: https://example.com/../../pic.png
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+findings = []
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+
+[[case]]
+name = "output-may-name-image-data"
+why = "an image's data: holds the picture itself"
+config = '''
+[parse.directive_templates.emit]
+body = ".. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: data:image/png;base64,iVBORw0KGgo=
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: data:image/png;base64,iVBORw0KGgo=
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+findings = []
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+
+[[case]]
+name = "output-may-name-a-link-target"
+why = "an image's :target: is a link, which nothing copies"
+config = '''
+[parse.directive_templates.emit]
+body = ".. image:: pic.png\n   :target: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+'''
+source = '''
+.. emit::
+   :file: ../secret.txt
+'''
+[case.files]
+"pic.png" = '''
+not really an image
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: pic.png
+   :target: ../secret.txt
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+findings = []
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+
+[[case]]
+name = "output-may-name-a-substitution-of-the-page"
+why = "a substitution the PAGE defines is the page's own picture, also where output uses it"
+config = '''
+[parse.directive_templates.emit]
+body = "See |pic| there.\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+'''
+source = '''
+.. emit::
+
+.. |pic| image:: ../secret.png
+'''
+[case.expect]
+expansions = [
+'''
+See |pic| there.
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+findings = []
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+
+[[case]]
+name = "output-may-name-what-the-body-names"
+why = "a file the page's author wrote in the directive's body is the author's choice"
+config = '''
+[parse.directive_templates.emit]
+body = "{{ body }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+content = true
+'''
+source = '''
+.. emit::
+
+   .. image:: ../secret.png
+
+   See :download:`the file <../secret.txt>`.
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: ../secret.png
+
+See :download:`the file <../secret.txt>`.
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+findings = []
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+
+[[case]]
+name = "output-may-name-what-the-body-and-the-data-name"
+why = "wherever it stands in that use's output, whichever printed it"
+config = '''
+[parse.directive_templates.emit]
+body = "{{ body }}\n\n.. image:: {{ options.file }}\n\n.. req:: Kept beside it\n   :id: REQ_KEPT\n"
+options = { file = {} }
+content = true
+'''
+source = '''
+.. emit::
+   :file: ../secret.png
+
+   The file ``../secret.png``.
+'''
+[case.expect]
+expansions = [
+'''
+The file ``../secret.png``.
+
+.. image:: ../secret.png
+
+.. req:: Kept beside it
+   :id: REQ_KEPT''',
+]
+findings = []
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+
+[[case]]
+name = "output-may-name-what-the-body-names-md"
+why = "the same in Markdown"
+markup = "md"
+config = '''
+[parse.parsers.md]
+flavour = "myst"
+
+[parse.directive_templates.emit]
+body = "{{ body }}\n\n```{req} Kept beside it\n:id: REQ_KEPT\n```\n"
+markup = "md"
+content = true
+'''
+source = '''
+```{emit}
+![x](../secret.png)
+```
+'''
+[case.expect]
+expansions = [
+'''
+![x](../secret.png)
+
+```{req} Kept beside it
+:id: REQ_KEPT
+```''',
+]
+findings = []
+[case.expect.needs.REQ_KEPT]
+title = "Kept beside it"
+
+[[case]]
+name = "output-may-name-what-an-inline-template-names"
+why = "the text of an inline ub-template is the page's author's"
+config = '''
+[parse]
+ub_template_enabled = true
+'''
+source = '''
+.. ub-template::
+
+   {% for name in ["../secret.png"] %}
+   .. image:: {{ name }}
+   {% endfor %}
+'''
+[case.expect]
+expansions = [
+'''
+
+.. image:: ../secret.png
+''',
+]
+findings = []
+
+[[case]]
+name = "output-names-file-from-ctx"
+why = "the ctx option of ub-template is data, as a field is: the author's text does not hold the path"
+config = '''
+[parse]
+ub_template_enabled = true
+'''
+source = '''
+.. ub-template::
+   :ctx: {"name": "../secret.png"}
+
+   .. image:: {{ name }}
+'''
+[case.expect]
+expansions = [
+'''
+.. image:: ../secret.png''',
+]
+[[case.expect.findings]]
+code = "template_output_reads_file"
+directive = "ub-template"

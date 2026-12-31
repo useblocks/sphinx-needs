@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -86,7 +86,8 @@ _PRE_RELEASE = re.compile(r"[1-9][0-9]*(?:a|b|rc)[1-9][0-9]*")
 
 # the codes of an ExchangeError: no record can be read from the source
 INVALID_JSON = "invalid_json"
-"""The file cannot be read, is not UTF-8, or is not valid JSON."""
+"""The file cannot be read, is not UTF-8, is not valid JSON, or is beyond what the
+interpreter's ``json`` reads."""
 NOT_AN_OBJECT = "not_an_object"
 """The top level is not a JSON object."""
 FORMAT_VERSION_INVALID = "format_version_invalid"
@@ -236,6 +237,13 @@ class Record:
     """The record's hops, innermost first, each as the file has it (the document's own
     object): a ``"2a2"`` draft's ``source``, less any hop that is not valid. Empty for
     a record of format 1, which has none. Experimental, as the draft is."""
+    content_rendered: bool = False
+    """Whether the writing project made the record's ``content`` by rendering (the output
+    of the need's ``template``, or its own body run as a template, ``jinja_content``), so
+    that it need not be the body written at the record's source: a ``"2a2"`` draft's
+    ``content.rendered``, where it is the JSON value ``true``. ``False`` says nothing: the
+    file may not say it (one that went through an older reader has lost it), and a record
+    of format 1 never does. Experimental, as the draft is."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -297,8 +305,9 @@ class Version:
         of twenty thousand needs.)
 
         A ``"2a2"`` draft's records are projected to the shape a format-1 record has,
-        and carry their hops in :attr:`Record.source` (``design/v2a2-draft.md``); it has
-        no schema and no legacy keys, so ``apply_schema_defaults`` changes nothing there.
+        and carry their hops in :attr:`Record.source` and the mark of a rendered content
+        in :attr:`Record.content_rendered` (``design/v2a2-draft.md``); it has no schema and
+        no legacy keys, so ``apply_schema_defaults`` changes nothing there.
 
         :param apply_schema_defaults: Merge the ``needs_schema`` defaults under each
             record. Without them, the legacy keys are still mapped as on the merged
@@ -323,7 +332,7 @@ class Version:
                     Diagnostic(
                         ID_MISMATCH,
                         _path("versions", self.name, "needs", key, "id"),
-                        f"the need keyed {key!r} has the id {value['id']!r}; "
+                        f"the need keyed {key!r} has the id {_shown(value['id'])}; "
                         "the key is its id",
                     )
                 )
@@ -602,6 +611,7 @@ def _draft_record(index: int, need_id: str, value: Mapping[str, Any]) -> Record:
                     "'links' is not an object; the need's links are not read",
                 )
             )
+    content_rendered = False
     if "content" in value:
         content = value["content"]
         if isinstance(content, Mapping):
@@ -609,6 +619,8 @@ def _draft_record(index: int, need_id: str, value: Mapping[str, Any]) -> Record:
                 projected["content"] = content["text"]
             if "doctype" in content:
                 projected["doctype"] = content["doctype"]
+            # the JSON value ``true`` alone, never a truthy one; no finding for another
+            content_rendered = content.get("rendered") is True
             # any other key of content is ignored: "2a1"'s ``parts`` among them
         else:
             diagnostics.append(
@@ -648,7 +660,7 @@ def _draft_record(index: int, need_id: str, value: Mapping[str, Any]) -> Record:
     if "type" in value:
         projected["type"] = value["type"]
     projected["id"] = need_id
-    return Record(need_id, projected, tuple(diagnostics), hops)
+    return Record(need_id, projected, tuple(diagnostics), hops, content_rendered)
 
 
 def _placement_keys(placement: Mapping[str, Any]) -> dict[str, Any]:
@@ -866,13 +878,8 @@ def _check_format_version(stated: Any) -> None:
     if integer and stated == FORMAT_VERSION:
         return
     # the value as JSON spells it -- ``"2a1"``, ``2``, ``2.0``, ``true``, ``null`` -- and a
-    # character outside ASCII as itself, for the person who reads the message; a lone
-    # surrogate, which no encoder can write, as its escape
-    shown = (
-        json.dumps(stated, ensure_ascii=False, default=repr)
-        .encode("utf-8", "backslashreplace")
-        .decode("utf-8")
-    )
+    # character outside ASCII as itself, for the person who reads the message
+    shown = _shown(stated, json.JSONEncoder(ensure_ascii=False, default=repr).encode)
     if (integer and stated > FORMAT_VERSION) or (
         isinstance(stated, str) and _PRE_RELEASE.fullmatch(stated) is not None
     ):
@@ -890,7 +897,9 @@ def _check_format_version(stated: Any) -> None:
 def parse(text: str | bytes) -> Document:
     """Parse a needs exchange file's text (``bytes`` are decoded as UTF-8).
 
-    :raises ExchangeError: If it is not UTF-8, not JSON, or not a JSON object.
+    :raises ExchangeError: If it is not UTF-8, not JSON, or not a JSON object, or if it
+        is beyond what the interpreter's ``json`` reads: nested too deep, or an integer
+        of too many digits (contract section 2.4).
     """
     if isinstance(text, bytes):
         try:
@@ -901,6 +910,17 @@ def parse(text: str | bytes) -> Document:
         data = json.loads(text)
     except json.JSONDecodeError as err:
         raise ExchangeError(INVALID_JSON, f"not valid JSON: {err}") from err
+    except RecursionError as err:
+        raise ExchangeError(
+            INVALID_JSON, "nested too deep to read by this interpreter's JSON parser"
+        ) from err
+    except ValueError as err:
+        # after its subclass ``JSONDecodeError``: an integer of more digits than the
+        # interpreter converts, or, from the pure Python ``json`` of some releases before
+        # 3.14 (an interpreter built without the C one), an escape such as ``\u-123``
+        raise ExchangeError(
+            INVALID_JSON, "a number too long to read, or an invalid character escape"
+        ) from err
     if not isinstance(data, dict):
         raise ExchangeError(NOT_AN_OBJECT, "the top level is not a JSON object")
     return Document(data)
@@ -929,6 +949,18 @@ def map_legacy_keys(fields: dict[str, Any]) -> None:
     whatever its value, keeps its ``description`` (contract section 6.3)."""
     if "description" in fields and "content" not in fields:
         fields["content"] = fields.pop("description")
+
+
+def _shown(value: Any, render: Callable[[Any], str] = repr) -> str:
+    """A value of the file, which may be nested, for a message: as ``render`` spells it,
+    or named where the interpreter reads its nesting but cannot render it (rendering a
+    level can take more of the stack than reading it), as nothing but
+    :class:`ExchangeError` is raised for a problem with the file (contract section 1.3).
+    A lone surrogate, which no encoder can write, is its escape."""
+    try:
+        return render(value).encode("utf-8", "backslashreplace").decode("utf-8")
+    except RecursionError:
+        return "a value nested too deep to show"
 
 
 def _path(*parts: str) -> str:

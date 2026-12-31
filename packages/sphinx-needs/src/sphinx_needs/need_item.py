@@ -89,8 +89,8 @@ class NeedItemSource:
     provisional, as every hop is), :meth:`on_page`, and reading a source through
     :class:`NeedItemSourceProtocol` (``dict_repr``). **Provisional**: the constructor
     itself and its keywords (``hops``, ``lineno``, ``lineno_content``,
-    ``parser_lineno``, ``is_import``, ``upstream``, ``upstream_origins``), like the hop
-    types, until the final
+    ``parser_lineno``, ``is_import``, ``upstream``, ``upstream_origins``,
+    ``upstream_content_rendered``), like the hop types, until the final
     ``needs.json`` format version 2 carries them (the drafts of it do not end that):
     through 9.x a minor release only adds to them (a new optional keyword), and a
     rename, a removal or a change of a keyword's meaning or type waits for 10.0, because
@@ -151,6 +151,13 @@ class NeedItemSource:
     ``"2a3"`` only, whose rule 13 says which entry a hop holds). A file of any other
     format holds none, so every element is ``None``. The needs of one import whose hops
     hold the same entries share one tuple, and one text per entry."""
+    upstream_content_rendered: bool
+    """Whether the record the need was read from says that its content was made by
+    rendering, as a ``needs.json`` of the experimental draft of format 2 does
+    (``content.rendered``), so that a draft file this build writes says it again
+    (**provisional**). It is the record's word alone: ``False`` for a need whose template
+    this project rendered, and where the file says nothing. No key of the need, no filter
+    and no legacy key reads it."""
     dict_repr: NeedsSourceInfoType = field(init=False)
 
     def __init__(
@@ -163,6 +170,7 @@ class NeedItemSource:
         is_import: bool = False,
         upstream: Iterable[NeedSourceHop] = (),
         upstream_origins: Iterable[str | None] | None = None,
+        upstream_content_rendered: bool = False,
     ) -> None:
         hops = checked_hops(hops)
         upstream = checked_hops(upstream)
@@ -175,6 +183,7 @@ class NeedItemSource:
             is_import=is_import,
             upstream=upstream,
             upstream_origins=_checked_origins(upstream_origins, len(upstream)),
+            upstream_content_rendered=upstream_content_rendered,
             dict_repr=_legacy_keys(hops, lineno, lineno_content, is_import),
         )
 

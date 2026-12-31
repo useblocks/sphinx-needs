@@ -2274,8 +2274,8 @@ How a need with :ref:`hide <need_hide>` set is read and drawn.
     in it, a label) opens it, in a browser that opens a ``<details>`` holding the target of a link;
   * in every other builder (``latex``, ``text``, ``man``, ``texinfo``, ``gettext``, and any other), which has no
     disclosure: its card, written as a visible need's card is. What such a builder writes for the project is
-    what it writes for the same project with the ``hide`` taken off, but for a hidden need's templates, which
-    are not rendered, and for whatever reads ``hide`` itself (:ref:`need_hide`).
+    what it writes for the same project with the ``hide`` taken off, but for the output of a hidden need's
+    pre and post templates, which is not drawn, and for whatever reads ``hide`` itself (:ref:`need_hide`).
 
 Any other value is reported as ``needs.config`` (a value that is not a string gets Sphinx's own type warning
 too), and read as unset.
@@ -3779,8 +3779,13 @@ needs_template_folder
 
 ``needs_template_folder`` allows the definition of your own **Sphinx-Needs** template folder.
 By default this is ``needs_templates/``.
+From ``conf.py`` a relative folder is relative to the source directory; from
+``ubproject.toml`` (``[needs] template_folder``) it is relative to the directory of that file,
+as every path in it is.
 
-The folder must already exist, otherwise an exception gets thrown, if a need tries to use a template.
+A template the folder does not hold is reported (``needs.template_missing``) at each need naming
+it, which is created with that template's output empty. Changing the folder re-reads the
+documents with a templated need on the next build.
 
 Read also :ref:`need_template option description <need_template>` for information of how to use templates.
 
@@ -4058,6 +4063,10 @@ keys:
   unless its fragment is that id (``…#{{need['id']}}``).
   |br| The ``target_url`` supports Jinja context ``{{need[]}}``, ``need option`` used as key, e.g ``{{need['id']}}`` or ``{{need['type']}}``.
 :json_url: An url, which can be used to download the ``needs.json`` (or similar) file.
+  |br| A user and a password in it are hidden in the build log and in warnings, where its query is kept; a
+  ``needs.json`` this project writes holds neither them nor the query: see
+  :ref:`what is published of a URL <needimport_address>`. A user and a password in the ``base_url`` are not hidden: it
+  is the link the pages carry.
 :json_path: The path to a ``needs.json`` file located inside your documentation project. Can not be used together with
   ``json_url``. |br| The value must be a relative path, which is relative to the project configuration folder
   (where the **conf.py** is stored). (Since version ``0.7.1``)
@@ -4390,7 +4399,8 @@ build that sets it after one that left the option unset reads the project again)
 Of the other ``needs.json`` options, under ``"2a2"``:
 
 - :ref:`needs_json_exclude_fields` leaves out a field or a link type it names, the ``content``
-  (``doctype`` its key), ``parts``, the need's parts (which leaving out the ``content`` keeps), and
+  (``doctype`` its key; ``rendered`` names a field of the project, never the key of the ``content``),
+  ``parts``, the need's parts (which leaving out the ``content`` keeps), and
   ``source``, the need's source; a key of format 1 that
   the source carries in ``"2a2"`` -- ``docname``, ``lineno``, ``sections``, ``section_name``,
   ``signature``, ``external_url``, ``is_import``, ``is_external`` -- is reported, once, as having

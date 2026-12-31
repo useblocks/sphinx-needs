@@ -31,7 +31,7 @@ it:
   "type": "req",
   "fields": {"title": "First", "status": "open", "tags": [], "asil": "B"},
   "links": {"links": ["REQ_2", {"id": "REQ_3", "part": "p1"}], "parent_needs": []},
-  "content": {"text": "…", "doctype": ".rst"},
+  "content": {"text": "…", "doctype": ".rst", "rendered": true},
   "parts": [{"id": "p1", "text": "the part"}],
   "source": [{"kind": "page", "document": "index", "semantic": [{"kind": "section", "name": "Up"}]}]
 }
@@ -68,7 +68,9 @@ reads `"2a2"` and no other draft, and a `"2a1"` file is refused as every later f
 (§1). Two things changed from `"2a1"`, and nothing else: a need's parts are a section of
 the record beside its content, in the need's order, kept where the content is left out
 (§3.4), and a link to the empty part is spelled `B.`, the dead link it is (§5.1), where
-`"2a1"` read it as a link to the need.
+`"2a1"` read it as a link to the need. One key was added to `"2a2"` after its first
+release (ub-needs-exchange 1.3.0), without a new name: `content.rendered` (§3.2, point 4),
+which a reader of 1.3 ignores as any key of `content` it does not know.
 
 Its executable half is this package's own corpus,
 [`tests/fixtures/needs_json_2a2_draft_conformance.toml`](../tests/fixtures/needs_json_2a2_draft_conformance.toml),
@@ -255,7 +257,7 @@ For format 2 as a whole; §§1–7 are how far this draft goes.
   "type": "req",
   "fields": {"title": "First", "status": "open", "tags": [], "asil": "B"},
   "links": {"links": ["REQ_2", {"id": "REQ_3", "part": "p1"}], "parent_needs": []},
-  "content": {"text": "…", "doctype": ".rst"},
+  "content": {"text": "…", "doctype": ".rst", "rendered": true},
   "parts": [{"id": "p1", "text": "the part"}],
   "source": [{"kind": "page", "document": "index", "semantic": [{"kind": "section", "name": "Up"}]}]
 }
@@ -313,9 +315,33 @@ format 1's records reads it unchanged. `Record.fields` is a new object of:
 4. from **`content`**, an object: `content` = its `text` and `doctype` = its `doctype` —
    each only where the key is there, so a `content` without `text` gives no `content` key.
    A `content` that is not an object is not read (`content_not_object`, path
-   `needs.<index>.content`). The values are not checked here (as format 1's are not). Any
-   other key of `content` is ignored, with no finding — `parts` among them, where `"2a1"`
-   wrote a need's parts: a `"2a2"` record's parts are its own section.
+   `needs.<index>.content`). The values are not checked here (as format 1's are not).
+
+   **`content.text` is the final body, and need not be the text at the source lines.**
+   One key says so of a text that was rendered, **`rendered`**: `true` where the writing
+   project made `text` by rendering — the output of the need's `template`, written on it
+   or given by a default of that project, or the need's own body run as a template
+   (`jinja_content`) — or where it imported the need from a record that said `true`.
+   `text` is then what the rendering gave, not the body as written at the need's source
+   step, even where the two are equal: what made the text decides, never a comparison. A
+   template that is missing or fails decides as any other: where it leaves a `text` that
+   is not the body (both tools leave it empty, unless the need's other option makes a
+   text), the need is marked; where a writer renders no template for a need and keeps its
+   body, it is not. Otherwise the key is not written: a writer never writes `false`.
+   A need with only a `pre_template` or a `post_template`, which make no content, is not
+   marked; and a need that a template's output, a body run as a template
+   (`jinja_content`) or a template directive writes is not marked, though its text may
+   differ from the body at the lines its source names (a need inside a `jinja_content`
+   body on a Markdown page). Such a need is marked where it has a `template` or
+   `jinja_content` itself. A project that renders an imported need's content again with a
+   template of its own marks it, whatever the record said.
+   A reader takes the JSON value `true` alone; any other value is as absent, with no
+   finding. It is not a key of the projection but the record's own mark
+   (`Record.content_rendered`), and `False` for a record of format 1. **Absent says
+   nothing**: a file that went through a reader older than this rule has lost the key.
+
+   Any other key of `content` is ignored, with no finding — `parts` among them, where
+   `"2a1"` wrote a need's parts: a `"2a2"` record's parts are its own section.
 5. from **`parts`**, the record's section (§3.4): `parts` = `{<part id>: {"id": <part
    id>, "content": <text>}}`, one key per entry read, in the section's order — whether
    the record has a `content` or not. A record with no `parts`, or an empty one, has no
@@ -350,7 +376,9 @@ record can carry**, in two groups:
   `has_dead_links`, `has_forbidden_dead_links` and `arch`; and `template`,
   `pre_template`, `post_template`, `pre_content`, `post_content` and `jinja_content`,
   which a draft's writer leaves out (they are read from `fields` only where a writer
-  puts them there);
+  puts them there). Of what `template` and `jinja_content` say, a draft keeps that the
+  content was made by rendering (`content.rendered`, point 4), not by which template; that
+  a need has a pre or post template, and what it rendered, a draft does not say;
 - the keys **a default format-1 file leaves out** (sphinx-needs'
   `needs_json_exclude_fields` default, the core fields marked `exclude_json`), which a
   format-1 file carries only when a project changes that option: `lineno_content`,
@@ -372,6 +400,12 @@ Enforced by: corpus: `a-record-is-projected-to-the-format-1-shape`,
 `links-that-are-not-an-object-are-not-read`, `a-record-without-content-has-no-content-key`,
 `content-without-a-doctype-has-no-doctype-key`, `a-content-object-without-text-has-no-content-key`,
 `content-parts-are-not-read`, `content-that-is-not-an-object-is-not-read`,
+`a-content-marked-rendered-is-read-as-rendered`,
+`a-content-without-the-mark-is-not-rendered`, `rendered-false-is-as-absent`,
+`rendered-as-a-number-is-as-absent`, `rendered-as-a-string-is-as-absent`,
+`rendered-null-is-as-absent`, `rendered-as-an-object-or-an-array-is-as-absent`,
+`rendered-is-read-without-a-text`, `without-a-content-object-nothing-is-rendered`,
+`rendered-is-a-key-of-content-alone`,
 `parts-are-projected-as-format-1-writes-them`, `the-legacy-description-is-not-the-content-in-a-draft`,
 `a-record-without-a-placement-has-no-docname`, `a-record-without-a-source-has-no-docname`,
 `an-include-chain-has-its-placement-last`,
@@ -382,7 +416,9 @@ Enforced by: corpus: `a-record-is-projected-to-the-format-1-shape`,
 `only-the-placement-gives-the-signature`,
 `the-placement-s-keys-are-not-read-from-fields`;
 `test_reader.py::test_a_null_value_of_a_draft_is_read`,
-`…::test_a_draft_s_records_do_not_alter_the_document`.
+`…::test_a_draft_s_records_do_not_alter_the_document`,
+`…::test_a_format_1_record_is_not_marked_as_rendered`; the writer's half of point 4:
+sphinx-needs' `tests/test_needs_json_draft_rendered.py`.
 
 ### 3.3 The hops — `Record.source`
 
@@ -458,7 +494,7 @@ One place the need's text passed through, as sphinx-needs' `NeedSourceHop` recor
 `None` value left out. Innermost first: `source[0]` is where the text is written, the
 last hop with a `document` the page the need is placed on. A writer that re-exports a
 need it read appends its own hops after the ones it read, and copies those as it holds
-them — so what survives a re-export is what that writer holds: sphinx-needs holds a hop
+them, but for the addresses the table below says it reduces — so what survives a re-export is what that writer holds: sphinx-needs holds a hop
 as its `NeedSourceHop`, and a re-export by it writes only the keys the table below
 names, so a hop key another writer added (§4.2) does not survive a sphinx-needs
 re-export (in 2a2).
@@ -466,10 +502,10 @@ re-export (in 2a2).
 | key | shape |
 |---|---|
 | `kind` | a string, required; an open vocabulary (`page`, `file`, `code`, `external`, `generated`, `report`, …) |
-| `origin` | a string, optional: the project the hop belongs to. **Absent, the hop is the writing project's** (the envelope's `project`); a reader that keeps hops across projects fills it so, and never changes a stated one. This package hands the hop on as written: the fill is the reading tool's |
+| `origin` | a string, optional: the project the hop belongs to. **Absent, the hop is the writing project's** (the envelope's `project`); a reader that keeps hops across projects fills it so, and never changes a stated one. This package hands the hop on as written: the fill is the reading tool's. A writer writes a URL here (the label of a file that names no project) reduced: point 3 below |
 | `document` | a string, optional: the docname, on the hop of the page the need is placed on |
 | `language` | a string, optional |
-| `physical` | an object, optional: `root` (a string; `"srcdir"` is the WRITER's source directory), `path` (a string, POSIX, relative to `root`), `url` (a string), `start_line` (an integer of 1 or more), `end_line` (an integer of 1 or more, and not before `start_line`), each optional. No columns |
+| `physical` | an object, optional: `root` (a string; `"srcdir"` is the WRITER's source directory), `path` (a string, POSIX, relative to `root`), `url` (a string; on every hop but an `external` one, a writer writes it reduced: point 3 below), `start_line` (an integer of 1 or more), `end_line` (an integer of 1 or more, and not before `start_line`), each optional. No columns |
 | `semantic` | an array, optional, outermost first, of objects of a string `kind`, a string `name` and, optionally, `extras`: an object of strings |
 
 1. A hop that is not an object, has no string `kind`, or has one of the keys above of
@@ -484,6 +520,19 @@ re-export (in 2a2).
    is kept as written, and any string is a `kind`.
    Enforced by: corpus: `a-hop-of-every-known-key-is-read-as-written`,
    `unknown-hop-keys-are-kept`, `a-hop-kind-is-an-open-vocabulary`.
+3. **No secret of an address is written.** The URL a file was fetched from can hold a user
+   and a password, or a token in its query, and a file is published. So a writer writes the
+   `physical.url` of every hop whose kind is not `external`, and every `origin`, by the
+   rule O-S4 of [`v2a3-draft.md`](v2a3-draft.md): without userinfo, query and fragment, and
+   a `file:` value as held. That holds for a hop it read from another file too. The `url`
+   of an `external` hop is the link to the need's page and is written as held. A reader
+   reduces nothing: a file that holds a whole address is read as it is. A known limit:
+   where two files that name no project are read from addresses that differ in what is cut
+   alone, their hops share one `origin` in the file written (`"2a3"` has a table that tells
+   them apart).
+   Enforced by: sphinx-needs'
+   `tests/test_source_address.py::test_a_draft_file_holds_the_reduced_address`,
+   `…::test_a_file_url_is_written_as_given`.
 
 ## 5. A link
 

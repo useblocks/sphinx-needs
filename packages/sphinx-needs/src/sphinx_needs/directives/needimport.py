@@ -4,6 +4,7 @@ import os
 import re
 from collections.abc import Sequence
 from functools import partial
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -15,6 +16,12 @@ from sphinx.environment import BuildEnvironment
 from sphinx.util.docutils import SphinxDirective
 
 import ub_needs_exchange as exchange
+from sphinx_needs._address import (
+    failure_reason,
+    masked_address,
+    page_address,
+    reduced_address,
+)
 from sphinx_needs._hidden_needs import collapsed as hidden_needs_collapsed
 from sphinx_needs._imported_content import (
     ImportedContent,
@@ -33,10 +40,11 @@ from sphinx_needs._need_source import (
     upstream_hops,
     writing_project,
 )
+from sphinx_needs._need_templates import template_path
 from sphinx_needs._needsfile_draft import UNRELEASED_DRAFT, read_drafts
 from sphinx_needs._parent_needs import keep_first_record_parent
-from sphinx_needs.api import InvalidNeedException, ingest_need_record
-from sphinx_needs.api.need import _in_restricted_parse
+from sphinx_needs.api import InvalidNeedException
+from sphinx_needs.api.need import _in_restricted_parse, _ingest_need_record
 from sphinx_needs.config import NeedsSphinxConfig
 from sphinx_needs.data import SphinxNeedsData
 from sphinx_needs.debug import measure_time
@@ -66,9 +74,9 @@ def _refused(
     needimport is written, as its own findings are."""
     needs_config = NeedsSphinxConfig(directive.config)
     path = needs_config.import_keys.get(directive.arguments[0], directive.arguments[0])
-    return directive._refuse(
-        f"Could not load needs import file {path}: it is written "
-        f"in the content of imported need {context.parent!r}",
+    return directive._refuse_file(
+        path,
+        f": it is written in the content of imported need {context.parent!r}",
         context.scope.location,
     )
 
@@ -127,10 +135,8 @@ class NeedimportDirective(SphinxDirective):
             # under ``needs_import_restrict_content``: it reads a file into the page, so
             # it reads, notes and looks for none there. Not docutils' own switch: a
             # project can turn that off for its pages, and their own imports still read
-            return self._refuse(
-                f"Could not load needs import file {need_import_path}: "
-                "needs_import_restrict_content is on",
-                location,
+            return self._refuse_file(
+                need_import_path, ": needs_import_restrict_content is on", location
             )
 
         # a namespace is its prefix: resolved here, once, and the import then does what
@@ -151,15 +157,27 @@ class NeedimportDirective(SphinxDirective):
                 return self._refuse(f"needimport: :namespace: {err}", location)
 
         # check if given argument is downloadable needs.json path
-        url = urlparse(need_import_path)
+        try:
+            url = urlparse(need_import_path)
+        except ValueError as err:
+            # brackets that hold no IPv6 address, in a password say
+            return self._refuse_file(
+                need_import_path,
+                f": getting it failed: {failure_reason(err)}",
+                location,
+            )
         # a file:// URL has no netloc: it is fetched as the external reader fetches it
         if url.scheme and (url.netloc or url.scheme == "file"):
             # download needs.json
-            logger.info(f"Downloading needs.json from url {need_import_path}")
             source_name = source_label = need_import_path
+            logger.info(
+                f"Downloading needs.json from url {masked_address(source_name)}"
+            )
+            # the need never holds the address' user, password or query; the label, which
+            # tells one unnamed file from another, is the address as given
             imported = NeedSourceHop(
                 kind="file",
-                physical=NeedSourcePhysical(url=need_import_path),
+                physical=NeedSourcePhysical(url=reduced_address(need_import_path)),
                 language=os.path.splitext(url.path)[1] or None,
             )
             s = requests.Session()
@@ -168,14 +186,13 @@ class NeedimportDirective(SphinxDirective):
                 response = s.get(need_import_path)
                 response.raise_for_status()
             except Exception as e:
-                return self._refuse(
-                    f"Could not load needs import file {need_import_path}: "
-                    f"getting it failed: {e}",
-                    location,
+                return self._refuse_file(
+                    source_name, f": getting it failed: {failure_reason(e)}", location
                 )
             read = partial(exchange.parse, response.content)
         else:
-            logger.info(f"Importing needs from {need_import_path}")
+            # a URL in quotes or with no host is read as a path too: masked as a URL
+            logger.info(f"Importing needs from {masked_address(need_import_path)}")
 
             correct_need_import_path = self.env.relfn2path(
                 need_import_path, self.env.docname
@@ -199,10 +216,10 @@ class NeedimportDirective(SphinxDirective):
             self.env.note_dependency(correct_need_import_path)
 
             if not os.path.exists(correct_need_import_path):
-                return self._refuse(
-                    f"Could not load needs import file {correct_need_import_path}",
-                    location,
-                )
+                # such a URL is named as it is written: the path made of it holds no
+                # "://" to tell its login by
+                name = need_import_path if "://" in need_import_path else source_name
+                return self._refuse_file(name, "", location)
             read = partial(exchange.load, correct_need_import_path)
 
         try:
@@ -210,10 +227,9 @@ class NeedimportDirective(SphinxDirective):
             # behind needs_json_format_version
             selected = read().select_version(version, drafts=read_drafts())
         except exchange.ExchangeError as err:
-            return self._refuse(
-                f"Could not load needs import file {source_name}: {err.message}",
-                location,
-            )
+            return self._refuse_file(source_name, f": {err.message}", location)
+        # what every message names the file by
+        shown = masked_address(source_name)
         records = selected.records()
         for diagnostic in (
             *selected.diagnostics,
@@ -221,7 +237,7 @@ class NeedimportDirective(SphinxDirective):
         ):
             log_warning(
                 logger,
-                f"Needs import file {source_name}: {diagnostic.message} "
+                f"Needs import file {shown}: {diagnostic.message} "
                 f"(at {diagnostic.path})",
                 "needimport",
                 location=location,
@@ -233,6 +249,8 @@ class NeedimportDirective(SphinxDirective):
         # project's, else the file's as this directive names it
         origin = writing_project(selected.data) or source_label
         upstream = {r.key: r.source for r in records}
+        # and whether the record says that its content was made by rendering
+        rendered = {r.key for r in records if r.content_rendered}
         held = None
         if selected.format_version == UNRELEASED_DRAFT:
             # the unreleased draft only: the entries of its origins table each hop holds
@@ -247,8 +265,7 @@ class NeedimportDirective(SphinxDirective):
             if absent := [i for i in id_list if i not in all_needs]:
                 log_warning(
                     logger,
-                    f"Needs import file {source_name} has no needs with the ids "
-                    f"{absent!r}",
+                    f"Needs import file {shown} has no needs with the ids {absent!r}",
                     "needimport",
                     location=location,
                 )
@@ -294,7 +311,7 @@ class NeedimportDirective(SphinxDirective):
 
         if namespace is not None:
             report_import_namespace(
-                f"Needs import file {source_name}",
+                f"Needs import file {shown}",
                 namespace,
                 id_prefix,
                 needs_list,
@@ -336,6 +353,17 @@ class NeedimportDirective(SphinxDirective):
         # need -- an over-approximation; which one applies is only known there), counts
         # as the need's template
         project_template = needs_schema.declares_default("template")
+        # a record's template names are the PRODUCER's: its ``content`` is already the
+        # rendered text, so its ``template`` and ``jinja_content`` are never applied
+        # again (rendering it again wrapped it twice, rendered Jinja twice, or lost the
+        # need where this project has no such template). Its ``pre_template`` and
+        # ``post_template`` are still applied where this project has the template, until
+        # 10.0, with a deprecation where that changes the need: not where this project's
+        # own default gives it the same template. The directive's own options, and this
+        # project's defaults, decorate every imported need as they always have
+        template_root = Path(str(self.env.srcdir))
+        record_decorations: dict[tuple[str, str], bool] = {}
+        deprecated_decorations: set[tuple[str, str]] = set()
         # each distinct doctype is resolved once: to ``None`` if the project parses it,
         # else to the reason it does not
         refusals: dict[str, str | None] = {}
@@ -357,6 +385,28 @@ class NeedimportDirective(SphinxDirective):
                 # these are written; every override option (and ``hide``) is a field the
                 # project knows and imports, so they survive the drop, as they did when
                 # it happened before them here
+                if "template" not in self.options:
+                    record.pop("template", None)
+                record.pop("jinja_content", None)
+                # the options whose template the record alone names, applied until 10.0
+                applied: dict[str, str] = {}
+                for decoration in ("pre_template", "post_template"):
+                    if decoration in self.options or not (
+                        name := record.get(decoration)
+                    ):
+                        continue
+                    if not isinstance(name, str):
+                        continue
+                    # not ``key``: that names the record in the loop around this one
+                    decorated = (decoration, name)
+                    if decorated not in record_decorations:
+                        record_decorations[decorated] = self._importer_has_template(
+                            needs_config, name, template_root
+                        )
+                    if record_decorations[decorated]:
+                        applied[decoration] = name
+                    else:
+                        del record[decoration]
                 for override_option in override_options:
                     if override_option in self.options:
                         record[override_option] = self.options[override_option]
@@ -385,11 +435,14 @@ class NeedimportDirective(SphinxDirective):
                     is_import=True,
                     upstream=upstream_hops(upstream[key], origin=origin),
                     upstream_origins=upstream_origins(upstream[key]),
+                    upstream_content_rendered=key in rendered,
                 )
 
                 # a template is a file of the importing project, written in the page's
-                # markup: a need rendered through one is parsed as the page's, as its
-                # pre and post templates always are
+                # markup: a need rendered through one (the directive's ``:template:``, or
+                # one the project gives) is parsed as the page's, as its pre and post
+                # templates always are; a record's own ``template`` is not applied, so
+                # its content is parsed by its doctype like any other
                 content_markup = None
                 if (
                     parse_by_doctype
@@ -398,8 +451,9 @@ class NeedimportDirective(SphinxDirective):
                 ):
                     content_markup = self._content_markup(record, refusals, fallbacks)
 
+                not_by_default = set(applied)
                 try:
-                    need_node, _ = ingest_need_record(
+                    need_node, _ = _ingest_need_record(
                         self.env.app,
                         self.state,
                         record,
@@ -409,6 +463,7 @@ class NeedimportDirective(SphinxDirective):
                         allow_type_coercion=allow_type_coercion,
                         # a need that cannot be created still reports its unknown keys
                         unknown_keys=unknown_keys,
+                        not_by_default=not_by_default,
                     )
                 except InvalidNeedException as err:
                     log_warning(
@@ -419,8 +474,24 @@ class NeedimportDirective(SphinxDirective):
                     )
                 else:
                     need_nodes.extend(need_node)
+                    deprecated_decorations.update(
+                        (option, applied[option]) for option in not_by_default
+                    )
 
         _keep_record_parents(self.env, need_nodes)
+
+        for decoration, name in sorted(deprecated_decorations):
+            log_warning(
+                logger,
+                f"Imported needs name the {decoration} {name!r} in their records, which "
+                "this project renders: applying a record's pre or post template is "
+                "deprecated, and stops in sphinx-needs 10.0. To keep it, name it on the "
+                f"needimport directive (:{decoration}: {name}), which decorates every need "
+                "it imports, or give it as the default of the field in needs_fields "
+                f"({decoration}), which decorates every need, or as a predicate default.",
+                "deprecated",
+                location=location,
+            )
 
         for doctype, reason in fallbacks.items():
             log_warning(
@@ -445,6 +516,31 @@ class NeedimportDirective(SphinxDirective):
 
         return need_nodes
 
+    def _importer_has_template(
+        self, needs_config: NeedsSphinxConfig, name: str, template_root: Path
+    ) -> bool:
+        """Whether this project has the need template *name*.
+
+        A template that exists is a dependency of the document, so editing or deleting
+        it re-reads the page. One that does not is NOT noted: Sphinx takes a missing
+        dependency as changed on every build, and a record naming the producer's
+        template is this project's normal state, not a fault to fix. It is recorded as
+        a probe of the document instead, which re-reads the page once the file exists
+        (:func:`~sphinx_needs._need_templates.reread_on_template_inputs_change`). (A
+        noted template folder would not do: Sphinx 9 takes a dependency that is not a
+        file as missing.)
+        """
+        path = template_path(needs_config, name, template_root)
+        if path is None:
+            return False
+        if path.is_file():
+            self.env.note_dependency(str(path))
+            return True
+        SphinxNeedsData(self.env).template_probes.setdefault(
+            self.env.docname, set()
+        ).add(str(path))
+        return False
+
     def _written_location(
         self, source: str | None, line: int | None
     ) -> str | tuple[str, int]:
@@ -462,11 +558,30 @@ class NeedimportDirective(SphinxDirective):
             return f"{absolute}:{line}"
         return (self.env.docname, self.lineno)
 
-    def _refuse(
-        self, message: str, location: str | tuple[str, int]
+    def _refuse_file(
+        self, name: object, reason: str, location: str | tuple[str, int]
     ) -> list[nodes.Node]:
-        """Report a file no need can be imported from: one warning at the directive,
-        and the warning node in its place."""
+        """Report the file ``name``, a path or an address as given, that no need can be
+        imported from. The page is published, so of an address it says less than the
+        warning: no query, and ``url`` alone where a password may stand in the rest
+        (:func:`~sphinx_needs._address.page_address`).
+
+        :param reason: What follows the name, holding no part of the address: of a failed
+            fetch :func:`~sphinx_needs._address.failure_reason`, of a file that was fetched
+            the reader's own words, which may quote the file.
+        """
+        could_not = "Could not load needs import file"
+        return self._refuse(
+            f"{could_not} {masked_address(name)}{reason}",
+            location,
+            page=f"{could_not} {page_address(name)}{reason}",
+        )
+
+    def _refuse(
+        self, message: str, location: str | tuple[str, int], *, page: str | None = None
+    ) -> list[nodes.Node]:
+        """Report that the directive imports nothing: one warning at the directive, and
+        the warning node in its place, which says ``page`` where that is given."""
         log_warning(
             logger,
             message,
@@ -474,7 +589,7 @@ class NeedimportDirective(SphinxDirective):
             location=location,
         )
         warning = nodes.warning()
-        warning += nodes.paragraph(text=message)
+        warning += nodes.paragraph(text=message if page is None else page)
         return [warning]
 
     def _content_markup(

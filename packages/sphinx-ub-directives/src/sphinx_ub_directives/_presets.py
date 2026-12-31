@@ -635,6 +635,8 @@ def preset_class(preset: Preset) -> type[Directive]:
                     )
                 self.options[key] = convert(key, forced[key])
         self.name = base.name
+        if base.name.lower() == "video" and _refusal.refuses_video(self):
+            return []
         return base.cls.run(self)
 
     # the base decides in imported content: a preset of a generative directive is

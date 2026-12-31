@@ -9,6 +9,7 @@ from sphinx.application import Sphinx
 from sphinx.environment import BuildEnvironment
 
 import ub_needs_exchange as exchange
+from sphinx_needs._address import failure_reason, masked_address
 from sphinx_needs._jinja import compile_template
 from sphinx_needs._namespaced_ids import import_prefix, report_import_namespace
 from sphinx_needs._need_source import (
@@ -67,7 +68,7 @@ def load_external_needs(
                 clean_log(
                     "json_path and json_url are both configured, but only one is allowed.\n"
                     f"json_path: {source['json_path']}\n"
-                    f"json_url: {source['json_url']}."
+                    f"json_url: {masked_address(source['json_url'])}."
                 )
             )
         elif not (source.get("json_url", False) or source.get("json_path", False)):
@@ -79,7 +80,10 @@ def load_external_needs(
         # file's needs; a namespace is its prefix
         id_prefix = source_id_prefix(source, idx)
 
-        source_str = source.get("json_url", "") or source.get("json_path", "")
+        # the source as every message names it
+        source_str = masked_address(
+            source.get("json_url", "") or source.get("json_path", "")
+        )
         try:
             document = _read_source(app, source)
             # a draft file is read too: reading it is harmless, only writing one is
@@ -130,6 +134,8 @@ def load_external_needs(
         # project's, else the file's as a needimport names it
         origin = writing_project(selected.data) or _source_label(app, source)
         upstream = {r.key: r.source for r in records}
+        # and whether the record says that its content was made by rendering
+        rendered = {r.key for r in records if r.content_rendered}
         held = None
         if selected.format_version == UNRELEASED_DRAFT:
             # the unreleased draft only: the entries of its origins table each hop holds
@@ -215,6 +221,7 @@ def load_external_needs(
                         ),
                         upstream=upstream_hops(upstream[key], origin=origin),
                         upstream_origins=upstream_origins(upstream[key]),
+                        upstream_content_rendered=key in rendered,
                     ),
                     allow_type_coercion=source.get("allow_type_coercion", True),
                 )
@@ -289,14 +296,16 @@ def _read_source(app: Sphinx, source: ExternalSource) -> exchange.Document:
     :raises exchange.ExchangeError: If it cannot be read.
     """
     if json_url := source.get("json_url"):
-        log.info(clean_log(f"Loading external needs from url {json_url}."))
+        log.info(
+            clean_log(f"Loading external needs from url {masked_address(json_url)}.")
+        )
         s = requests.Session()
         s.mount("file://", FileAdapter())
         try:
             response = s.get(json_url)
             response.raise_for_status()
         except Exception as e:
-            raise _UnreadableSource(f"getting it failed: {e}") from e
+            raise _UnreadableSource(f"getting it failed: {failure_reason(e)}") from e
         return exchange.parse(response.content)
 
     json_path = source["json_path"]
