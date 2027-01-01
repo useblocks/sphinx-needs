@@ -103,7 +103,7 @@ jobs:
       PYTEST_ADDOPTS: -o tmp_path_retention_count=10
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-suffix: ${{ inputs.cache-suffix }}
