@@ -22,8 +22,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sphinx.errors import ExtensionError
 
-from sphinx_needs.layout import SphinxNeedLayoutException
 from sphinx_needs_testkit import build_warnings, create_src_files_in_tmpdir
 
 
@@ -229,7 +229,7 @@ def test_an_error_inside_a_layout_still_ends_the_build(
     make_app: Any, sphinx_test_tempdir: Path, layout: dict[str, Any], message: str
 ) -> None:
     """Only a layout NAME that does not resolve became a warning."""
-    with pytest.raises(SphinxNeedLayoutException, match=message):
+    with pytest.raises(ExtensionError, match=message):
         _build(
             make_app,
             sphinx_test_tempdir,

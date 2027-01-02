@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 from docutils import nodes
+from sphinx.errors import ExtensionError
 from sphinxcontrib.plantuml import plantuml
 from syrupy.filters import props
 
@@ -218,7 +219,7 @@ def test_needuml_jinja_func_need_removed(test_app):
     app = test_app
 
     with pytest.raises(
-        NeedumlException,
+        ExtensionError,
         match=re.escape(
             "Jinja function 'need()' is not supported in needuml directive."
         ),
@@ -240,7 +241,7 @@ def test_doc_needarch_jinja_import_negative(test_app):
     app = test_app
 
     with pytest.raises(
-        NeedumlException,
+        ExtensionError,
         match=re.escape(
             "Jinja function 'import()' is not supported in needuml directive."
         ),
@@ -346,7 +347,7 @@ def test_needuml_jinja_func_uml_missing_key(test_app):
     app = test_app
 
     with pytest.raises(
-        NeedumlException,
+        ExtensionError,
         match=re.escape("Option key name: nosuchkey does not exist in need SP_001."),
     ) as caught:
         app.build()
@@ -371,7 +372,7 @@ def test_needuml_jinja_func_import_string_option(test_app):
     app = test_app
 
     with pytest.raises(
-        NeedumlException,
+        ExtensionError,
         match=re.escape("Option value for 'status' is not a list of need ids: 'open'."),
     ) as caught:
         app.build()
@@ -740,7 +741,7 @@ Unresolved
 def test_needuml_an_address_that_does_not_resolve(test_app, message):
     """A part the need does not have ends the build as a need that does not exist
     does, the message naming the address as written."""
-    with pytest.raises(NeedumlException, match=re.escape(message)):
+    with pytest.raises(ExtensionError, match=re.escape(message)):
         test_app.build()
 
 
@@ -785,9 +786,18 @@ def test_needuml_import_of_a_link_that_does_not_resolve(test_app, link):
     """``import()`` of a link to a part the need does not have ends the build as one
     to a need that does not exist does, naming the link as written."""
     with pytest.raises(
-        NeedumlException,
+        ExtensionError,
         match=re.escape(
             f"Jinja function uml() is called with undefined need_id: '{link}'."
         ),
     ):
         test_app.build()
+
+
+def test_needuml_and_layout_exceptions_are_exceptions():
+    """Neither is a ``BaseException``: that bypassed every ``except Exception`` and
+    Sphinx's own handler (#2254)."""
+    from sphinx_needs.layout import SphinxNeedLayoutException
+
+    assert issubclass(NeedumlException, Exception)
+    assert issubclass(SphinxNeedLayoutException, Exception)
