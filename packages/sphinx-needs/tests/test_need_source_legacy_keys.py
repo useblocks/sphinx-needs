@@ -34,6 +34,13 @@ a MyST include where earlier releases reported it one late, so ``REQ_MDINCX`` re
 myst-parser (the ``sphinx-7`` cells lock 4.0.1) the test takes the one-late value back
 before comparing.
 
+One more comes from upstream: docutils 0.23 parses a grid table cell at its own lines,
+where earlier releases parsed it one line late (docutils bug #517), so ``REQ_GRIDX``,
+written in a grid table cell, records ``lineno_content`` 44, the parser's count
+(``content_offset + 1``) that docutils itself now gives. The snapshot holds that; under an
+older docutils (the ``sphinx-7`` and ``sphinx-8`` cells lock 0.21.2, the ``sphinx-9`` cell
+on Python 3.12 0.22.4) the test takes the one-late value back before comparing.
+
 The last test is the upgrade path: an environment the five classes pickled is not read
 back into the new class, whatever their names now resolve to.
 """
@@ -84,6 +91,13 @@ def _myst_reports_include_lines_late() -> bool:
     return (major, minor) < (5, 2)
 
 
+def _docutils_parses_grid_cells_late() -> bool:
+    """Whether the installed docutils predates 0.23, which parses a grid table cell one
+    line late (docutils bug #517)."""
+    major, minor = (int(part) for part in version("docutils").split(".")[:2])
+    return (major, minor) < (0, 23)
+
+
 def _hops_project(tmp_path: Path) -> Path:
     """A copy of the source hops project; its source directory."""
     shutil.copytree(HOPS_PROJECT, tmp_path / "project")
@@ -104,6 +118,12 @@ def test_every_need_of_each_producer_keeps_its_legacy_keys(
             for part in keys["REQ_MDINCX"].values():
                 assert part["lineno"] == 2, "myst-parser < 5.2 reports it one late"
                 part["lineno"] = 1
+        if _docutils_parses_grid_cells_late():
+            for part in keys["REQ_GRIDX"].values():
+                assert part["lineno_content"] == 45, (
+                    "docutils < 0.23 parses it one late"
+                )
+                part["lineno_content"] = 44
         assert keys == snapshot
     finally:
         app.cleanup()

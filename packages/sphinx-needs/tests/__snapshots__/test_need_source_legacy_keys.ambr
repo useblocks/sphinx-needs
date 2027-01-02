@@ -4584,7 +4584,7 @@
         'is_external': False,
         'is_import': False,
         'lineno': 13,
-        'lineno_content': 45,
+        'lineno_content': 44,
       }),
       'items': dict({
         'arch': dict({
@@ -4617,7 +4617,7 @@
         'jinja_content': False,
         'layout': None,
         'lineno': 13,
-        'lineno_content': 45,
+        'lineno_content': 44,
         'links': list([
         ]),
         'links_back': list([

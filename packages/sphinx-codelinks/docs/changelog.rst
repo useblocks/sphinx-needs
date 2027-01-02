@@ -133,6 +133,13 @@ New and Improved
 Fixes
 .....
 
+- 🐛 ``tree-sitter-c-sharp`` is capped below 0.25 and ``tree-sitter-swift`` below 0.7.5. An environment that
+  installed tree-sitter-c-sharp 0.25 lost every marker in a ``///`` comment (0.25 reads a run of them as a node the
+  C# comment query does not capture) and in the ``#elif`` and ``#else`` arms of an ``#if`` (0.25 parses only the
+  first arm), without a warning. tree-sitter-swift 0.7.5 and later lift limits of the grammar that :ref:`analyse`
+  lists, so they would read those files differently from ubCode; they are admitted once ubCode reads Swift with
+  them too.
+
 - 🐛 A traced file's remote link names the repository the file is in (:ref:`nested_repositories`). A file of a
   submodule, a nested clone or a linked work tree below ``src_dir`` was linked with the enclosing repository's commit
   and a path below it (``vendor/lib/src/lib.c``), which that commit does not hold, so the link was dead, and nothing
